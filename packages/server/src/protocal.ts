@@ -1,0 +1,1554 @@
+import * as net from "net";
+import * as tls from "tls";
+import * as fs from "fs";
+import * as jwt from "jsonwebtoken";
+// import * as bcrypt from "bcryptjs";
+import Bottleneck from "bottleneck";
+import * as path from "path";
+import * as os from "os";
+import { Worker } from "worker_threads";
+import * as LRU from "lru-cache";
+import getBasePath from "./utils/basePath";
+// import VM from "@scriptdb/vm";
+// Try to import getBasePath, but provide a fallback if it doesn't exist
+// let getBasePath: (() => string) | undefined;
+// try {
+//   const basePathModule = require("../basePath.js");
+//   getBasePath = basePathModule.getBasePath;
+// } catch (e) {
+//   // Fallback implementation
+//   getBasePath = () => process.cwd();
+// }
+
+// Try to import VM, but provide a fallback if it doesn't exist
+// let VM: any;
+// try {
+//   const vmModule = require("@scriptdb/vm");
+//   VM = vmModule && vmModule.VM ? vmModule.VM : vmModule;
+// } catch (e) {
+//   VM = null;
+// }
+
+// Types definition
+interface User {
+  username: string;
+  password?: string;
+  passwordHash?: string;
+  signingSecret?: string;
+}
+
+interface FileConfig {
+  host?: string;
+  port?: number;
+  users?: User[];
+  serverSecret?: string;
+  folder?: string;
+  connectionTimeoutMs?: number;
+  tlsOptions?: tls.TlsOptions;
+  payloadSchema?: Record<string, string>;
+}
+
+interface LoginAttemptRecord {
+  attempts: number;
+  lockedUntil: number;
+  expiresAt: number;
+}
+
+interface PendingRequest {
+  resolve: (value: any) => void;
+  reject: (reason: any) => void;
+  timer: NodeJS.Timeout;
+  start?: number;
+}
+
+interface Metrics {
+  bcryptPending: () => number;
+  vmPending: () => number;
+  vmWorkers: () => number;
+  activeConnections: number;
+  validatorPending: () => number;
+  validatorWorkers: () => number;
+  bcryptAvgLatency: () => number;
+  vmAvgLatency: () => number;
+  validatorAvgLatency: () => number;
+  compactActive: () => number;
+  compactTripped: () => boolean;
+}
+
+interface ProtocalOptions {
+  host?: string;
+  port?: number;
+  users?: User[] | User;
+  vm?: any;
+  serverSecret?: string;
+  folder?: string;
+  validatorPoolSize?: number;
+  ipFailWindowMs?: number;
+  maxLoginAttempts?: number;
+  lockDurationMs?: number;
+  maxMessageBytes?: number;
+  maxMessagesPerConnection?: number;
+  connectionTimeoutMs?: number;
+  tlsOptions?: tls.TlsOptions;
+  requireTlsInProduction?: boolean;
+  payloadSchema?: Record<string, string>;
+  allowPerUserSigning?: boolean;
+  payloadMaxDepth?: number;
+  payloadMaxNodes?: number;
+  payloadMaxBytes?: number;
+  sanitizeMaxDepth?: number;
+  sanitizeMaxNodes?: number;
+  sanitizeMaxString?: number;
+  attemptCacheTTL?: number;
+  alertPendingThreshold?: number;
+  bcryptPoolSize?: number;
+  bcryptMaxPoolSize?: number;
+  bcryptLatencyWindow?: number;
+  bcryptFailureWindowMs?: number;
+  bcryptFailureThreshold?: number;
+  bcryptCircuitCooldownMs?: number;
+  bcryptWorkerTimeoutMs?: number;
+  vmWorkerPoolSize?: number;
+  vmMaxPoolSize?: number;
+  vmLatencyWindow?: number;
+  vmFailureWindowMs?: number;
+  vmFailureThreshold?: number;
+  vmCircuitCooldownMs?: number;
+  vmWorkerTimeoutMs?: number;
+  validatorTimeoutMs?: number;
+  validatorLatencyWindow?: number;
+  validatorFailureWindowMs?: number;
+  validatorFailureThreshold?: number;
+  validatorCircuitCooldownMs?: number;
+  maxConnections?: number;
+  backlog?: number;
+  runTimeoutMs?: number;
+  autoscaleIntervalMs?: number;
+  storage?: any;
+}
+
+// Load optional file config safely (don't throw if missing)
+let fileConfig: FileConfig = {};
+try {
+  fileConfig = require("../../scriptdb.config.json");
+} catch (e) {
+  fileConfig = {};
+}
+
+export class Protocal {
+  // Server configuration
+  host: string;
+  port: number;
+  users: User[];
+  vm: any;
+  serverSecret: string | null;
+  validatorPoolSize: number;
+  
+  // Rate limiting and security
+  ipLimiterGroup: Bottleneck.Group;
+  loginAttemptCache: Map<string, LoginAttemptRecord>;
+  ipAttemptCache: Map<string, LoginAttemptRecord>;
+  IP_FAIL_WINDOW_MS: number;
+  MAX_LOGIN_ATTEMPTS: number;
+  LOCK_DURATION_MS: number;
+  MAX_MESSAGE_BYTES: number;
+  MAX_MESSAGES_PER_CONNECTION: number;
+  CONNECTION_TIMEOUT_MS: number;
+  tlsOptions: tls.TlsOptions | null;
+  requireTlsInProduction: boolean;
+  payloadSchema: Record<string, string>;
+  allowPerUserSigning: boolean;
+  
+  // Validation limits
+  _payloadMaxDepth: number;
+  _payloadMaxNodes: number;
+  _payloadMaxBytes: number;
+  _sanitizeMaxDepth: number;
+  _sanitizeMaxNodes: number;
+  _sanitizeMaxString: number;
+  _attemptCacheTTL: number;
+  _attemptCacheCleanupInterval: NodeJS.Timeout;
+  
+  // Worker pools
+  _bcryptWorkers: Worker[];
+  _bcryptNext: number;
+  _bcryptPending: Map<string, PendingRequest>;
+  bcryptPoolSize: number;
+  bcryptMaxPoolSize: number;
+  _bcryptLatencies: number[];
+  _bcryptLatencyWindow: number;
+  _bcryptFailures: number[];
+  _bcryptFailureWindowMs: number;
+  _bcryptFailureThreshold: number;
+  _bcryptCircuitCooldownMs: number;
+  _bcryptTrippedUntil: number;
+  bcryptWorkerTimeoutMs: number;
+  
+  // Token verification
+  _tokenVerifyCache: any;
+  
+  // Storage
+  storage: any;
+  
+  // Alerting
+  alertPendingThreshold: number;
+  
+  // VM Worker pool
+  _vmWorkers: Worker[];
+  _vmNext: number;
+  _vmPending: Map<string, PendingRequest>;
+  vmMaxPoolSize?: number;
+  _vmLatencies: number[];
+  _vmLatencyWindow: number;
+  _vmFailures: number[];
+  _vmFailureWindowMs: number;
+  _vmFailureThreshold: number;
+  _vmCircuitCooldownMs: number;
+  _vmTrippedUntil: number;
+  vmWorkerTimeoutMs: number;
+  
+  // Validator worker pool
+  _validatorWorkers: Worker[];
+  _validatorNext: number;
+  _validatorPending: Map<string, PendingRequest>;
+  _validatorLatencies: number[];
+  _validatorLatencyWindow: number;
+  _validatorFailures: number[];
+  _validatorFailureWindowMs: number;
+  _validatorFailureThreshold: number;
+  _validatorCircuitCooldownMs: number;
+  _validatorTrippedUntil: number;
+  _validatorTimeoutMs?: number;
+  
+  // Metrics
+  metrics: Metrics;
+  
+  // Connection limits
+  maxConnections: number;
+  backlog: number;
+  
+  // Autoscale
+  _autoscaleIntervalMs: number;
+  _autoscaleTimer: NodeJS.Timeout | null;
+  
+  // Server instance
+  server?: net.Server | tls.Server;
+  audit: (event: string, meta?: any) => void;
+
+  constructor(options: ProtocalOptions = {}) {
+    this.host = options.host || fileConfig.host || "localhost";
+    this.port = Number.isFinite(Number(options.port))
+      ? Number(options.port)
+      : fileConfig.port || 1234;
+    
+    // normalize users to array
+    if (Array.isArray(options.users)) {
+      this.users = options.users;
+    } else if (options.users && typeof options.users === "object") {
+      this.users = [options.users];
+    } else if (Array.isArray(fileConfig.users)) {
+      this.users = fileConfig.users;
+    } else {
+      this.users = [];
+    }
+
+    // prefer injected vm, otherwise try to create one lazily
+    if (options.vm) {
+      this.vm = options.vm;
+    } else {
+      try {
+        const basePath = getBasePath ? getBasePath() : process.cwd();
+        const folder = options.folder || fileConfig.folder || "databases";
+      } catch (err) {
+        // don't throw during construction; log and allow server to start
+        console.error(
+          "Failed to create internal VM:",
+          (err && (err as Error).message) ? (err as Error).message : err
+        );
+        this.vm = null;
+      }
+    }
+
+    // server-side secret for signing JWTs. Prefer an explicit env or file-based secret
+    this.serverSecret =
+      options.serverSecret ||
+      process.env.SCRIPTDB_JWT_SECRET ||
+      fileConfig.serverSecret ||
+      null;
+    if (!this.serverSecret) {
+      console.warn(
+        "Protocal: No serverSecret configured. In production a serverSecret is required."
+      );
+    }
+
+    // In production require a server-wide signing secret (do not allow fallback)
+    const cpuCount = os.cpus && os.cpus().length ? os.cpus().length : 1;
+    const defaultValidatorPool = Math.max(
+      0,
+      Math.min(2, Math.floor(cpuCount / 4))
+    );
+    this.validatorPoolSize =
+      typeof options.validatorPoolSize === "number"
+        ? options.validatorPoolSize
+        : defaultValidatorPool;
+
+    // rate limiting: per-IP and per-username login attempts
+    // Use a Bottleneck.Group to create per-IP limiters (enforced with await)
+    this.ipLimiterGroup = new Bottleneck.Group({
+      maxConcurrent: 1,
+      minTime: 50,
+    });
+    
+    // per-username attempts: { attempts, lockedUntil, expiresAt }
+    this.loginAttemptCache = new Map(); // username -> { attempts, lockedUntil, expiresAt }
+    // per-IP attempts tracking to detect abusive IPs
+    this.ipAttemptCache = new Map(); // ip -> { attempts, lockedUntil, expiresAt }
+    this.IP_FAIL_WINDOW_MS = options.ipFailWindowMs || 15 * 60 * 1000; // 15 minutes sliding window
+    this.MAX_LOGIN_ATTEMPTS = options.maxLoginAttempts || 5;
+    this.LOCK_DURATION_MS = options.lockDurationMs || 15 * 60 * 1000; // 15 minutes lockout
+    this.MAX_MESSAGE_BYTES = options.maxMessageBytes || 64 * 1024; // 64 KB per NDJSON message
+    this.MAX_MESSAGES_PER_CONNECTION = options.maxMessagesPerConnection || 1000;
+    
+    // By default do not set a server-side connection timeout (0 = disabled).
+    // Prefer explicit option, then fileConfig, otherwise 0.
+    this.CONNECTION_TIMEOUT_MS =
+      typeof options.connectionTimeoutMs === "number"
+        ? options.connectionTimeoutMs
+        : typeof fileConfig.connectionTimeoutMs === "number"
+        ? fileConfig.connectionTimeoutMs
+        : 0;
+    this.tlsOptions = options.tlsOptions || fileConfig.tlsOptions || null;
+    this.requireTlsInProduction =
+      options.requireTlsInProduction !== undefined
+        ? options.requireTlsInProduction
+        : true;
+
+    // optional payload schema (simple white-listing). If provided, it should be an object
+    // mapping allowed top-level fields to expected types: { command: 'string', args: 'object' }
+    this.payloadSchema = options.payloadSchema ||
+      fileConfig.payloadSchema || { command: "string", args: "object" };
+
+    // controls whether per-user signingSecret is allowed as a fallback
+    this.allowPerUserSigning = options.allowPerUserSigning || false;
+
+    // sanitizer and payload validation limits
+    this._payloadMaxDepth = options.payloadMaxDepth || 4;
+    this._payloadMaxNodes = options.payloadMaxNodes || 1000;
+    this._payloadMaxBytes = options.payloadMaxBytes || 16 * 1024; // 16KB
+    this._sanitizeMaxDepth = options.sanitizeMaxDepth || 6;
+    this._sanitizeMaxNodes = options.sanitizeMaxNodes || 2000;
+    this._sanitizeMaxString = options.sanitizeMaxString || 1000; // chars
+
+    // cleanup timer to evict expired attempt records and prevent unbounded growth
+    this._attemptCacheTTL = options.attemptCacheTTL || 60 * 60 * 1000; // 1 hour default
+    this._attemptCacheCleanupInterval = setInterval(() => {
+      const now = Date.now();
+      this.loginAttemptCache.forEach((v, k) => {
+        if (v.expiresAt && v.expiresAt <= now) this.loginAttemptCache.delete(k);
+      });
+      this.ipAttemptCache.forEach((v, k) => {
+        if (v.expiresAt && v.expiresAt <= now) this.ipAttemptCache.delete(k);
+      });
+    }, Math.max(30 * 1000, this._attemptCacheTTL / 4));
+
+    // simple audit logger (avoid writing secrets). Use structured object for later integration with logging systems.
+    this.audit = function (event: string, meta?: any) {
+      try {
+        const safeMeta = Object.assign({}, meta || {});
+        // redact sensitive keys if present
+        if (safeMeta.token) safeMeta.token = "[REDACTED]";
+        if (safeMeta.password) safeMeta.password = "[REDACTED]";
+        if (safeMeta.passwordHash) safeMeta.passwordHash = "[REDACTED]";
+        if (safeMeta.signingSecret) safeMeta.signingSecret = "[REDACTED]";
+        console.warn(
+          JSON.stringify({
+            ts: new Date().toISOString(),
+            event,
+            meta: safeMeta,
+          })
+        );
+      } catch (e) {}
+    };
+
+    // worker pools
+    this._bcryptWorkers = [];
+    this._bcryptNext = 0;
+    this._bcryptPending = new Map();
+    const defaultBcrypt = Math.max(1, Math.min(4, Math.floor(cpuCount / 2)));
+    this.bcryptPoolSize =
+      typeof options.bcryptPoolSize === "number"
+        ? options.bcryptPoolSize
+        : defaultBcrypt;
+    this.bcryptMaxPoolSize =
+      options.bcryptMaxPoolSize || Math.max(4, this.bcryptPoolSize * 4);
+    
+    for (let i = 0; i < this.bcryptPoolSize; i++) {
+      const w = new Worker(path.join(__dirname, "bcrypt-worker.js"));
+      w.on("message", (m) => {
+        const p = this._bcryptPending.get(m.id);
+        if (p) {
+          const start = p.start || 0;
+          const lat = start ? Date.now() - start : 0;
+          if (lat > 0)
+            this._recordLatency(
+              this._bcryptLatencies,
+              lat,
+              this._bcryptLatencyWindow
+            );
+          clearTimeout(p.timer);
+          this._bcryptPending.delete(m.id);
+          if (m.error) {
+            this._bcryptFailures.push(Date.now());
+            p.reject(new Error(m.error));
+          } else {
+            p.resolve(m.ok);
+          }
+        }
+        // opportunistic autoscale
+        try {
+          this._autoscalePools();
+        } catch (e) {}
+      });
+      w.on("error", (e) => {
+        console.error("bcrypt worker error", (e && (e as Error).message));
+        this._bcryptFailures.push(Date.now());
+        try {
+          this._autoscalePools();
+        } catch (e) {}
+      });
+      this._bcryptWorkers.push(w);
+    }
+
+    // bcrypt metrics and simple latency window
+    this._bcryptLatencies = [];
+    this._bcryptLatencyWindow = options.bcryptLatencyWindow || 100; // keep last N latencies
+
+    // bcrypt circuit-breaker
+    this._bcryptFailures = [];
+    this._bcryptFailureWindowMs = options.bcryptFailureWindowMs || 60 * 1000; // 1min
+    this._bcryptFailureThreshold = options.bcryptFailureThreshold || 5; // trips after N failures in window
+    this._bcryptCircuitCooldownMs =
+      options.bcryptCircuitCooldownMs || 2 * 60 * 1000; // 2min
+    this._bcryptTrippedUntil = 0;
+
+    // token verification cache (LRU) to reduce jwt.verify calls
+    this._tokenVerifyCache = new (LRU as any)({ max: 1000, ttl: 1000 * 60 * 5 }); // 5m default
+
+    // attach optional storage instance if provided (so server.metrics can reference compact state)
+    this.storage = options.storage || null;
+
+    // alerting thresholds
+    this.alertPendingThreshold =
+      typeof options.alertPendingThreshold === "number"
+        ? options.alertPendingThreshold
+        : 50;
+
+    // optional VM worker pool
+    this._vmWorkers = [];
+    this._vmNext = 0;
+    this._vmPending = new Map();
+    this._vmLatencies = [];
+    this._vmLatencyWindow = options.vmLatencyWindow || 100;
+    this._vmFailures = [];
+    this._vmFailureWindowMs = options.vmFailureWindowMs || 60 * 1000;
+    this._vmFailureThreshold = options.vmFailureThreshold || 3;
+    this._vmCircuitCooldownMs = options.vmCircuitCooldownMs || 2 * 60 * 1000;
+    this._vmTrippedUntil = 0;
+    
+    if (options.vmWorkerPoolSize && options.vmWorkerPoolSize > 0) {
+      const defaultVmPool = Math.max(
+        0,
+        Math.min(2, Math.max(1, Math.floor(cpuCount / 2)) - 1)
+      );
+      const vmPool =
+        typeof options.vmWorkerPoolSize === "number"
+          ? options.vmWorkerPoolSize
+          : defaultVmPool;
+      
+      for (let i = 0; i < vmPool; i++) {
+        const w = new Worker(path.join(__dirname, "vm-worker.js"));
+        // init VM worker
+        w.postMessage({
+          id: `init-${i}`,
+          action: "init",
+          options: {
+            baseDir: options.folder
+              ? path.join(getBasePath ? getBasePath() : process.cwd(), options.folder)
+              : undefined,
+          },
+        });
+        
+        w.on("message", (m) => {
+          const p = this._vmPending.get(m.id);
+          if (p) {
+            const start = p.start || 0;
+            const lat = start ? Date.now() - start : 0;
+            if (lat > 0)
+              this._recordLatency(
+                this._vmLatencies,
+                lat,
+                this._vmLatencyWindow
+              );
+            clearTimeout(p.timer);
+            this._vmPending.delete(m.id);
+            if (m.error) {
+              this._vmFailures.push(Date.now());
+              p.reject(new Error(m.error));
+            } else {
+              p.resolve(m.res);
+            }
+          }
+          try {
+            this._autoscalePools();
+          } catch (e) {}
+        });
+        
+        w.on("error", (e) => {
+          console.error("vm worker error", (e && (e as Error).message));
+          this._vmFailures.push(Date.now());
+          try {
+            this._autoscalePools();
+          } catch (e) {}
+        });
+        this._vmWorkers.push(w);
+      }
+    }
+
+    // validator worker pool (offload heavy validate/sanitize)
+    this._validatorWorkers = [];
+    this._validatorNext = 0;
+    this._validatorPending = new Map();
+    const validatorPoolSize = options.validatorPoolSize || 0;
+    this.validatorPoolSize = validatorPoolSize;
+    this._validatorLatencies = [];
+    this._validatorLatencyWindow = options.validatorLatencyWindow || 100;
+    this._validatorFailures = [];
+    this._validatorFailureWindowMs =
+      options.validatorFailureWindowMs || 60 * 1000;
+    this._validatorFailureThreshold = options.validatorFailureThreshold || 5;
+    this._validatorCircuitCooldownMs =
+      options.validatorCircuitCooldownMs || 2 * 60 * 1000;
+    this._validatorTrippedUntil = 0;
+    
+    if (validatorPoolSize > 0) {
+      for (let i = 0; i < validatorPoolSize; i++) {
+        const vw = new Worker(path.join(__dirname, "validator-worker.js"));
+        vw.on("message", (m) => {
+          const p = this._validatorPending.get(m.id);
+          if (p) {
+            const start = p.start || 0;
+            const lat = start ? Date.now() - start : 0;
+            if (lat > 0)
+              this._recordLatency(
+                this._validatorLatencies,
+                lat,
+                this._validatorLatencyWindow
+              );
+            clearTimeout(p.timer);
+            this._validatorPending.delete(m.id);
+            if (m.error) {
+              this._validatorFailures.push(Date.now());
+              p.reject(new Error(m.error));
+            } else {
+              p.resolve(m.res);
+            }
+          }
+        });
+        vw.on("error", (e) => {
+          console.error("validator worker error", (e && (e as Error).message));
+          this._validatorFailures.push(Date.now());
+        });
+        this._validatorWorkers.push(vw);
+      }
+    }
+
+    // metrics
+    this.metrics = {
+      bcryptPending: () => this._bcryptPending.size,
+      vmPending: () => this._vmPending.size,
+      vmWorkers: () => this._vmWorkers.length,
+      activeConnections: 0,
+      validatorPending: () => this._validatorPending.size,
+      validatorWorkers: () => this._validatorWorkers.length,
+      bcryptAvgLatency: () => {
+        const a = this._bcryptLatencies;
+        return a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+      },
+      vmAvgLatency: () => {
+        const a = this._vmLatencies;
+        return a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+      },
+      validatorAvgLatency: () => {
+        const a = this._validatorLatencies;
+        return a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;
+      },
+      compactActive: () =>
+        this.storage && this.storage._compactActive
+          ? this.storage._compactActive
+          : 0,
+      compactTripped: () =>
+        this.storage &&
+        this.storage._compactTrippedUntil &&
+        Date.now() < this.storage._compactTrippedUntil
+          ? true
+          : false,
+    };
+
+    // connection limits
+    this.maxConnections = options.maxConnections || 1000;
+    this.backlog = options.backlog || 128;
+
+    // worker timeouts
+    this.bcryptWorkerTimeoutMs = options.bcryptWorkerTimeoutMs || 5000;
+    this.vmWorkerTimeoutMs =
+      options.vmWorkerTimeoutMs ||
+      (options.runTimeoutMs ? options.runTimeoutMs + 500 : 5000);
+
+    // autoscale check interval (for bcrypt & vm pools)
+    this._autoscaleIntervalMs = options.autoscaleIntervalMs || 2000;
+    this._autoscaleTimer = null;
+  }
+
+  // simple helper to record latency into a fixed window
+  _recordLatency(arr: number[], val: number, cap: number) {
+    try {
+      arr.push(val);
+      if (arr.length > cap) arr.shift();
+    } catch (e) {}
+  }
+
+  // check and perform simple autoscaling for bcrypt pool
+  _autoscalePools() {
+    try {
+      // bcrypt: scale up if pending queue depth is large
+      const pending = this._bcryptPending.size;
+      const workers = this._bcryptWorkers.length;
+      if (pending > workers * 2 && workers < this.bcryptMaxPoolSize) {
+        // spawn one worker
+        const w = new Worker(path.join(__dirname, "bcrypt-worker.js"));
+        w.on("message", (m) => {
+          const p = this._bcryptPending.get(m.id);
+          if (p) {
+            clearTimeout(p.timer);
+            this._bcryptPending.delete(m.id);
+            if (m.error) p.reject(new Error(m.error));
+            else p.resolve(m.ok);
+          }
+        });
+        w.on("error", (e) => {
+          console.error("bcrypt worker error (autoscale)", (e && (e as Error).message));
+        });
+        this._bcryptWorkers.push(w);
+      }
+      // alert if exceptionally high backlog
+      if (pending > Math.max(this.alertPendingThreshold, workers * 5)) {
+        try {
+          this.audit("queue.high", { type: "bcrypt", pending, workers });
+        } catch (e) {}
+      }
+      
+      // vm: scale up similarly (only if configured to allow dynamic expansion)
+      const vmPending = this._vmPending.size;
+      const vmWorkers = this._vmWorkers.length;
+      const vmMax = Math.max(
+        this._vmWorkers.length,
+        this.vmMaxPoolSize || this._vmWorkers.length + 4
+      );
+      
+      if (vmPending > vmWorkers * 2 && vmWorkers < vmMax) {
+        const w = new Worker(path.join(__dirname, "vm-worker.js"));
+        w.postMessage({
+          id: `init-auto-${Date.now()}`,
+          action: "init",
+          options: { baseDir: undefined },
+        });
+        
+        w.on("message", (m) => {
+          const p = this._vmPending.get(m.id);
+          if (p) {
+            clearTimeout(p.timer);
+            this._vmPending.delete(m.id);
+            if (m.error) p.reject(new Error(m.error));
+            else p.resolve(m.res);
+          }
+        });
+        
+        w.on("error", (e) => {
+          console.error("vm worker error (autoscale)", (e && (e as Error).message));
+        });
+        this._vmWorkers.push(w);
+      }
+      
+      if (vmPending > Math.max(this.alertPendingThreshold, vmWorkers * 5)) {
+        try {
+          this.audit("queue.high", {
+            type: "vm",
+            pending: vmPending,
+            workers: vmWorkers,
+          });
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }
+
+  start() {
+    const createListener = async (socket: net.Socket | tls.TLSSocket) => {
+      // enforce connection limit
+      if (this.metrics.activeConnections >= this.maxConnections) {
+        try {
+          socket.end();
+        } catch (e) {}
+        return;
+      }
+      this.metrics.activeConnections++;
+      console.log("Client connected");
+      
+      // do not store the socket on the server instance (multiple clients)
+      // handle socket errors to avoid crashing the server when clients disconnect abruptly
+      socket.on("error", (err) => {
+        console.error("Socket error:", (err && (err as Error).message) ? (err as Error).message : err);
+      });
+      
+      socket.on("close", (hadError: boolean) => {
+        // informative log; don't throw
+        console.log("Socket closed", hadError ? "(due to error)" : "");
+        this.metrics.activeConnections = Math.max(
+          0,
+          this.metrics.activeConnections - 1
+        );
+      });
+      
+      // support multiple JSON messages over the same socket by using newline-delimited JSON (NDJSON)
+      let recvBuf = "";
+      let messagesReceived = 0;
+      socket.setTimeout(this.CONNECTION_TIMEOUT_MS);
+      
+      socket.on("timeout", () => {
+        try {
+          sendWithBackpressure({ command: "error", message: "TIMEOUT" });
+        } catch (e) {}
+        socket.end();
+      });
+
+      // helper to write JSON respecting backpressure
+      const sendWithBackpressure = (obj: any) => {
+        try {
+          const s = JSON.stringify(obj) + "\n";
+          const ok = socket.write(s);
+          if (!ok) {
+            socket.pause();
+            socket.once("drain", () => socket.resume());
+          }
+        } catch (e) {}
+      };
+
+      socket.on("data", async (data: Buffer) => {
+        // enforce per-message size limit
+        if (data.length > this.MAX_MESSAGE_BYTES) {
+          try {
+            sendWithBackpressure({
+              command: "error",
+              message: "MSG_TOO_LARGE",
+            });
+          } catch (e) {}
+          socket.end();
+          return;
+        }
+        
+        recvBuf += data.toString();
+        let idx;
+        while ((idx = recvBuf.indexOf("\n")) !== -1) {
+          if (++messagesReceived > this.MAX_MESSAGES_PER_CONNECTION) {
+            try {
+              sendWithBackpressure({
+                command: "error",
+                message: "TOO_MANY_MESSAGES",
+              });
+            } catch (e) {}
+            socket.end();
+            return;
+          }
+          
+          const line = recvBuf.slice(0, idx).trim();
+          recvBuf = recvBuf.slice(idx + 1);
+          if (!line) continue;
+          
+          let object: any;
+          try {
+            object = JSON.parse(line);
+          } catch (err) {
+            console.error(
+              "Invalid JSON from client:",
+              (err && (err as Error).message) ? (err as Error).message : err
+            );
+            try {
+              sendWithBackpressure({
+                command: "error",
+                message: "INVALID_JSON",
+              });
+            } catch (e) {}
+            // do not close immediately; continue to next message
+            continue;
+          }
+
+          switch (object.command) {
+            case "login":
+              if (
+                !object.data ||
+                !object.data.username ||
+                !object.data.password
+              ) {
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "AUTH FAIL",
+                    data: null,
+                  });
+                } catch (e) {}
+                socket.end();
+                return;
+              }
+
+              // rate-limit per-IP (enforced). Use a per-IP limiter and await schedule.
+              const remoteIP =
+                (socket as any).remoteAddress || (socket as any).remoteAddress || "unknown";
+              try {
+                const ipLimiter = this.ipLimiterGroup.key(remoteIP);
+                await ipLimiter.schedule(() => Promise.resolve());
+              } catch (e) {
+                // If limiter scheduling fails, audit and continue
+                this.audit("limiter.schedule.error", {
+                  ip: remoteIP,
+                  err: ((e as Error) && (e as Error).message) || String(e),
+                });
+              }
+
+              // bump per-IP counter
+              const nowTs = Date.now();
+              const ipRec = this.ipAttemptCache.get(remoteIP) || {
+                attempts: 0,
+                lockedUntil: 0,
+                expiresAt: nowTs + this._attemptCacheTTL,
+              };
+              ipRec.attempts = (ipRec.attempts || 0) + 1;
+              ipRec.expiresAt = nowTs + this._attemptCacheTTL;
+              // if IP exceeds attempts threshold, lock it
+              if (ipRec.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+                ipRec.lockedUntil = nowTs + this.LOCK_DURATION_MS;
+                this.audit("ip.lockout", {
+                  ip: remoteIP,
+                  attempts: ipRec.attempts,
+                });
+              }
+              this.ipAttemptCache.set(remoteIP, ipRec);
+              if (ipRec.lockedUntil && ipRec.lockedUntil > nowTs) {
+                this.audit("ip.locked", { ip: remoteIP });
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "LOCKED_IP",
+                    data: null,
+                  });
+                } catch (e) {}
+                break;
+              }
+
+              // simple account lockout
+              const username = String(object.data.username);
+              const now = Date.now();
+              const record = this.loginAttemptCache.get(username) || {
+                attempts: 0,
+                lockedUntil: 0,
+                expiresAt: now + this._attemptCacheTTL,
+              };
+              if (record.lockedUntil && record.lockedUntil > now) {
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "LOCKED",
+                    data: null,
+                  });
+                } catch (e) {}
+                break;
+              }
+
+              // find user record
+              const user = this.users.find((u) => u.username === username);
+              if (!user || !user.passwordHash) {
+                // increment attempts and set expiry
+                record.attempts = (record.attempts || 0) + 1;
+                record.expiresAt = Date.now() + this._attemptCacheTTL;
+                if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+                  record.lockedUntil = now + this.LOCK_DURATION_MS;
+                  // observe failed auth
+                  this.audit("login.lockout", { user: username, ip: remoteIP });
+                }
+                this.loginAttemptCache.set(username, record);
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "AUTH FAIL",
+                    data: null,
+                  });
+                } catch (e) {}
+                break;
+              }
+
+              // verify password hash (async, non-blocking)
+              // offload bcrypt.compare to worker pool
+              const doBcryptCompare = (password: string, hash: string): Promise<boolean> =>
+                new Promise((resolve, reject) => {
+                  if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
+                    return resolve(false);
+                  
+                  const id = Math.random().toString(36).slice(2);
+                  const wIndex =
+                    this._bcryptNext++ % this._bcryptWorkers.length;
+                  const start = Date.now();
+                  const timer = setTimeout(() => {
+                    // timeout: clean up and reject
+                    const p = this._bcryptPending.get(id);
+                    if (p) {
+                      this._bcryptPending.delete(id);
+                      p.reject(new Error("bcrypt worker timeout"));
+                    }
+                    // restart worker
+                    try {
+                      this._bcryptWorkers[wIndex].terminate();
+                    } catch (e) {}
+                    const nw = new Worker(
+                      path.join(__dirname, "bcrypt-worker.js")
+                    );
+                    this._bcryptWorkers[wIndex] = nw;
+                  }, this.bcryptWorkerTimeoutMs);
+                  
+                  this._bcryptPending.set(id, {
+                    resolve,
+                    reject,
+                    timer,
+                    start,
+                  });
+                  
+                  try {
+                    this._bcryptWorkers[wIndex].postMessage({
+                      id,
+                      password,
+                      hash,
+                    });
+                  } catch (e) {
+                    clearTimeout(timer);
+                    this._bcryptPending.delete(id);
+                    return resolve(false);
+                  }
+                });
+
+              let matches = false;
+              try {
+                matches = await doBcryptCompare(
+                  String(object.data.password),
+                  String(user.passwordHash)
+                );
+              } catch (e) {
+                matches = false;
+              }
+              
+              if (!matches) {
+                record.attempts = (record.attempts || 0) + 1;
+                record.expiresAt = Date.now() + this._attemptCacheTTL;
+                if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+                  record.lockedUntil = now + this.LOCK_DURATION_MS;
+                  this.audit("login.lockout", { user: username, ip: remoteIP });
+                }
+                this.loginAttemptCache.set(username, record);
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "AUTH FAIL",
+                    data: null,
+                  });
+                } catch (e) {}
+                break;
+              }
+
+              // reset attempts on success
+              this.loginAttemptCache.delete(username);
+
+              // sign token using server-wide secret if available. Do NOT use passwordHash as secret.
+              if (!this.serverSecret && !user.signingSecret) {
+                // refuse to sign tokens without a server or per-user signing secret
+                console.error(
+                  `Refusing to sign token for user=${username}: no serverSecret or user signingSecret configured`
+                );
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "ERROR",
+                    data: { error: "SERVER_SIGNING_NOT_CONFIGURED" },
+                  });
+                } catch (e) {}
+                break;
+              }
+              
+              let token: string;
+              try {
+                const signingSecret = this.serverSecret || user.signingSecret;
+                token = jwt.sign({ username: user.username }, signingSecret!, {
+                  expiresIn: "1d",
+                });
+              } catch (e) {
+                try {
+                  sendWithBackpressure({
+                    command: "login",
+                    message: "ERROR",
+                    data: { error: ((e as Error) && (e as Error).message) || String(e) },
+                  });
+                } catch (e) {}
+                break;
+              }
+              
+              try {
+                sendWithBackpressure({
+                  command: "login",
+                  message: "AUTH OK",
+                  data: { token },
+                });
+              } catch (e) {}
+              break;
+              
+            case "script-code":
+              console.log("script-code command", object);
+              
+              try {
+                // accept token either at top-level or inside data
+                const token =
+                  object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+
+                // guard: token size cap (avoid huge tokens)
+                if (
+                  typeof token === "string" &&
+                  Buffer.byteLength(token, "utf8") > 4096
+                )
+                  throw new Error("Token too large");
+                
+                const decodedUnverified = jwt.decode(token) as any;
+                if (!decodedUnverified || !decodedUnverified.username)
+                  throw new Error("Invalid token payload");
+
+                const userRecord = this.users.find(
+                  (u) => u.username === decodedUnverified.username
+                );
+                if (!userRecord) throw new Error("Unknown user");
+
+                // Strict verification: prefer serverSecret. If verification with serverSecret fails
+                // and a per-user signingSecret exists and is explicitly allowed, try that as a fallback and record the event.
+                let decoded: any;
+                // check cache first
+                const cacheKey = `${token}:${this.serverSecret}`;
+                const cached = this._tokenVerifyCache.get(cacheKey);
+                if (cached) {
+                  decoded = cached;
+                } else {
+                  try {
+                    decoded = jwt.verify(token, this.serverSecret!);
+                    this._tokenVerifyCache.set(cacheKey, decoded);
+                  } catch (eServer) {
+                    if (
+                      this.allowPerUserSigning &&
+                      userRecord.signingSecret &&
+                      typeof userRecord.signingSecret === "string"
+                    ) {
+                      try {
+                        decoded = jwt.verify(token, userRecord.signingSecret);
+                        this.audit("jwt.verify.fallback", {
+                          user: userRecord.username,
+                          reason: (eServer as Error) && (eServer as Error).message,
+                        });
+                      } catch (eUser) {
+                        this.audit("jwt.verify.failed", {
+                          user: userRecord.username,
+                        });
+                        throw new Error("Invalid token after verify");
+                      }
+                    } else {
+                      this.audit("jwt.verify.failed", {
+                        user: userRecord.username,
+                        fallbackAllowed: this.allowPerUserSigning,
+                      });
+                      throw new Error("Invalid token after verify");
+                    }
+                  }
+                }
+                if (!decoded || !decoded.username)
+                  throw new Error("Invalid token after verify");
+
+                // now run the vm command
+                if (!this.vm || typeof this.vm.run !== "function") {
+                  sendWithBackpressure({
+                    command: "script-code",
+                    message: "ERROR",
+                    data: "VM_NOT_AVAILABLE",
+                  });
+                  break;
+                }
+                
+                // Validate and sanitize payload before passing to VM. Only allow a constrained shape.
+                const data =
+                  object.data && typeof object.data === "object"
+                    ? object.data
+                    : {};
+                
+                // offload heavy validation to validator worker when available to avoid blocking
+                const validateViaWorker = (payload: any): Promise<any> =>
+                  new Promise((resolve, reject) => {
+                    try {
+                      if (
+                        !this._validatorWorkers ||
+                        this._validatorWorkers.length === 0
+                      )
+                        return resolve(null);
+                      // circuit-breaker: if validator tripped, refuse
+                      if (Date.now() < (this._validatorTrippedUntil || 0))
+                        return resolve(null);
+                      const wIndex =
+                        this._validatorNext++ % this._validatorWorkers.length;
+                      const w = this._validatorWorkers[wIndex];
+                      const id = Math.random().toString(36).slice(2);
+                      const timer = setTimeout(
+                        () => {
+                          const p = this._validatorPending.get(id);
+                          if (p) {
+                            this._validatorPending.delete(id);
+                            p.reject(new Error("validator worker timeout"));
+                          }
+                          try {
+                            w.terminate();
+                          } catch (e) {}
+                          // mark failure
+                          this._validatorFailures.push(Date.now());
+                          // if failures exceed threshold in window, trip
+                          const recent = this._validatorFailures.filter(
+                            (t) =>
+                              t > Date.now() - this._validatorFailureWindowMs
+                          );
+                          if (recent.length >= this._validatorFailureThreshold)
+                            this._validatorTrippedUntil =
+                              Date.now() + this._validatorCircuitCooldownMs;
+                        },
+                        this._validatorTimeoutMs || 3000
+                      );
+                      this._validatorPending.set(id, {
+                        resolve,
+                        reject,
+                        timer,
+                        start: Date.now(),
+                      });
+                      w.postMessage({
+                        id,
+                        action: "validate",
+                        payload,
+                        options: {
+                          schema: this.payloadSchema,
+                          maxDepth: this._payloadMaxDepth,
+                          maxNodes: this._payloadMaxNodes,
+                        },
+                      });
+                    } catch (e) {
+                      return resolve(null);
+                    }
+                  });
+
+                const sanitizeViaWorker = (payload: any): Promise<any> =>
+                  new Promise((resolve, reject) => {
+                    try {
+                      if (
+                        !this._validatorWorkers ||
+                        this._validatorWorkers.length === 0
+                      )
+                        return resolve(null);
+                      if (Date.now() < (this._validatorTrippedUntil || 0))
+                        return resolve(null);
+                      const wIndex =
+                        this._validatorNext++ % this._validatorWorkers.length;
+                      const w = this._validatorWorkers[wIndex];
+                      const id = Math.random().toString(36).slice(2);
+                      const timer = setTimeout(
+                        () => {
+                          const p = this._validatorPending.get(id);
+                          if (p) {
+                            this._validatorPending.delete(id);
+                            p.reject(new Error("validator worker timeout"));
+                          }
+                          try {
+                            w.terminate();
+                          } catch (e) {}
+                          this._validatorFailures.push(Date.now());
+                          const recent = this._validatorFailures.filter(
+                            (t) =>
+                              t > Date.now() - this._validatorFailureWindowMs
+                          );
+                          if (recent.length >= this._validatorFailureThreshold)
+                            this._validatorTrippedUntil =
+                              Date.now() + this._validatorCircuitCooldownMs;
+                        },
+                        this._validatorTimeoutMs || 3000
+                      );
+                      this._validatorPending.set(id, {
+                        resolve,
+                        reject,
+                        timer,
+                        start: Date.now(),
+                      });
+                      w.postMessage({
+                        id,
+                        action: "sanitize",
+                        payload,
+                        options: {
+                          allowedKeys: [
+                            "result",
+                            "value",
+                            "items",
+                            "length",
+                            "status",
+                            "message",
+                          ],
+                          maxNodes: this._sanitizeMaxNodes,
+                          maxDepth: this._sanitizeMaxDepth,
+                          maxString: this._sanitizeMaxString,
+                        },
+                      });
+                    } catch (e) {
+                      return resolve(null);
+                    }
+                  });
+
+                const localValidate = (payload: any) => {
+                  const out: any = {};
+                  let nodes = 0;
+                  const checkDepth = (obj: any, depth: number): boolean => {
+                    if (depth > this._payloadMaxDepth) return false;
+                    if (nodes++ > this._payloadMaxNodes) return false;
+                    if (obj && typeof obj === "object") {
+                      for (const k of Object.keys(obj)) {
+                        const expected = (this.payloadSchema || {})[k];
+                        if (!expected) continue; // not allowed
+                        const val = obj[k];
+                        if (expected === "string" && typeof val === "string")
+                          out[k] = val;
+                        else if (
+                          expected === "number" &&
+                          typeof val === "number"
+                        )
+                          out[k] = val;
+                        else if (
+                          expected === "object" &&
+                          val &&
+                          typeof val === "object"
+                        ) {
+                          if (depth + 1 <= this._payloadMaxDepth) {
+                            out[k] = {};
+                            for (const nk of Object.keys(val)) {
+                              if ((this.payloadSchema || {})[nk])
+                                out[k][nk] = val[nk];
+                            }
+                          }
+                        }
+                      }
+                      return true;
+                    }
+                    return false;
+                  };
+                  if (!checkDepth(payload, 0)) return {};
+                  return out;
+                };
+
+                // Try validator worker first (if present), otherwise fallback to local validate
+                let allowed: any = {};
+                try {
+                  if (
+                    this._validatorWorkers &&
+                    this._validatorWorkers.length > 0
+                  ) {
+                    const res = await Promise.race([
+                      validateViaWorker(data).catch(() => null),
+                      new Promise((r) => setTimeout(() => r(null), 1500)),
+                    ]);
+                    if (res && typeof res === "object") allowed = res;
+                    else allowed = localValidate(data);
+                  } else {
+                    allowed = localValidate(data);
+                  }
+                } catch (e) {
+                  allowed = localValidate(data);
+                }
+                
+                // if no allowed fields and schema required, reject
+                if (Object.keys(allowed).length === 0) {
+                  try {
+                    sendWithBackpressure({
+                      command: "script-code",
+                      message: "ERROR",
+                      data: "INVALID_PAYLOAD",
+                    });
+                  } catch (e) {}
+                  break;
+                }
+
+                // Ensure the VM runs in a promise. If VM worker pool exists, dispatch to a worker.
+                const runInVmWorker = (payload: any): Promise<any> =>
+                  new Promise((resolve, reject) => {
+                    if (!this._vmWorkers || this._vmWorkers.length === 0)
+                      return resolve(null);
+                    const wIndex = this._vmNext++ % this._vmWorkers.length;
+                    const w = this._vmWorkers[wIndex];
+                    const id = Math.random().toString(36).slice(2);
+                    const timer = setTimeout(() => {
+                      const p = this._vmPending.get(id);
+                      if (p) {
+                        this._vmPending.delete(id);
+                        p.reject(new Error("vm worker timeout"));
+                      }
+                      try {
+                        w.terminate();
+                      } catch (e) {}
+                      // replace worker
+                      const nw = new Worker(
+                        path.join(__dirname, "vm-worker.js")
+                      );
+                      nw.on("message", (m) => {
+                        const p = this._vmPending.get(m.id);
+                        if (p) {
+                          clearTimeout(p.timer);
+                          this._vmPending.delete(m.id);
+                          if (m.error) p.reject(new Error(m.error));
+                          else p.resolve(m.res);
+                        }
+                      });
+                      this._vmWorkers[wIndex] = nw;
+                    }, this.vmWorkerTimeoutMs);
+                    this._vmPending.set(id, {
+                      resolve,
+                      reject,
+                      timer,
+                      start: Date.now(),
+                    });
+                    try {
+                      w.postMessage({ id, action: "run", payload });
+                    } catch (e) {
+                      clearTimeout(timer);
+                      this._vmPending.delete(id);
+                      return resolve(null);
+                    }
+                  });
+
+                const runPromise =
+                  this._vmWorkers && this._vmWorkers.length > 0
+                    ? runInVmWorker(allowed)
+                    : Promise.resolve(this.vm.run(allowed));
+
+                // handle runPromise resolution and sanitize via validator worker when possible
+                Promise.resolve(runPromise)
+                  .then(async (res) => {
+                    try {
+                      let out: any;
+                      if (
+                        this._validatorWorkers &&
+                        this._validatorWorkers.length > 0
+                      ) {
+                        try {
+                          const wres = await Promise.race([
+                            sanitizeViaWorker(res).catch(() => null),
+                            new Promise((r) => setTimeout(() => r(null), 1500)),
+                          ]);
+                          out = wres && typeof wres === "object" ? wres : null;
+                        } catch (e) {
+                          out = null;
+                        }
+                      }
+                      if (!out) {
+                        // fallback local sanitize
+                        const allowedKeys = [
+                          "result",
+                          "value",
+                          "items",
+                          "length",
+                          "status",
+                          "message",
+                        ];
+                        let nodes = 0;
+                        const rec = (input: any, depth = 0): any => {
+                          if (nodes++ > this._sanitizeMaxNodes)
+                            return "[REDACTED_NODES]";
+                          if (depth > this._sanitizeMaxDepth)
+                            return "[REDACTED_DEPTH]";
+                          if (input === null || input === undefined)
+                            return input;
+                          if (typeof input === "string") {
+                            if (input.length > this._sanitizeMaxString)
+                              return (
+                                input.slice(0, this._sanitizeMaxString) +
+                                "...[TRUNC]"
+                              );
+                            return input;
+                          }
+                          if (
+                            typeof input === "number" ||
+                            typeof input === "boolean"
+                          )
+                            return input;
+                          if (Array.isArray(input))
+                            return input.map((v) => rec(v, depth + 1));
+                          if (typeof input === "object") {
+                            const out2: any = {};
+                            for (const k of Object.keys(input)) {
+                              if (allowedKeys.includes(k)) {
+                                out2[k] = rec(input[k], depth + 1);
+                              } else {
+                                out2[k] = "[REDACTED]";
+                              }
+                            }
+                            return out2;
+                          }
+                          return "[REDACTED]";
+                        };
+                        out = rec(res, 0);
+                      }
+                      try {
+                        sendWithBackpressure({
+                          command: "script-code",
+                          message: "OK",
+                          data: out,
+                        });
+                      } catch (e) {}
+                    } catch (e) {
+                      try {
+                        sendWithBackpressure({
+                          command: "script-code",
+                          message: "ERROR",
+                          data: ((e as Error) && (e as Error).message) || String(e),
+                        });
+                      } catch (ee) {}
+                    }
+                  })
+                  .catch((err) => {
+                    try {
+                      sendWithBackpressure({
+                        command: "script-code",
+                        message: "ERROR",
+                        data: ((err as Error) && (err as Error).message) || String(err),
+                      });
+                    } catch (e) {}
+                  });
+              } catch (err) {
+                try {
+                  sendWithBackpressure({
+                    command: "script-code",
+                    message: "AUTH FAIL",
+                    data: ((err as Error) && (err as Error).message) || null,
+                  });
+                } catch (e) {}
+                socket.end();
+                return;
+              }
+              // Handle script-code command
+              break;
+            default:
+              socket.write(
+                JSON.stringify({
+                  command: "error",
+                  message: "UNKNOWN_COMMAND",
+                }) + "\n"
+              );
+              socket.end();
+              return;
+          }
+        }
+      });
+      
+      socket.on("end", () => {
+        console.log("Client disconnected");
+      });
+    };
+
+    // enforce TLS in production if required
+    if (this.requireTlsInProduction && process.env.NODE_ENV === "production") {
+      if (!(this.tlsOptions && (this.tlsOptions.key || this.tlsOptions.cert))) {
+        throw new Error(
+          "TLS is required in production but tlsOptions are not configured"
+        );
+      }
+    }
+
+    // create actual server (TLS if configured)
+    let serverImpl: net.Server | tls.Server;
+    if (this.tlsOptions && (this.tlsOptions.key || this.tlsOptions.cert)) {
+      const tlsOpts = Object.assign({}, this.tlsOptions);
+      // allow paths to key/cert
+      try {
+        if (typeof tlsOpts.key === "string" && fs.existsSync(tlsOpts.key))
+          tlsOpts.key = fs.readFileSync(tlsOpts.key);
+        if (typeof tlsOpts.cert === "string" && fs.existsSync(tlsOpts.cert))
+          tlsOpts.cert = fs.readFileSync(tlsOpts.cert);
+      } catch (e) {}
+      serverImpl = tls.createServer(tlsOpts, createListener);
+    } else {
+      serverImpl = net.createServer(createListener);
+    }
+
+    this.server = serverImpl;
+
+    this.server.listen(this.port, this.host, () => {
+      // If a user is configured with username/password, include credentials in the URI for convenience.
+      let cred = "";
+      try {
+        if (this.users && Array.isArray(this.users) && this.users.length > 0) {
+          const u: User = this.users[0] || { username: "" };
+          const uname = u.username || null;
+          // prefer explicit plaintext password when present; do not attempt to reverse hashes
+          // If only a passwordHash is present, show a masked placeholder so operators know a password exists
+          const pwd =
+            typeof u.password === "string" && u.password
+              ? u.password
+              : typeof u.passwordHash === "string"
+              ? "*****"
+              : null;
+          if (uname && pwd) {
+            cred =
+              encodeURIComponent(String(uname)) +
+              ":" +
+              encodeURIComponent(String(pwd)) +
+              "@";
+          } else if (uname) {
+            cred = encodeURIComponent(String(uname)) + "@";
+          }
+        }
+      } catch (e) {
+        /* ignore and show no creds */
+      }
+      console.log(
+        `Server listening on scriptdb://${cred}${this.host}:${this.port}`
+      );
+      // start autoscale timer
+      try {
+        if (!this._autoscaleTimer && this._autoscaleIntervalMs > 0) {
+          this._autoscaleTimer = setInterval(() => {
+            try {
+              this._autoscalePools();
+            } catch (e) {}
+          }, this._autoscaleIntervalMs);
+        }
+      } catch (e) {}
+    });
+    
+    this.server.on("close", () => {
+      try {
+        if (this._autoscaleTimer) {
+          clearInterval(this._autoscaleTimer);
+          this._autoscaleTimer = null;
+        }
+      } catch (e) {}
+    });
+  }
+}
+
+export default Protocal;

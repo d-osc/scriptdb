@@ -1,0 +1,228 @@
+import path from "node:path";
+import fs from "node:fs";
+import { spawn } from "node:child_process";
+import { getHomeDir } from "./homeDir";
+import Storage from "@scriptdb/storage";
+
+const pkgData: string = `{
+  "name": "plugins",
+  "version": "1.0.0",
+  "description": "",
+  },
+  "scripts": {
+    "install": "bun i"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.2",
+    "@types/node": "^20.0.0",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "bun-types": "latest",
+    "eslint": "^8.0.0",
+    "typescript": "^5.0.0"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "lodash": "^4.17.21"
+  }
+}
+
+`;
+const tsconfigData: string = `
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["ES2020", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "node",
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "allowJs": true,
+    "strict": true,
+    "noEmit": false,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "removeComments": false,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "incremental": true,
+    "composite": true,
+    "types": ["node"]
+  }
+}
+`;
+
+const indexTsData: string = `
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export async function plugins() {
+      const pkgPath = path.join(__dirname, "package.json");
+
+    // 1. อ่านไฟล์
+    const raw = fs.readFileSync(pkgPath, "utf8");
+    const pkg = JSON.parse(raw);
+
+    const moduleRegistry = new Map<string, any>();
+
+    const namePackages = Object.keys(pkg.dependencies)
+
+    for (const name of namePackages) {
+        moduleRegistry.set(name, await import(name));
+    }
+
+
+    const context: Record<string, any> = {
+        // Add require-like functionality
+        require: (moduleName: string) => {
+            const module = moduleRegistry.get(moduleName);
+            if (!module) {
+                throw new Error('Module '+moduleName+' not found');
+            }
+            // Return the default export if available, otherwise the module itself
+            return module.default || module;
+        },
+
+        // Add import functionality (simulated)
+        import: async (moduleName: string) => {
+            const module = moduleRegistry.get(moduleName);
+            if (!module) {
+                throw new Error('Module '+moduleName+' not found');
+            }
+            return {
+                default: module.default || module
+            };
+        }
+    };
+
+    for (const [name, moduleExports] of moduleRegistry) {
+        context[name] = moduleExports.default || moduleExports;
+    }
+
+    return context;
+}
+
+export default plugins;
+`
+
+const configDefault = {
+    PORT: 3800,
+    HOST: "127.0.0.1",
+    jwtSecret: "scriptdb_secret_key",
+    maxConnections: 100,
+    logLevel: "info",
+    DB_USERNAME: "admin",
+    DB_PASSWORD: "password",
+    GITHUB_USERNAME: "scriptdb",
+    GITHUB_EMAIL: "scriptdb@example.com",
+    GITHUB_URL: "https://github.com/org-name/repo-name.git",
+    GITHUB_TOKEN: "ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    GITHUB_BRANCH: "main"
+
+};
+
+function injectGitToken(url: string, token: string) {
+    const newUrl = url.replace(
+        "https://",
+        `https://${token}@`
+    );
+    return newUrl;
+}
+
+function installPlugins(pluginDir?: string) {
+   
+
+    console.log("Installing plugins in:", pluginDir);
+
+    const proc = spawn("bun", ["i"], {
+        cwd: pluginDir,
+        stdio: "inherit", // ให้โชว์ output แบบสด
+        shell: true       // เพื่อรองรับ Windows
+    });
+
+    proc.on("close", (code) => {
+        console.log("bun i finished with code:", code);
+    });
+}
+
+async function setupStorage(scriptdbDir: string, repoPath: string) {
+
+    const storage = new Storage(repoPath)
+
+    const configStr = fs.readFileSync(path.join(scriptdbDir, "config.json"), "utf8");
+    const config = JSON.parse(configStr);
+
+    await storage.initialize(repoPath)
+    const gitConfig = {
+        userName: config.GITHUB_USERNAME,
+        userEmail: config.GITHUB_EMAIL
+    }
+
+    await storage.setConfig(gitConfig);
+
+    const remoteUrl = injectGitToken(config.GITHUB_URL, config.GITHUB_TOKEN);
+    await storage.addRemote("origin", remoteUrl);
+    await storage.pull("origin", config.GITHUB_BRANCH);
+
+}
+
+export function setupDir() {
+    const scriptdbDir = path.join(getHomeDir(), ".scriptdb");
+    const databasesDir = path.join(scriptdbDir, "databases");
+    const pluginsDir = path.join(scriptdbDir, "plugins");
+    const configFile = path.join(scriptdbDir, "config.json");
+
+    if (!fs.existsSync(scriptdbDir)) {
+        fs.mkdirSync(scriptdbDir, { recursive: true });
+        fs.mkdirSync(databasesDir, { recursive: true });
+        fs.mkdirSync(pluginsDir, { recursive: true });
+        fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
+        fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
+        fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
+        fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
+        setTimeout(() => {
+            setupStorage(scriptdbDir, databasesDir);
+            installPlugins(pluginsDir);
+        }, 1000);
+        console.log("Created:", scriptdbDir);
+    } else {
+        if (!fs.existsSync(configFile)) {
+            fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
+        }
+        if (!fs.existsSync(databasesDir)) {
+            fs.mkdirSync(databasesDir, { recursive: true });
+            setTimeout(() => {
+                setupStorage(scriptdbDir, databasesDir);
+            }, 1000);
+        }
+        if (!fs.existsSync(pluginsDir)) {
+            fs.mkdirSync(pluginsDir, { recursive: true });
+            fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
+            fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
+            fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
+        } else {
+            if (!fs.existsSync(path.join(pluginsDir, "package.json"))) {
+                fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
+                setTimeout(() => {
+                    installPlugins(pluginsDir);
+                }, 1000);
+            }
+            if (!fs.existsSync(path.join(pluginsDir, "tsconfig.json"))) {
+                fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
+            }
+            if (!fs.existsSync(path.join(pluginsDir, "index.ts"))) {
+                fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
+            }
+        }
+        console.log("Exists:", scriptdbDir);
+    }
+}

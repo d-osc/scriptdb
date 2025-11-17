@@ -1,0 +1,153 @@
+import { Protocal } from "./protocal";
+import { getBasePath } from "./utils/basePath";
+import * as path from "path";
+import * as fs from "fs";
+import DatabaseManager from "@scriptdb/dmr";
+import PluginManager from "@scriptdb/pmr";
+import VM from "@scriptdb/vm";
+import { getHomeDir } from "./utils/homeDir";
+import { setupDir } from "./utils/setupDir";
+
+// Type definitions
+interface User {
+  username: string;
+  password?: string;
+  passwordHash?: string;
+  signingSecret?: string;
+}
+
+interface Config {
+  host: string;
+  port: number;
+  users: User[];
+  folder: string;
+}
+
+interface ParsedConfig {
+  host?: string;
+  port?: number;
+  users?: User[] | string[] | User;
+  folder?: string;
+}
+
+// Helper to print error and exit
+function exitWithError(message: string, err?: Error | unknown): void {
+  console.error(message);
+  if (err) console.error(err);
+  process.exit(1);
+}
+
+export function server(): void {
+  // กำหนดค่า base path สำหรับ VM
+  let basePath = "";
+  try {
+    setupDir();
+  } catch (err) {
+    exitWithError("Failed to determine base path", err);
+  }
+
+  let config: Config = {
+    host: "localhost",
+    port: 1234,
+    users: [
+      {
+        username: "",
+        password: undefined,
+      },
+    ],
+    folder: "databases",
+  };
+
+  // Read config file if present (safely)
+  const configPath: string = path.join(basePath, "scriptdb.config.json");
+  if (fs.existsSync(configPath)) {
+    try {
+      const fileContent: string = fs.readFileSync(configPath, "utf8");
+      const parsed: unknown = JSON.parse(fileContent);
+      if (parsed && typeof parsed === "object") {
+        const parsedConfig = parsed as ParsedConfig;
+        // Only merge known top-level keys to avoid injecting unexpected values
+        const allowed: Partial<Config> = {};
+        if (typeof parsedConfig.host === 'string') allowed.host = parsedConfig.host;
+        if (parsedConfig.port !== undefined) allowed.port = parsedConfig.port;
+        if (parsedConfig.users !== undefined) allowed.users = config.users; // Keep the normalized users for now
+        if (typeof parsedConfig.folder === 'string') allowed.folder = parsedConfig.folder;
+        config = { ...config, ...allowed };
+      } else {
+        console.warn("scriptdb.config.json parsed to a non-object, ignoring");
+      }
+    } catch (err) {
+      console.warn("Failed to read/parse scriptdb.config.json, using defaults:", err);
+    }
+  }
+
+  // Normalize and validate config values
+  if (typeof config.port === "string") {
+    const p = parseInt(config.port, 10);
+    if (!Number.isNaN(p)) config.port = p;
+  }
+  if (!Number.isFinite(config.port)) config.port = 1234;
+  // validate port range
+  if (config.port < 1 || config.port > 65535) {
+    console.warn('Configured port out of range, falling back to 1234');
+    config.port = 1234;
+  }
+  // Normalize users: allow a single object, array of objects, or array of strings
+  if (!Array.isArray(config.users)) {
+    if (config.users && typeof config.users === "object") config.users = [config.users];
+    else config.users = [{ username: "", password: undefined }];
+  }
+  config.users = config.users.map((u: any): User => {
+    if (!u) return { username: "", password: undefined };
+    if (typeof u === 'string') return { username: u, password: undefined };
+    if (typeof u === 'object') {
+      return {
+        username: typeof u.username === 'string' ? u.username : "",
+        password: typeof u.password === 'string' ? u.password : undefined,
+        passwordHash: typeof u.passwordHash === 'string' ? u.passwordHash : undefined,
+        signingSecret: typeof u.signingSecret === 'string' ? u.signingSecret : undefined,
+      };
+    }
+    return { username: "", password: undefined };
+  });
+
+  // Ensure the configured folder exists and is a directory
+  const baseDir: string = path.resolve(basePath, String(config.folder || "databases")); // โฟลเดอร์ที่อนุญาต
+  try {
+    if (!fs.existsSync(baseDir)) {
+      fs.mkdirSync(baseDir, { recursive: true });
+      console.log(`Created folder for databases at ${baseDir}`);
+    } else if (!fs.statSync(baseDir).isDirectory()) {
+      exitWithError(`Configured folder exists but is not a directory: ${baseDir}`);
+    }
+  } catch (err) {
+    exitWithError("Failed to ensure database folder exists", err);
+  }
+
+  // Initialize VM and server with defensive checks
+  let vm: any;
+  try {
+    // VM constructor expects an options object with a `language` and `registerModules` properties.
+    vm = new VM({ language: 'ts', registerModules: {} });
+  } catch (err) {
+    exitWithError("Failed to initialize VM", err);
+  }
+
+  let scriptDBServer: any;
+  try {
+    scriptDBServer = new Protocal({
+      host: config.host,
+      port: config.port,
+      users: config.users,
+      vm: vm,
+    });
+    if (typeof scriptDBServer.start !== "function") {
+      exitWithError("Protocal.start is not a function");
+    }
+    scriptDBServer.start();
+  } catch (err) {
+    exitWithError("Failed to start Protocal", err);
+  }
+}
+
+export default server;

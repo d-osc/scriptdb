@@ -1,0 +1,981 @@
+import * as net from "net";
+import * as tls from "tls";
+import { URL } from "url";
+import * as crypto from "crypto";
+
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'string';
+
+interface DataOptions {
+    code?: string | any;
+    databaseName?: string | any;
+    token?: string | any;
+    username?: string | any;
+    password?: string | any;
+    newName?: string | any;
+}
+
+interface PayloadOptions {
+    id?: number;
+    action?: Action;
+    data?: DataOptions;
+}
+// Type definitions
+interface Logger {
+    debug?: (...args: any[]) => void;
+    info?: (...args: any[]) => void;
+    warn?: (...args: any[]) => void;
+    error?: (...args: any[]) => void;
+}
+
+interface ClientOptions {
+    secure?: boolean;
+    logger?: Logger;
+    requestTimeout?: number;
+    socketTimeout?: number;
+    retries?: number;
+    retryDelay?: number;
+    tlsOptions?: tls.TlsOptions;
+    frame?: 'ndjson' | 'length-prefix';
+    preferLengthPrefix?: boolean;
+    maxPending?: number;
+    maxQueue?: number;
+    maxMessageSize?: number;
+    signing?: {
+        secret: string;
+        algorithm?: string;
+    };
+    stringify?: (obj: any) => string;
+    username?: string;
+    password?: string;
+    tokenRefresh?: () => Promise<{ token: string; expiresAt?: number }>;
+}
+
+interface PendingRequest {
+    resolve: (value: any) => void;
+    reject: (error: Error) => void;
+    timer: NodeJS.Timeout | null;
+}
+
+interface QueuedRequest extends PendingRequest {
+    payloadBase: PayloadOptions;
+    id: number;
+}
+
+interface Message {
+    id?: number;
+    action?: Action;
+    message?: string;
+    data?: DataOptions;
+    token?: string;
+    signature?: string;
+    payload?: any;
+}
+
+// Minimal no-op logger
+const noopLogger = {
+    debug: () => { },
+    info: () => { },
+    warn: () => { },
+    error: () => { },
+};
+
+export class ScriptDBClient {
+    // Properties
+    private options: ClientOptions;
+    private socketTimeout: number = 0;
+    private maxMessageSize: number = 0;
+    private _mask: (obj: any) => any = () => { };
+    private _maskArgs: (args: any[]) => any[] = () => [];
+    private logger?: Logger = {};
+    private secure: boolean = true;
+    private requestTimeout: number = 0;
+    private retries: number = 0;
+    private retryDelay: number = 0;
+    private frame: 'ndjson' | 'length-prefix' = 'ndjson';
+    private uri: string = '';
+    private protocolName: string = '';
+    private username: string | null = null;
+    private password: string | null = null;
+    private host: string = '';
+    private port: number = 0;
+    private database: string | null = null;
+    private client: net.Socket | tls.TLSSocket | null = null;
+    private buffer: Buffer = Buffer.alloc(0);
+    private _nextId: number = 1;
+    private _pending: Map<number, PendingRequest> = new Map();
+    private _maxPending: number = 0;
+    private _maxQueue: number = 0;
+    private _pendingQueue: QueuedRequest[] = [];
+    private _connected: boolean = false;
+    private _authenticating: boolean = false;
+    private token: string | null = null;
+    private _currentRetries: number = 0;
+    private tokenExpiry: number | null = null;
+    private _destroyed: boolean = false;
+    private _reconnectTimer: NodeJS.Timeout | null = null;
+    private signing: { secret: string; algorithm?: string } | null = null;
+    private _stringify: (obj: any) => string = JSON.stringify;
+    private ready: Promise<any> = Promise.resolve();
+    private _resolveReadyFn: ((value: any) => void) | null = null;
+    private _rejectReadyFn: ((err: Error) => void) | null = null;
+    private _connecting: Promise<any> | null = null;
+    private _authPendingId: number | null = null;
+
+    /**
+     * Create a new client. Do NOT auto-connect in constructor — call connect()
+     * @param uri - Connection URI
+     * @param options - Client options
+     * @param options.secure - use TLS
+     * @param options.logger - { debug, info, warn, error }
+     * @param options.requestTimeout - Request timeout in ms
+     * @param options.retries - Reconnection retries
+     * @param options.retryDelay - Initial retry delay in ms
+     * @param options.tlsOptions - Passed to tls.connect when secure
+     */
+    constructor(uri: string, options: ClientOptions = {}) {
+        if (!uri || typeof uri !== "string") throw new Error("uri required");
+        this.options = Object.assign({}, options);
+        // sensible default socket timeout (ms). 0 = disabled (no socket timeout)
+        this.socketTimeout = Number.isFinite(this.options.socketTimeout)
+            ? this.options.socketTimeout!
+            : 0;
+        // sensible default max message size (bytes)
+        this.maxMessageSize = Number.isFinite(this.options.maxMessageSize)
+            ? this.options.maxMessageSize!
+            : 5 * 1024 * 1024; // 5MB
+
+        // masking helper (used to hide tokens/passwords from logs)
+        this._mask = (obj) => {
+            try {
+                if (!obj || typeof obj !== "object") return obj;
+                const copy = Array.isArray(obj) ? obj.slice() : Object.assign({}, obj);
+                if (copy.token) copy.token = "****";
+                if (copy.password) copy.password = "****";
+                if (copy.data && copy.data.password) copy.data.password = "****";
+                return copy;
+            } catch (e) {
+                return obj;
+            }
+        };
+
+        // helper to mask any arguments passed to logger methods
+        const rawLogger =
+            this.options.logger && typeof this.options.logger === "object"
+                ? this.options.logger
+                : noopLogger;
+        this._maskArgs = (args) => {
+            return args.map((a) => {
+                if (!a) return a;
+                if (typeof a === "string") return a;
+                return this._mask(a);
+            });
+        };
+
+        // wrapper logger that masks sensitive fields in objects before delegating
+        this.logger = {
+            debug: (...args) =>
+                rawLogger.debug && rawLogger.debug(...this._maskArgs(args)),
+            info: (...args) =>
+                rawLogger.info && rawLogger.info(...this._maskArgs(args)),
+            warn: (...args) =>
+                rawLogger.warn && rawLogger.warn(...this._maskArgs(args)),
+            error: (...args) =>
+                rawLogger.error && rawLogger.error(...this._maskArgs(args)),
+        };
+        // secure by default; warn if user explicitly disables secure
+        this.secure =
+            typeof this.options.secure === "boolean" ? !!this.options.secure : true;
+        if (!this.secure)
+            this.logger.warn?.(
+                "Warning: connecting in insecure mode (secure=false). This is not recommended."
+            );
+        // By default do not set a per-request timeout (0 = disabled).
+        this.requestTimeout = Number.isFinite(this.options.requestTimeout)
+            ? this.options.requestTimeout!
+            : 0;
+        this.retries = Number.isFinite(this.options.retries)
+            ? this.options.retries!
+            : 3;
+        this.retryDelay = Number.isFinite(this.options.retryDelay)
+            ? this.options.retryDelay!
+            : 1000;
+        // framing: 'ndjson' (default) or 'length-prefix'. If the caller prefers higher throughput
+        // they can set options.preferLengthPrefix = true or options.frame = 'length-prefix'.
+        this.frame =
+            this.options.frame === "length-prefix" || this.options.preferLengthPrefix
+                ? "length-prefix"
+                : "ndjson";
+
+        // normalize HTTP(S) to scriptdb:// then parse using URL for correctness
+        const normalized = uri.replace(/^https?:\/\//i, "scriptdb://");
+        let parsed;
+        try {
+            parsed = new URL(normalized);
+        } catch (e) {
+            throw new Error("Invalid uri");
+        }
+
+        this.uri = normalized;
+        this.protocolName = parsed.protocol
+            ? parsed.protocol.replace(":", "")
+            : "scriptdb";
+        // prefer explicit credentials passed in options over credentials embedded in the URI
+        this.username =
+            (typeof this.options.username === "string"
+                ? this.options.username
+                : parsed.username) || null;
+        this.password =
+            (typeof this.options.password === "string"
+                ? this.options.password
+                : parsed.password) || null;
+        if (parsed.username && !(typeof this.options.username === "string")) {
+            this.logger.warn?.(
+                "Credentials found in URI — consider passing credentials via options instead of embedding in URI"
+            );
+        }
+        // do not keep credentials in the stored URI representation
+        try {
+            parsed.username = "";
+            parsed.password = "";
+            this.uri = parsed.toString();
+        } catch (e) {
+            // fallback to normalized
+            this.uri = normalized;
+        }
+        this.host = parsed.hostname || "localhost";
+        this.port = parsed.port ? parseInt(parsed.port, 10) : 1234;
+        this.database =
+            parsed.pathname && parsed.pathname.length > 1
+                ? parsed.pathname.slice(1)
+                : null;
+
+        // internal state
+        this.client = null;
+        this.buffer = Buffer.alloc(0);
+        this._nextId = 1; // request id generator
+        this._pending = new Map(); // id -> {resolve,reject,timer}
+        this._maxPending = Number.isFinite(this.options.maxPending)
+            ? this.options.maxPending!
+            : 100;
+        this._maxQueue = Number.isFinite(this.options.maxQueue)
+            ? this.options.maxQueue!
+            : 1000;
+        this._pendingQueue = []; // queued requests when pending >= max
+        this._connected = false;
+        this._authenticating = false;
+        this.token = null;
+        this._currentRetries = 0;
+        this.tokenExpiry = null; // ms timestamp when token expires
+        this._destroyed = false;
+        this._reconnectTimer = null;
+
+        // signing options: { secret: '...', algorithm: 'sha256' }
+        this.signing =
+            this.options.signing && this.options.signing.secret
+                ? this.options.signing
+                : null;
+
+        // fast stringify support: allow user to pass a custom stringify function (e.g. fast-json-stringify)
+        this._stringify =
+            typeof this.options.stringify === "function"
+                ? this.options.stringify
+                : JSON.stringify;
+
+        // ready promise lifecycle managed by helpers to avoid race conditions
+        this._createReady();
+    }
+
+    _createReady() {
+        this.ready = new Promise((resolve, reject) => {
+            this._resolveReadyFn = resolve;
+            this._rejectReadyFn = reject;
+        });
+    }
+
+    _resolveReady(value: any) {
+        if (this._resolveReadyFn) {
+            try {
+                this._resolveReadyFn(value);
+            } catch (e) { }
+            this._resolveReadyFn = null;
+            this._rejectReadyFn = null;
+        }
+    }
+
+    _rejectReady(err: Error) {
+        if (this._rejectReadyFn) {
+            try {
+                this._rejectReadyFn(err);
+            } catch (e) { }
+            this._resolveReadyFn = null;
+            this._rejectReadyFn = null;
+        }
+    }
+
+    /**
+     * Connect to server and authenticate. Returns a Promise that resolves when authenticated.
+     */
+    connect() {
+        // avoid double connect
+        if (this._connecting) return this._connecting;
+
+        this._connecting = new Promise((resolve, reject) => {
+            const opts = { host: this.host, port: this.port };
+            const onConnect = () => {
+                this.logger?.info?.("Connected to server");
+                this._connected = true;
+                this._currentRetries = 0;
+                this._setupListeners();
+                this.authenticate()
+                    .then(() => {
+                        // reset pending queue processing after auth
+                        this._processQueue();
+                        resolve(this);
+                    })
+                    .catch((err) => {
+                        reject(err);
+                    });
+            };
+
+            try {
+                if (this.secure) {
+                    // Create a separate object for host and port to avoid type conflicts
+                    const connectionOpts = { host: opts.host, port: opts.port };
+                    const tlsOptions: any = Object.assign(
+                        {},
+                        this.options.tlsOptions || {},
+                        connectionOpts
+                    );
+                    // safe default
+                    if (typeof tlsOptions.rejectUnauthorized === "undefined")
+                        tlsOptions.rejectUnauthorized = true;
+                    this.client = tls.connect(tlsOptions as tls.ConnectionOptions, onConnect);
+                } else {
+                    this.client = net.createConnection(opts, onConnect);
+                }
+            } catch (e) {
+                const error = e as Error;
+                this.logger?.error?.("Connection failed", error.message);
+                // reject ready if present and clear handlers
+                this._rejectReady(error);
+                // make sure ready is recreated on next attempt
+                this._createReady();
+                // allow future connect attempts
+                this._connecting = null;
+                return reject(error);
+            }
+
+            // attach top-level handlers for errors/close to trigger reconnect logic
+            const onError = (err: Error) => {
+                this.logger?.error?.(
+                    "Client socket error:",
+                    err && err.message ? err.message : err
+                );
+                this._handleDisconnect(err);
+            };
+            const onClose = (hadError: boolean) => {
+                this.logger?.info?.("Server closed connection");
+                this._handleDisconnect(new Error("Socket closed"));
+            };
+            this.client.on("error", onError);
+            this.client.on("close", onClose);
+            // socket timeouts
+            if (this.socketTimeout > 0) {
+                this.client.setTimeout(this.socketTimeout);
+                this.client.on("timeout", () => {
+                    this.logger?.warn?.("Socket timeout, destroying connection");
+                    try {
+                        this.client?.destroy();
+                    } catch (e) { }
+                });
+            }
+        });
+
+        return this._connecting;
+    }
+
+    _setupListeners() {
+        if (!this.client) return;
+        // clear any previous data listeners and reset buffer
+        this.client.removeAllListeners("data");
+        this.buffer = Buffer.alloc(0);
+
+        // Parser depends on framing
+        if (this.frame === "length-prefix") {
+            // length-prefixed framing: [uint32BE length][payload]
+            this.client.on("data", (chunk) => {
+                if (!Buffer.isBuffer(chunk)) {
+                    try {
+                        chunk = Buffer.from(chunk);
+                    } catch (e) {
+                        return;
+                    }
+                }
+                // fast path: append and scan (we keep concat here for simplicity)
+                this.buffer = Buffer.concat([this.buffer, chunk]);
+                while (this.buffer.length >= 4) {
+                    const len = this.buffer.readUInt32BE(0);
+                    // enforce max message/frame size
+                    if (len > this.maxMessageSize) {
+                        this.logger?.error?.(
+                            "Incoming length-prefixed frame exceeds maxMessageSize — closing connection"
+                        );
+                        try {
+                            this.client?.destroy();
+                        } catch (e) { }
+                        return;
+                    }
+                    if (this.buffer.length < 4 + len) break;
+                    const payload = this.buffer.slice(4, 4 + len);
+                    this.buffer = this.buffer.slice(4 + len);
+                    let msg;
+                    try {
+                        msg = JSON.parse(payload.toString("utf8"));
+                    } catch (e) {
+                        this.logger?.error?.(
+                            "Invalid JSON frame",
+                            e && (e as Error).message ? (e as Error).message : e
+                        );
+                        continue;
+                    }
+                    // validate schema
+                    if (!msg || typeof msg !== "object") continue;
+                    const validSchema =
+                        (typeof msg.id === "undefined" || typeof msg.id === "number") &&
+                        (typeof msg.action === "string" ||
+                            typeof msg.action === "undefined") &&
+                        (typeof msg.message === "string" ||
+                            typeof msg.message === "undefined") &&
+                        (typeof msg.data === "object" ||
+                            typeof msg.data === "undefined" ||
+                            msg.data === null);
+                    if (!validSchema) {
+                        this.logger?.warn?.("Message failed schema validation — ignoring");
+                        continue;
+                    }
+                    this._handleMessage(msg);
+                }
+            });
+        } else {
+            // Buffer-aware NDJSON parser: avoid repeated string concatenation
+            this.client.on("data", (chunk) => {
+                if (!Buffer.isBuffer(chunk)) {
+                    try {
+                        chunk = Buffer.from(chunk);
+                    } catch (e) {
+                        return;
+                    }
+                }
+
+                // If buffer is empty and chunk contains no trailing partial line, avoid concat
+                const idxLastNewline = chunk.indexOf(0x0a);
+                if (this.buffer.length === 0 && idxLastNewline === chunk.length - 1) {
+                    // chunk ends with newline and no previous partial: process in-place
+                    let start = 0;
+                    let idx;
+                    while ((idx = chunk.indexOf(0x0a, start)) !== -1) {
+                        const lineBuf = chunk.slice(start, idx);
+                        start = idx + 1;
+                        if (lineBuf.length === 0) continue;
+                        let msg;
+                        try {
+                            msg = JSON.parse(lineBuf.toString("utf8"));
+                        } catch (e: any) {
+                            this.logger?.error?.(
+                                "Invalid JSON from server",
+                                e && e.message ? e.message : e
+                            );
+                            continue;
+                        }
+                        // schema check
+                        if (!msg || typeof msg !== "object") continue;
+                        const validSchema =
+                            (typeof msg.id === "undefined" || typeof msg.id === "number") &&
+                            (typeof msg.action === "string" ||
+                                typeof msg.action === "undefined") &&
+                            (typeof msg.message === "string" ||
+                                typeof msg.message === "undefined") &&
+                            (typeof msg.data === "object" ||
+                                typeof msg.data === "undefined" ||
+                                msg.data === null);
+                        if (!validSchema) continue;
+                        this._handleMessage(msg);
+                    }
+                    return;
+                }
+
+                // fallback: append chunk to buffer (infrequent), then scan
+                this.buffer = Buffer.concat([this.buffer, chunk]);
+
+                // enforce max message size
+                // enforce max message size using configured value
+                if (this.buffer.length > this.maxMessageSize) {
+                    this.logger?.error?.(
+                        "Incoming message exceeds maxMessageSize — closing connection"
+                    );
+                    try {
+                        this.client?.destroy();
+                    } catch (e) { }
+                    return;
+                }
+
+                let idx;
+                while ((idx = this.buffer.indexOf(0x0a)) !== -1) {
+                    const lineBuf = this.buffer.slice(0, idx);
+                    this.buffer = this.buffer.slice(idx + 1);
+                    if (lineBuf.length === 0) continue;
+                    let msg;
+                    try {
+                        msg = JSON.parse(lineBuf.toString("utf8"));
+                    } catch (e: any) {
+                        this.logger?.error?.(
+                            "Invalid JSON from server",
+                            e && (e as Error).message ? (e as Error).message : e
+                        );
+                        continue;
+                    }
+
+                    const validSchema =
+                        (typeof msg.id === "undefined" || typeof msg.id === "number") &&
+                        (typeof msg.action === "string" ||
+                            typeof msg.action === "undefined") &&
+                        (typeof msg.message === "string" ||
+                            typeof msg.message === "undefined") &&
+                        (typeof msg.data === "object" ||
+                            typeof msg.data === "undefined" ||
+                            msg.data === null);
+                    if (!validSchema) {
+                        this.logger?.warn?.("Message failed schema validation — ignoring");
+                        continue;
+                    }
+
+                    this._handleMessage(msg);
+                }
+            });
+        }
+    }
+
+    // build the final buffer for sending using current token and signing settings
+    _buildFinalBuffer(payloadBase: Message, id: number) {
+        // payloadBase is { action, data }
+        const payloadObj: Message = Object.assign(
+            { id, action: payloadBase.action },
+            payloadBase.data !== undefined ? { data: payloadBase.data } : {}
+        );
+        // attach current token at send time
+        if (this.token) payloadObj.token = this.token;
+
+        const payloadStr = this._stringify(payloadObj);
+
+        if (this.signing && this.signing.secret) {
+            const hmac = crypto.createHmac(
+                this.signing.algorithm || "sha256",
+                this.signing.secret
+            );
+            hmac.update(payloadStr);
+            const sig = hmac.digest("hex");
+            const envelope = { id, signature: sig, payload: payloadObj };
+            const envelopeStr = this._stringify(envelope);
+            if (this.frame === "length-prefix") {
+                const body = Buffer.from(envelopeStr, "utf8");
+                const buf = Buffer.allocUnsafe(4 + body.length);
+                buf.writeUInt32BE(body.length, 0);
+                body.copy(buf, 4);
+                return buf;
+            }
+            return Buffer.from(envelopeStr + "\n", "utf8");
+        }
+
+        // no signing
+        if (this.frame === "length-prefix") {
+            const body = Buffer.from(payloadStr, "utf8");
+            const buf = Buffer.allocUnsafe(4 + body.length);
+            buf.writeUInt32BE(body.length, 0);
+            body.copy(buf, 4);
+            return buf;
+        }
+        return Buffer.from(payloadStr + "\n", "utf8");
+    }
+
+    _handleMessage(msg: Message) {
+        // login response (message-driven) — legacy servers may not include id
+        if (msg && msg.action === "login") {
+            if (msg.message === "AUTH OK") {
+                this.token = msg.data && msg.data.token ? msg.data.token : null;
+                if (this.token) {
+                    this._resolveReady(null);
+                } else {
+                    this._rejectReady(new Error("No token in auth response"));
+                    this.close();
+                }
+                // Resolve an id-based pending authenticate() if present (legacy servers may omit id)
+                if (this._authPendingId) {
+                    const p = this._pending.get(this._authPendingId);
+                    if (p) {
+                        if (p.timer) clearTimeout(p.timer);
+                        this._pending.delete(this._authPendingId);
+                        try { p.resolve(msg.data); } catch (e) { }
+                    }
+                    this._authPendingId = null;
+                }
+            } else {
+                this._rejectReady(new Error("Authentication failed"));
+                // Reject id-based pending auth if present
+                if (this._authPendingId) {
+                    const p = this._pending.get(this._authPendingId);
+                    if (p) {
+                        if (p.timer) clearTimeout(p.timer);
+                        this._pending.delete(this._authPendingId);
+                        try { p.reject(new Error('Authentication failed')); } catch (e) { }
+                    }
+                    this._authPendingId = null;
+                }
+                this.close();
+            }
+            return;
+        }
+
+        // message with id for request/response mapping
+        if (msg && typeof msg.id !== "undefined") {
+            const pending = this._pending.get(msg.id);
+            if (!pending) {
+                this.logger?.debug?.("No pending request for id", msg.id);
+                return;
+            }
+            const { resolve, reject, timer } = pending;
+            if (timer) clearTimeout(timer);
+            this._pending.delete(msg.id);
+            // process next queued request if any
+            this._processQueue();
+
+            if (msg.action === "script-code" && msg.message === "OK")
+                return resolve(msg.data);
+            if (msg.action === "script-code" && msg.message === "ERROR")
+                return reject(new Error(typeof msg.data === 'string' ? msg.data : "Server returned ERROR"));
+            return reject(new Error("Invalid response from server"));
+        }
+
+        // otherwise, unhandled message
+        this.logger?.debug?.("Unhandled message from server", this._mask(msg));
+    }
+
+    authenticate() {
+        if (this._authenticating)
+            return Promise.reject(new Error("Already authenticating"));
+        this._authenticating = true;
+
+        return new Promise((resolve, reject) => {
+            const id = this._nextId++;
+            const payload:Message = {
+                id,
+                action: "login",
+                data: { username: this.username, password: this.password },
+            };
+
+            // create a timer only when requestTimeout is enabled (>0)
+            let timer: any = null;
+            if (this.requestTimeout > 0) {
+                timer = setTimeout(() => {
+                    this._pending.delete(id);
+                    this._authenticating = false;
+                    reject(new Error("Auth timeout"));
+                    this.close();
+                }, this.requestTimeout);
+            }
+
+            this._pending.set(id, {
+                resolve: (data: any) => {
+                    if (timer) clearTimeout(timer);
+                    this._authenticating = false;
+                    // server may still send a login message; set token if present
+                    if (data && (data as any).token) this.token = (data as any).token;
+                    resolve(data);
+                },
+                reject: (err: any) => {
+                    if (timer) clearTimeout(timer);
+                    this._authenticating = false;
+                    reject(err);
+                },
+                timer,
+            });
+
+            try {
+                // use _write to respect backpressure
+                const buf = Buffer.from(JSON.stringify(payload) + "\n", "utf8");
+                this._write(buf).catch((err: any) => {
+                    if (timer) clearTimeout(timer);
+                    this._pending.delete(id);
+                    this._authenticating = false;
+                    reject(err);
+                });
+            } catch (e: any) {
+                clearTimeout(timer);
+                this._pending.delete(id);
+                this._authenticating = false;
+                reject(e);
+            }
+        })
+            .then((data: any) => {
+                // mark ready if token present
+                if (data && (data as any).token) {
+                    this.token = (data as any).token;
+                    this._resolveReady(null);
+                }
+                return data;
+            })
+            .catch((err: any) => {
+                this._rejectReady(err);
+                throw err;
+            });
+    }
+
+    // internal write helper that respects backpressure
+    _write(buf: any) {
+        return new Promise((resolve, reject) => {
+            if (!this.client || !this._connected)
+                return reject(new Error("Not connected"));
+            try {
+                const ok = this.client.write(buf, (err) => {
+                    if (err) return reject(err);
+                    resolve(undefined);
+                });
+                if (!ok) {
+                    // wait for drain
+                    this.client.once("drain", () => resolve(undefined));
+                }
+                // if ok was true, the callback above resolves
+            } catch (e) {
+                reject(e);
+            }
+        });
+    }
+
+    async _processQueue() {
+        while (
+            this._pending.size < this._maxPending &&
+            this._pendingQueue.length > 0
+        ) {
+            const item: any = this._pendingQueue.shift();
+            const { payloadBase, id, resolve, reject, timer } = item;
+            // ensure token valid or attempt refresh
+            if (this.tokenExpiry && Date.now() >= this.tokenExpiry) {
+                const refreshed = await this._maybeRefreshToken();
+                if (!refreshed) {
+                    clearTimeout(timer);
+                    try {
+                        reject(new Error("Token expired and refresh failed"));
+                    } catch (e) { }
+                    continue;
+                }
+            }
+
+            // build final buffer at send time so token is fresh and we don't store tokens in queue
+            let buf;
+            try {
+                buf = this._buildFinalBuffer(payloadBase, id);
+            } catch (e) {
+                clearTimeout(timer);
+                try {
+                    reject(e);
+                } catch (er) { }
+                continue;
+            }
+
+            // register pending before writing so that responses arriving quickly are handled
+            this._pending.set(id, { resolve, reject, timer });
+            // write with backpressure
+            try {
+                await this._write(buf);
+            } catch (e) {
+                clearTimeout(timer);
+                this._pending.delete(id);
+                try {
+                    reject(e);
+                } catch (er) { }
+            }
+        }
+    }
+
+    /**
+     * Execute a command. Supports concurrent requests via request id mapping.
+     * Returns a Promise resolved with response.data or rejected on ERROR/timeout.
+     */
+    async execute(payload:Message) {
+        // wait until authenticated
+        try {
+            await this.ready;
+        } catch (err: any) {
+            throw new Error(
+                "Not authenticated: " + (err && err.message ? err.message : err)
+            );
+        }
+
+        if (!this.token) throw new Error("Not authenticated");
+
+        const id = this._nextId++;
+
+        // payloadBase stored in queue; final buffer will be built at send time
+        const payloadBase: PayloadOptions = { action: payload.action, data: payload.data };
+
+        // if token expired, try refresh before proceeding
+        if (this.tokenExpiry && Date.now() >= this.tokenExpiry) {
+            const refreshed = await this._maybeRefreshToken();
+            if (!refreshed) throw new Error("Token expired");
+        }
+
+        return new Promise((resolve, reject) => {
+            // create request timer only if requestTimeout > 0
+            let timer: any = null;
+            if (this.requestTimeout > 0) {
+                timer = setTimeout(() => {
+                    if (this._pending.has(id)) {
+                        this._pending.delete(id);
+                        reject(new Error("Request timeout"));
+                    }
+                }, this.requestTimeout);
+            }
+
+            // if too many pending, queue this request
+            if (this._pending.size >= this._maxPending) {
+                if (this._pendingQueue.length >= this._maxQueue) {
+                    if (timer) clearTimeout(timer);
+                    return reject(new Error("Pending queue full"));
+                }
+                // enqueue payload base so we don't store tokens in the queue
+                this._pendingQueue.push({ payloadBase, id, resolve, reject, timer });
+                // try to process queue (async)
+                this._processQueue().catch(() => { });
+                return;
+            }
+
+            // build final buffer now using current token
+            let finalBuf;
+            try {
+                finalBuf = this._buildFinalBuffer(payloadBase, id);
+            } catch (e) {
+                clearTimeout(timer);
+                return reject(e);
+            }
+
+            this._pending.set(id, { resolve, reject, timer });
+            // write with backpressure handling
+            this._write(finalBuf).catch((e) => {
+                if (timer) clearTimeout(timer);
+                this._pending.delete(id);
+                reject(e);
+            });
+        });
+    }
+    /**
+     * Attempt to refresh token using provided tokenRefresh option if token expired.
+     * options.tokenRefresh should be async function that returns { token, expiresAt }
+     */
+    async _maybeRefreshToken() {
+        if (
+            !this.options.tokenRefresh ||
+            typeof this.options.tokenRefresh !== "function"
+        )
+            return false;
+        try {
+            const res = await this.options.tokenRefresh();
+            if (res && res.token) {
+                this.token = res.token;
+                if (res.expiresAt) this.tokenExpiry = res.expiresAt;
+                return true;
+            }
+        } catch (e) {
+            this.logger?.error?.(
+                "Token refresh failed",
+                e && (e as Error).message ? (e as Error).message : String(e)
+            );
+        }
+        return false;
+    }
+
+    destroy() {
+        this._destroyed = true;
+        if (this._reconnectTimer) {
+            clearTimeout(this._reconnectTimer);
+            this._reconnectTimer = null;
+        }
+        // reject ready and clear queues/pending
+        this._rejectReady(new Error("Client destroyed"));
+        this._pending.forEach((pending, id) => {
+            if (pending.timer) clearTimeout(pending.timer);
+            try {
+                pending.reject(new Error("Client destroyed"));
+            } catch (e: any) { }
+            this._pending.delete(id);
+        });
+        this._pendingQueue = [];
+        try {
+            if (this.client) this.client.destroy();
+        } catch (e: any) { }
+        this.client = null;
+    }
+
+    _handleDisconnect(err: any) {
+        // cleanup pending requests
+        this._pending.forEach((pending, id) => {
+            if (pending.timer) clearTimeout(pending.timer);
+            try {
+                pending.reject(new Error("Disconnected"));
+            } catch (e: any) { }
+            this._pending.delete(id);
+        });
+
+        this._connected = false;
+        // allow new connect() calls to create a fresh connection
+        this._connecting = null;
+        // reset authenticating state so future connect/auth attempts are clean
+        this._authenticating = false;
+
+        // try reconnect
+        if (this._currentRetries < this.retries) {
+            // create a fresh ready promise for the reconnect attempt
+            this._createReady();
+            // add jitter to avoid thundering herd
+            const base = Math.min(
+                this.retryDelay * Math.pow(2, this._currentRetries),
+                30000
+            );
+            const jitter = Math.floor(Math.random() * Math.min(1000, base));
+            const delay = base + jitter;
+            this._currentRetries += 1;
+            this.logger?.info?.(
+                "Attempting reconnect in " +
+                delay +
+                "ms (attempt " +
+                this._currentRetries +
+                ")"
+            );
+            // clear token/state before reconnect attempt
+            this.token = null;
+            setTimeout(() => {
+                // clear any lingering pending queue when reconnecting to fresh state
+                // we keep queued requests but they will be reprocessed after connect
+                this.connect().catch((e: any) => {
+                    this.logger?.error?.("Reconnect failed", e && e.message ? e.message : e);
+                });
+            }, delay);
+        } else {
+            // give up
+            try {
+                this._rejectReady(err || new Error("Disconnected and no retries left"));
+            } catch (e: any) { }
+        }
+    }
+
+    close() {
+        if (!this.client) return;
+        try {
+            this.client.removeAllListeners("data");
+            this.client.removeAllListeners("error");
+            this.client.removeAllListeners("close");
+            this.client.end();
+        } catch (e: any) { }
+        this.client = null;
+    }
+}
+
+export default ScriptDBClient;
