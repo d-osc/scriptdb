@@ -112,7 +112,12 @@ export async function plugins() {
 }
 
 export default plugins;
-`
+`;
+
+const dotGitignoreData: string = `
+# Ignore all files in this directory
+node_modules/
+`;
 
 const configDefault = {
     PORT: 3800,
@@ -130,6 +135,11 @@ const configDefault = {
 
 };
 
+function isGitUrl(url: string) {
+    const regex = /^(git@[\w.-]+:[\w./-]+\.git|https?:\/\/[\w.-]+\/[\w./-]+\.git)$/;
+    return regex.test(url);
+}
+
 function injectGitToken(url: string, token: string) {
     const newUrl = url.replace(
         "https://",
@@ -139,7 +149,7 @@ function injectGitToken(url: string, token: string) {
 }
 
 function installPlugins(pluginDir?: string) {
-   
+
 
     console.log("Installing plugins in:", pluginDir);
 
@@ -154,24 +164,26 @@ function installPlugins(pluginDir?: string) {
     });
 }
 
-async function setupStorage(scriptdbDir: string, repoPath: string) {
+async function setupStorage(scriptdbDir: string) {
 
-    const storage = new Storage(repoPath)
+    const storage = new Storage(scriptdbDir)
 
     const configStr = fs.readFileSync(path.join(scriptdbDir, "config.json"), "utf8");
     const config = JSON.parse(configStr);
 
-    await storage.initialize(repoPath)
+    await storage.initialize(scriptdbDir)
     const gitConfig = {
-        userName: config.GITHUB_USERNAME,
-        userEmail: config.GITHUB_EMAIL
+        userName: config.GITHUB_USERNAME || "scriptdb",
+        userEmail: config.GITHUB_EMAIL || "scriptdb@example.com"
     }
 
     await storage.setConfig(gitConfig);
 
-    const remoteUrl = injectGitToken(config.GITHUB_URL, config.GITHUB_TOKEN);
-    await storage.addRemote("origin", remoteUrl);
-    await storage.pull("origin", config.GITHUB_BRANCH);
+    if (config.GITHUB_URL && isGitUrl(config.GITHUB_URL)) {
+        const remoteUrl = injectGitToken(config.GITHUB_URL, config.GITHUB_TOKEN);
+        await storage.addRemote("origin", config.GITHUB_TOKEN ? remoteUrl : config.GITHUB_URL);
+        await storage.pull("origin", config.GITHUB_BRANCH || "main");
+    }
 
 }
 
@@ -179,18 +191,25 @@ export function setupDir() {
     const scriptdbDir = path.join(getHomeDir(), ".scriptdb");
     const databasesDir = path.join(scriptdbDir, "databases");
     const pluginsDir = path.join(scriptdbDir, "plugins");
+    const servicesDir = path.join(scriptdbDir, "services");
+    const clientsDir = path.join(scriptdbDir, "clients");
     const configFile = path.join(scriptdbDir, "config.json");
+    const gitignoreFile = path.join(scriptdbDir, ".gitignore");
+
 
     if (!fs.existsSync(scriptdbDir)) {
         fs.mkdirSync(scriptdbDir, { recursive: true });
         fs.mkdirSync(databasesDir, { recursive: true });
+        fs.mkdirSync(servicesDir, { recursive: true });
+        fs.mkdirSync(clientsDir, { recursive: true });
         fs.mkdirSync(pluginsDir, { recursive: true });
         fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
+        fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
         fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
         fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
         fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
         setTimeout(() => {
-            setupStorage(scriptdbDir, databasesDir);
+            setupStorage(scriptdbDir);
             installPlugins(pluginsDir);
         }, 1000);
         console.log("Created:", scriptdbDir);
@@ -198,12 +217,25 @@ export function setupDir() {
         if (!fs.existsSync(configFile)) {
             fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
         }
+
+        if (!fs.existsSync(gitignoreFile)) {
+            fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
+        }
+
         if (!fs.existsSync(databasesDir)) {
             fs.mkdirSync(databasesDir, { recursive: true });
-            setTimeout(() => {
-                setupStorage(scriptdbDir, databasesDir);
-            }, 1000);
+
         }
+
+        if (!fs.existsSync(servicesDir)) {
+            fs.mkdirSync(servicesDir, { recursive: true });
+
+        }
+
+        if (!fs.existsSync(clientsDir)) {
+            fs.mkdirSync(clientsDir, { recursive: true });
+        }
+
         if (!fs.existsSync(pluginsDir)) {
             fs.mkdirSync(pluginsDir, { recursive: true });
             fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
@@ -223,6 +255,10 @@ export function setupDir() {
                 fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
             }
         }
+
+        setTimeout(() => {
+            setupStorage(scriptdbDir);
+        }, 1000);
         console.log("Exists:", scriptdbDir);
     }
 }
