@@ -11,7 +11,7 @@ import path from 'node:path';
  * @returns Success message or error if operation fails
  */
 export function rename(oldName: string, newName: string): string {
-    const DIR = "./databases/system-modules";
+    const DIR = "databases";
     const oldPath = path.join(DIR, `${oldName}.ts`);
     const newPath = path.join(DIR, `${newName}.ts`);
     

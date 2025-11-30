@@ -39,7 +39,7 @@ function exitWithError(message: string, err?: Error | unknown): void {
 
 export function server(): void {
   // กำหนดค่า base path สำหรับ VM
-  let basePath = "";
+  let basePath = path.join(getHomeDir(),'.scriptdb');
   try {
     setupDir();
   } catch (err) {
@@ -113,6 +113,7 @@ export function server(): void {
 
   // Ensure the configured folder exists and is a directory
   const baseDir: string = path.resolve(basePath, String(config.folder || "databases")); // โฟลเดอร์ที่อนุญาต
+  const pluginDir: string = path.resolve(basePath, "plugins"); // โฟลเดอร์ที่อนุญาตสำหรับปลั๊กอิน
   try {
     if (!fs.existsSync(baseDir)) {
       fs.mkdirSync(baseDir, { recursive: true });
@@ -129,6 +130,8 @@ export function server(): void {
   try {
     // VM constructor expects an options object with a `language` and `registerModules` properties.
     vm = new VM({ language: 'ts', registerModules: {} });
+    vm.register(DatabaseManager(baseDir));
+    vm.register(PluginManager(pluginDir));
   } catch (err) {
     exitWithError("Failed to initialize VM", err);
   }

@@ -2,7 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 
 export function remove(dbName: string, fnName: string) {
-    const DIR = "./databases/system-modules";
+    const DIR = "databases";
     const dbPath = path.join(DIR, `${dbName}.ts`);
     if (!fs.existsSync(dbPath)) return false;
 

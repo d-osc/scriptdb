@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { valueToCode } from "../utils/valueToCode";
 
 export function update(dbName: string, fnName: string, code: string | Function) {
-    const DIR = "./databases/system-modules";
+    const DIR = "databases";
     const dbPath = path.join(DIR, `${dbName}.ts`);
 
     let src;

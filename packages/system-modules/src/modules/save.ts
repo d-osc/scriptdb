@@ -12,7 +12,7 @@ import * as path from 'path';
  * @param code New code content of the snippet
  */
 export function save(dbName: string, code: string | Function | any): void {
-    const DIR = "./databases/system-modules";
+    const DIR = "databases";
     const dbPath = path.join(DIR, `${dbName}.ts`);
 
     let fileContent = typeof code === 'function' ? code.toString() : code;

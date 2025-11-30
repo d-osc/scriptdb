@@ -9,7 +9,7 @@ import path from 'node:path';
  * @param code Code content of the snippet
  */
 export function create(dbName: string, code: string | Function): void {
-    const DIR = "./databases/system-modules";
+    const DIR = "databases";
     const dbPath = path.join(DIR, `${dbName}.ts`);
     // Prepare the export line
     fs.appendFileSync(dbPath, code.toString(), 'utf8');
