@@ -1,5 +1,5 @@
 import { Protocal } from "./protocal";
-import { getBasePath } from "./utils/basePath";
+// import { getBasePath } from "./utils/basePath";
 import * as path from "path";
 import * as fs from "fs";
 import DatabaseManager from "@scriptdb/dmr";

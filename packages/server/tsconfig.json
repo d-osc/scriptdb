@@ -3,25 +3,30 @@
     "target": "ES2020",
     "lib": ["ES2020", "DOM"],
     "module": "ESNext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "allowJs": true,
     "strict": true,
-    "noEmit": false,
+    "noEmit": true,
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
     "outDir": "./dist",
-    "rootDir": "./src",
     "removeComments": false,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "incremental": true,
-    "composite": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@scriptdb/dmr": ["../dmr/src/index.ts"],
+      "@scriptdb/pmr": ["../pmr/src/index.ts"],
+      "@scriptdb/vm": ["../vm/src/index.ts"],
+      "@scriptdb/storage": ["../storage/src/index.ts"],
+      "@scriptdb/system-modules": ["../system-modules/src/index.ts"]
+    }
   },
   "include": [
     "src/**/*"

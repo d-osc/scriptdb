@@ -17,8 +17,8 @@
   ],
   "scripts": {
     "dev": "bun --watch src/index.ts",
-    "build": "bun build src/index.ts --outdir dist --target node --format esm --splitting",
-    "build:cjs": "bun build src/index.ts --outdir dist --target node --format cjs --outfile dist/index.js",
+    "build": "bun build src/index.ts --outdir dist --target node --format esm --splitting --external bcryptjs --external bottleneck --external jsonwebtoken --external lru-cache",
+    "build:cjs": "bun build src/index.ts --outdir dist --target node --format cjs --outfile dist/index.js --external bcryptjs --external bottleneck --external jsonwebtoken --external lru-cache",
     "build:types": "tsc --emitDeclarationOnly",
     "build:all": "bun run build && bun run build:cjs && bun run build:types",
     "test": "bun test",
