@@ -330,10 +330,13 @@ export class ScriptDBClient {
         this._connecting = new Promise((resolve, reject) => {
             const opts = { host: this.host, port: this.port };
             const onConnect = () => {
+                console.log("ScriptDBClient: Connected to server at", opts.host, opts.port);
                 this.logger?.info?.("Connected to server");
                 this._connected = true;
                 this._currentRetries = 0;
+                console.log("ScriptDBClient: Setting up listeners...");
                 this._setupListeners();
+                console.log("ScriptDBClient: Authenticating...");
                 this.authenticate()
                     .then(() => {
                         // reset pending queue processing after auth
@@ -409,10 +412,13 @@ export class ScriptDBClient {
 
     _setupListeners() {
         if (!this.client) return;
+        console.log("ScriptDBClient _setupListeners: called, client exists:", !!this.client);
         // clear any previous data listeners and reset buffer
         this.client.removeAllListeners("data");
         this.buffer = Buffer.alloc(0);
 
+        console.log("ScriptDBClient _setupListeners: frame mode:", this.frame);
+        
         // Parser depends on framing
         if (this.frame === "length-prefix") {
             // length-prefixed framing: [uint32BE length][payload]
@@ -457,6 +463,8 @@ export class ScriptDBClient {
                         (typeof msg.id === "undefined" || typeof msg.id === "number") &&
                         (typeof msg.action === "string" ||
                             typeof msg.action === "undefined") &&
+                        (typeof msg.command === "string" ||
+                            typeof msg.command === "undefined") &&
                         (typeof msg.message === "string" ||
                             typeof msg.message === "undefined") &&
                         (typeof msg.data === "object" ||
@@ -471,7 +479,9 @@ export class ScriptDBClient {
             });
         } else {
             // Buffer-aware NDJSON parser: avoid repeated string concatenation
+            console.log("ScriptDBClient _setupListeners: Setting up NDJSON data listener");
             this.client.on("data", (chunk) => {
+                console.log("ScriptDBClient: Received data chunk, length:", chunk.length);
                 if (!Buffer.isBuffer(chunk)) {
                     try {
                         chunk = Buffer.from(chunk);
@@ -506,11 +516,10 @@ export class ScriptDBClient {
                             (typeof msg.id === "undefined" || typeof msg.id === "number") &&
                             (typeof msg.action === "string" ||
                                 typeof msg.action === "undefined") &&
+                            (typeof msg.command === "string" ||
+                                typeof msg.command === "undefined") &&
                             (typeof msg.message === "string" ||
-                                typeof msg.message === "undefined") &&
-                            (typeof msg.data === "object" ||
-                                typeof msg.data === "undefined" ||
-                                msg.data === null);
+                                typeof msg.message === "undefined");
                         if (!validSchema) continue;
                         this._handleMessage(msg);
                     }
@@ -552,11 +561,10 @@ export class ScriptDBClient {
                         (typeof msg.id === "undefined" || typeof msg.id === "number") &&
                         (typeof msg.action === "string" ||
                             typeof msg.action === "undefined") &&
+                        (typeof msg.command === "string" ||
+                            typeof msg.command === "undefined") &&
                         (typeof msg.message === "string" ||
-                            typeof msg.message === "undefined") &&
-                        (typeof msg.data === "object" ||
-                            typeof msg.data === "undefined" ||
-                            msg.data === null);
+                            typeof msg.message === "undefined");
                     if (!validSchema) {
                         this.logger?.warn?.("Message failed schema validation — ignoring");
                         continue;
@@ -612,6 +620,7 @@ export class ScriptDBClient {
 
     _handleMessage(msg: Message) {
         console.log('ScriptDBClient _handleMessage:', JSON.stringify(msg));
+        console.log('ScriptDBClient _handleMessage msg.id:', msg.id, 'msg.action:', msg.action, 'msg.command:', (msg as any).command, 'msg.message:', msg.message);
         
         // message with id for request/response mapping (check this FIRST)
         if (msg && typeof msg.id !== "undefined") {
@@ -648,9 +657,9 @@ export class ScriptDBClient {
                 }
             }
 
-            if (msg.action === "script-code" && msg.message === "OK")
+            if ((msg.action === "script-code" || msg.command === "script-code") && msg.message === "OK")
                 return resolve(msg.data);
-            if (msg.action === "script-code" && msg.message === "ERROR")
+            if ((msg.action === "script-code" || msg.command === "script-code") && msg.message === "ERROR")
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Server returned ERROR"));
             
             // Handle create-db responses

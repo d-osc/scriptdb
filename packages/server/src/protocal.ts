@@ -358,7 +358,12 @@ export class Protocal {
     // optional payload schema (simple white-listing). If provided, it should be an object
     // mapping allowed top-level fields to expected types: { command: 'string', args: 'object' }
     this.payloadSchema = options.payloadSchema ||
-      fileConfig.payloadSchema || { command: "string", args: "object" };
+      fileConfig.payloadSchema || { 
+        command: "string", 
+        args: "object",
+        code: "string",
+        databaseName: "string"
+      };
 
     // controls whether per-user signingSecret is allowed as a fallback
     this.allowPerUserSigning = options.allowPerUserSigning || false;
@@ -766,12 +771,16 @@ export class Protocal {
       const sendWithBackpressure = (obj: any) => {
         try {
           const s = JSON.stringify(obj) + "\n";
+          console.log('sendWithBackpressure: sending message to socket:', socket.remoteAddress, socket.remotePort, ':', s.trim());
           const ok = socket.write(s);
+          console.log('sendWithBackpressure: write returned:', ok);
           if (!ok) {
             socket.pause();
             socket.once("drain", () => socket.resume());
           }
-        } catch (e) {}
+        } catch (e) {
+          console.error('sendWithBackpressure error:', e);
+        }
       };
 
       // Async version for critical messages that need to be delivered
@@ -1163,13 +1172,26 @@ export class Protocal {
                   throw new Error("Token too large");
                 
                 const decodedUnverified = jwt.decode(token) as any;
-                if (!decodedUnverified || !decodedUnverified.username)
+                if (!decodedUnverified)
+                  throw new Error("Invalid token payload");
+                
+                // For anonymous users, username might be empty but role should be "anonymous"
+                const username = decodedUnverified.username || (decodedUnverified.role === 'anonymous' ? '' : null);
+                if (username === null)
                   throw new Error("Invalid token payload");
 
+                // Find user record, allow anonymous if secure is disabled
                 const userRecord = this.users.find(
-                  (u) => u.username === decodedUnverified.username
+                  (u) => u.username === username
                 );
-                if (!userRecord) throw new Error("Unknown user");
+                if (!userRecord) {
+                  // Allow anonymous access if secure mode is disabled
+                  if (username === '' && !this.secure) {
+                    // Continue with anonymous user
+                  } else {
+                    throw new Error("Unknown user");
+                  }
+                }
 
                 // Verify token using serverSecret
                 let decoded: any;
@@ -1184,16 +1206,19 @@ export class Protocal {
                     this._tokenVerifyCache.set(cacheKey, decoded);
                   } catch (eServer) {
                     this.audit("jwt.verify.failed", {
-                      user: userRecord.username,
+                      user: username,
                     });
                     throw new Error("Invalid token after verify");
                   }
                 }
-                if (!decoded || !decoded.username)
+                if (!decoded)
                   throw new Error("Invalid token after verify");
 
+                console.log('script-code: token verified, checking VM...');
+                
                 // now run the vm command
                 if (!this.vm || typeof this.vm.run !== "function") {
+                  console.error('script-code: VM not available');
                   sendWithBackpressure({
                     command: "script-code",
                     message: "ERROR",
@@ -1201,6 +1226,8 @@ export class Protocal {
                   });
                   break;
                 }
+                
+                console.log('script-code: VM available, preparing data...');
                 
                 // Validate and sanitize payload before passing to VM. Only allow a constrained shape.
                 const data =
@@ -1392,10 +1419,14 @@ export class Protocal {
                   allowed = localValidate(data);
                 }
                 
+                console.log('script-code: validation complete, allowed keys:', Object.keys(allowed));
+                
                 // if no allowed fields and schema required, reject
                 if (Object.keys(allowed).length === 0) {
+                  console.error('script-code: empty payload after validation');
                   try {
                     sendWithBackpressure({
+                      id: object.id,
                       command: "script-code",
                       message: "ERROR",
                       data: "INVALID_PAYLOAD",
@@ -1451,14 +1482,36 @@ export class Protocal {
                     }
                   });
 
+                // Extract code and databaseName from allowed object
+                const code = allowed.code;
+                const databaseName = allowed.databaseName;
+                
+                if (!code || typeof code !== 'string') {
+                  console.error('script-code: invalid code type');
+                  try {
+                    sendWithBackpressure({
+                      id: object.id,
+                      command: "script-code",
+                      message: "ERROR",
+                      data: "Missing or invalid code",
+                    });
+                  } catch (e) {}
+                  break;
+                }
+
+                console.log('script-code: running code for database:', databaseName);
+                
                 const runPromise =
                   this._vmWorkers && this._vmWorkers.length > 0
-                    ? runInVmWorker(allowed)
-                    : Promise.resolve(this.vm.run(allowed));
+                    ? runInVmWorker(code)
+                    : Promise.resolve(this.vm.run(code, databaseName));
 
+                console.log('script-code: calling VM...');
+                
                 // handle runPromise resolution and sanitize via validator worker when possible
                 Promise.resolve(runPromise)
                   .then(async (res) => {
+                    console.log('script-code: VM returned result:', typeof res);
                     try {
                       let out: any;
                       if (
@@ -1484,9 +1537,20 @@ export class Protocal {
                           "length",
                           "status",
                           "message",
+                          // Database properties
+                          "name",
+                          "id",
+                          "data",
+                          "properties",
+                          "fields",
+                          "records",
+                          "rows",
+                          "columns",
+                          // Allow database name from request
+                          databaseName,
                         ];
                         let nodes = 0;
-                        const rec = (input: any, depth = 0): any => {
+                        const rec = (input: any, depth = 0, isTopLevel = false): any => {
                           if (nodes++ > this._sanitizeMaxNodes)
                             return "[REDACTED_NODES]";
                           if (depth > this._sanitizeMaxDepth)
@@ -1507,12 +1571,13 @@ export class Protocal {
                           )
                             return input;
                           if (Array.isArray(input))
-                            return input.map((v) => rec(v, depth + 1));
+                            return input.map((v) => rec(v, depth + 1, false));
                           if (typeof input === "object") {
                             const out2: any = {};
                             for (const k of Object.keys(input)) {
-                              if (allowedKeys.includes(k)) {
-                                out2[k] = rec(input[k], depth + 1);
+                              // At top level, allow all keys for maximum flexibility
+                              if (isTopLevel || allowedKeys.includes(k)) {
+                                out2[k] = rec(input[k], depth + 1, false);
                               } else {
                                 out2[k] = "[REDACTED]";
                               }
@@ -1521,18 +1586,25 @@ export class Protocal {
                           }
                           return "[REDACTED]";
                         };
-                        out = rec(res, 0);
+                        out = rec(res, 0, true);
                       }
+                      console.log('script-code: sanitized result:', typeof out, out);
                       try {
+                        console.log('script-code: sending OK response with id:', object.id);
                         sendWithBackpressure({
+                          id: object.id,
                           command: "script-code",
                           message: "OK",
                           data: out,
                         });
-                      } catch (e) {}
+                      } catch (e) {
+                        console.error('script-code: failed to send OK response:', e);
+                      }
                     } catch (e) {
+                      console.error('script-code: error during sanitize:', e);
                       try {
                         sendWithBackpressure({
+                          id: object.id,
                           command: "script-code",
                           message: "ERROR",
                           data: ((e as Error) && (e as Error).message) || String(e),
@@ -1541,13 +1613,17 @@ export class Protocal {
                     }
                   })
                   .catch((err) => {
+                    console.error('script-code: VM error:', err);
                     try {
                       sendWithBackpressure({
+                        id: object.id,
                         command: "script-code",
                         message: "ERROR",
                         data: ((err as Error) && (err as Error).message) || String(err),
                       });
-                    } catch (e) {}
+                    } catch (e) {
+                      console.error('script-code: failed to send ERROR response:', e);
+                    }
                   });
               } catch (err) {
                 try {

@@ -141,8 +141,14 @@ export async function server(): Promise<void> {
   try {
     // VM constructor expects an options object with a `language` and `registerModules` properties.
     vm = new VM({ language: 'ts', registerModules: {} });
-    vm.register(DatabaseManager(baseDir));
-    vm.register(PluginManager(pluginDir));
+    
+    // DatabaseManager and PluginManager are async, must await them
+    console.log("Loading databases and plugins into VM...");
+    const databases = await DatabaseManager(baseDir);
+    const plugins = await PluginManager(pluginDir);
+    vm.register(databases);
+    vm.register(plugins);
+    console.log("VM initialized with databases and plugins");
   } catch (err) {
     exitWithError("Failed to initialize VM", err);
   }

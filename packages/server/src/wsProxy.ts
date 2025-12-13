@@ -266,6 +266,7 @@ export class WebSocketProxy {
           break;
 
         case 'script-code':
+          console.log('wsProxy: executing script-code');
           result = await client.execute({ 
             action: 'script-code', 
             data: { 
@@ -273,6 +274,7 @@ export class WebSocketProxy {
               databaseName: payload.databaseName 
             } 
           });
+          console.log('wsProxy: script-code result:', result);
           break;
 
         case 'save-db':

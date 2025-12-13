@@ -27,8 +27,17 @@ export class VM {
     }
 
     async run(code: string, options?: vm.RunningCodeOptions | string) {
-        const js = this.transpiler.transformSync(code);
-        return vm.runInContext(js, this.ctx, options);
+        // Remove import statements since modules are already registered in context
+        // import { testdb } from 'testdb' -> testdb is already available in this.ctx
+        const importRegex = /^\s*import\s+\{?\s*([^}]+?)\s*\}?\s+from\s+['"]([^'"]+)['"]\s*;?\s*$/gm;
+        const codeWithoutImports = code.replace(importRegex, '').trim();
+        
+        // Wrap code in async function
+        const wrappedCode = `(async () => {\n${codeWithoutImports}\n})()`;
+        
+        const js = this.transpiler.transformSync(wrappedCode);
+        const result = await vm.runInContext(js, this.ctx, options);
+        return result;
     }
 }
 

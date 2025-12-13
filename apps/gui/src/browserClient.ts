@@ -148,21 +148,30 @@ export class BrowserClient {
    * Handle incoming message
    */
   private _handleMessage(msg: Message) {
-    if (!msg || typeof msg !== "object") return;
+    console.log('_handleMessage called with:', msg);
+    if (!msg || typeof msg !== "object") {
+      console.log('Invalid message - not an object');
+      return;
+    }
 
     this.logger.debug?.('Received message:', msg);
 
     // Handle response with id
     if (typeof msg.id !== "undefined") {
+      console.log('Message has id:', msg.id);
       const pending = this._pending.get(msg.id);
+      console.log('Pending request found:', !!pending, 'total pending:', this._pending.size);
       if (!pending) {
         this.logger.debug?.("No pending request for id", msg.id);
+        console.log("No pending request for id", msg.id);
         return;
       }
 
       const { resolve, reject, timer } = pending;
       if (timer) clearTimeout(timer);
       this._pending.delete(msg.id);
+
+      console.log('Resolving request with message:', msg.message, 'data:', msg.data);
 
       // Check for errors
       if (msg.message === "ERROR" || msg.message === "AUTH FAILED" || msg.message === "AUTH FAIL") {
@@ -171,12 +180,15 @@ export class BrowserClient {
 
       // Success - AUTH OK, OK, or SUCCESS
       if (msg.message === "AUTH OK" || msg.message === "OK" || msg.message === "SUCCESS") {
+        console.log('Calling resolve with data:', msg.data);
         return resolve(msg.data);
       }
 
       // Default to resolve with data
+      console.log('Default resolve with data:', msg.data);
       return resolve(msg.data);
     }
+    console.log('Message has no id, ignoring');
   }
 
   /**

@@ -40,7 +40,18 @@ export async function DatabaseModuleResolver(baseBase: string) {
     };
 
     for (const [name, moduleExports] of moduleRegistry) {
-        context[name] = moduleExports.default || moduleExports;
+        // If there's a default export, use it
+        if (moduleExports.default) {
+            context[name] = moduleExports.default;
+        }
+        // If there's a named export matching the module name, use it
+        else if (moduleExports[name]) {
+            context[name] = moduleExports[name];
+        }
+        // Otherwise use the whole module
+        else {
+            context[name] = moduleExports;
+        }
     }
 
     return context;
