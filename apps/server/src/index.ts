@@ -1,4 +1,4 @@
-import server from "@scriptdb/server";
+import server from "../../../packages/server/src/index";
 
 // Suppress unhandled rejection warnings for expected auth failures
 process.on('unhandledRejection', (reason: any, promise: Promise<any>) => {

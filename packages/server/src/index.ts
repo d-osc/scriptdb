@@ -13,8 +13,8 @@ import { createWebSocketProxy } from "./wsProxy";
 interface User {
   username: string;
   password?: string;
-  passwordHash?: string;
-  signingSecret?: string;
+  hash?: boolean;
+  algorithm?: 'bcrypt' | 'sha256' | 'sha512';
 }
 
 interface Config {
@@ -22,6 +22,7 @@ interface Config {
   port: number;
   users: User[];
   folder: string;
+  secure?: boolean;
 }
 
 interface ParsedConfig {
@@ -29,6 +30,7 @@ interface ParsedConfig {
   port?: number;
   users?: User[] | string[] | User;
   folder?: string;
+  secure?: boolean;
 }
 
 // Helper to print error and exit
@@ -62,6 +64,7 @@ export async function server(): Promise<void> {
       },
     ],
     folder: "databases",
+    secure: false,
   };
 
   // Read config file if present (safely)
@@ -76,8 +79,9 @@ export async function server(): Promise<void> {
         const allowed: Partial<Config> = {};
         if (typeof parsedConfig.host === 'string') allowed.host = parsedConfig.host;
         if (parsedConfig.port !== undefined) allowed.port = parsedConfig.port;
-        if (parsedConfig.users !== undefined) allowed.users = config.users; // Keep the normalized users for now
+        if (parsedConfig.users !== undefined) allowed.users = parsedConfig.users;
         if (typeof parsedConfig.folder === 'string') allowed.folder = parsedConfig.folder;
+        if (typeof parsedConfig.secure === 'boolean') allowed.secure = parsedConfig.secure;
         config = { ...config, ...allowed };
       } else {
         console.warn("config.json parsed to a non-object, ignoring");
@@ -110,8 +114,8 @@ export async function server(): Promise<void> {
       return {
         username: typeof u.username === 'string' ? u.username : "",
         password: typeof u.password === 'string' ? u.password : undefined,
-        passwordHash: typeof u.passwordHash === 'string' ? u.passwordHash : undefined,
-        signingSecret: typeof u.signingSecret === 'string' ? u.signingSecret : undefined,
+        hash: typeof u.hash === 'boolean' ? u.hash : undefined,
+        algorithm: (u.algorithm === 'bcrypt' || u.algorithm === 'sha256' || u.algorithm === 'sha512') ? u.algorithm : undefined,
       };
     }
     return { username: "", password: undefined };
@@ -166,7 +170,7 @@ export async function server(): Promise<void> {
       wsPort,
       scriptdbHost: config.host,
       scriptdbPort: config.port,
-      secure: false,
+      secure: config.secure !== undefined ? config.secure : false,
       logger: {
         debug: console.log,
         info: console.log,

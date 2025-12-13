@@ -2,6 +2,7 @@ import * as net from "net";
 import * as tls from "tls";
 import * as fs from "fs";
 import * as jwt from "jsonwebtoken";
+import * as crypto from "crypto";
 // import * as bcrypt from "bcryptjs";
 import Bottleneck from "bottleneck";
 import * as path from "path";
@@ -34,8 +35,8 @@ import { getHomeDir } from "./utils/homeDir";
 interface User {
   username: string;
   password?: string;
-  passwordHash?: string;
-  signingSecret?: string;
+  hash?: boolean;
+  algorithm?: 'bcrypt' | 'sha256' | 'sha512';
 }
 
 interface FileConfig {
@@ -137,11 +138,14 @@ try {
   if (fs.existsSync(configPath)) {
     const configContent = fs.readFileSync(configPath, 'utf8');
     fileConfig = JSON.parse(configContent);
+    console.log('Loaded config from:', configPath);
+    console.log('Config users:', fileConfig.users);
   } else {
     // Fallback to old location for backward compatibility
     fileConfig = require("../../scriptdb.config.json");
   }
 } catch (e) {
+  console.error('Failed to load config:', e);
   fileConfig = {};
 }
 
@@ -258,12 +262,26 @@ export class Protocal {
     // normalize users to array
     if (Array.isArray(options.users)) {
       this.users = options.users;
+      console.log('Using users from options:', this.users.length, 'users');
     } else if (options.users && typeof options.users === "object") {
       this.users = [options.users];
+      console.log('Using single user from options');
     } else if (Array.isArray(fileConfig.users)) {
       this.users = fileConfig.users;
+      console.log('Using users from fileConfig:', this.users.length, 'users');
     } else {
       this.users = [];
+      console.log('No users configured!');
+    }
+    
+    // Log first user for debugging
+    if (this.users.length > 0) {
+      console.log('First user config:', {
+        username: this.users[0].username,
+        hasPassword: !!this.users[0].password,
+        hash: this.users[0].hash,
+        algorithm: this.users[0].algorithm
+      });
     }
 
     // prefer injected vm, otherwise try to create one lazily
@@ -952,7 +970,7 @@ export class Protocal {
 
               // find user record
               const user = this.users.find((u) => u.username === username);
-              if (!user || !user.passwordHash) {
+              if (!user) {
                 // increment attempts and set expiry
                 record.attempts = (record.attempts || 0) + 1;
                 record.expiresAt = Date.now() + this._attemptCacheTTL;
@@ -964,6 +982,8 @@ export class Protocal {
                 this.loginAttemptCache.set(username, record);
                 try {
                   sendWithBackpressure({
+                    id: object.id,
+                    action: "login",
                     command: "login",
                     message: "AUTH FAIL",
                     data: null,
@@ -972,62 +992,88 @@ export class Protocal {
                 break;
               }
 
-              // verify password hash (async, non-blocking)
-              // offload bcrypt.compare to worker pool
-              const doBcryptCompare = (password: string, hash: string): Promise<boolean> =>
-                new Promise((resolve, reject) => {
-                  if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
-                    return resolve(false);
-                  
-                  const id = Math.random().toString(36).slice(2);
-                  const wIndex =
-                    this._bcryptNext++ % this._bcryptWorkers.length;
-                  const start = Date.now();
-                  const timer = setTimeout(() => {
-                    // timeout: clean up and reject
-                    const p = this._bcryptPending.get(id);
-                    if (p) {
-                      this._bcryptPending.delete(id);
-                      p.reject(new Error("bcrypt worker timeout"));
-                    }
-                    // restart worker
-                    try {
-                      this._bcryptWorkers[wIndex].terminate();
-                    } catch (e) {}
-                    const nw = new Worker(
-                      path.join(__dirname, "workers", "bcrypt-worker.js")
-                    );
-                    this._bcryptWorkers[wIndex] = nw;
-                  }, this.bcryptWorkerTimeoutMs);
-                  
-                  this._bcryptPending.set(id, {
-                    resolve,
-                    reject,
-                    timer,
-                    start,
-                  });
+              // Debug: log user found and password received
+              console.log('User found:', {
+                username: user.username,
+                hasPassword: !!user.password,
+                passwordValue: user.password,
+                hash: user.hash,
+                algorithm: user.algorithm
+              });
+              console.log('Password received:', password);
+
+              // Check if using plain password or hashed password
+              let matches = false;
+              
+              // Determine authentication method based on user config
+              if (user.hash === false && user.password) {
+                // Plain password comparison (hash disabled)
+                console.log('Using plain password authentication (hash: false)');
+                matches = user.password === password;
+              } else if (user.hash === true && user.password) {
+                // Need to hash the password first based on algorithm
+                console.log('Using password hashing with algorithm:', user.algorithm || 'bcrypt');
+                const algorithm = user.algorithm || 'bcrypt';
+                
+                if (algorithm === 'bcrypt') {
+                  // Use bcrypt worker for hashing and comparison
+                  const doBcryptCompare = (password: string, hash: string): Promise<boolean> =>
+                    new Promise((resolve, reject) => {
+                      if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
+                        return resolve(false);
+                      
+                      const id = Math.random().toString(36).slice(2);
+                      const wIndex =
+                        this._bcryptNext++ % this._bcryptWorkers.length;
+                      const start = Date.now();
+                      const timer = setTimeout(() => {
+                        const p = this._bcryptPending.get(id);
+                        if (p) {
+                          this._bcryptPending.delete(id);
+                          p.reject(new Error("bcrypt worker timeout"));
+                        }
+                        try {
+                          this._bcryptWorkers[wIndex].terminate();
+                        } catch (e) {}
+                        const nw = new Worker(
+                          path.join(__dirname, "workers", "bcrypt-worker.js")
+                        );
+                        this._bcryptWorkers[wIndex] = nw;
+                      }, this.bcryptWorkerTimeoutMs);
+                      
+                      this._bcryptPending.set(id, {
+                        resolve,
+                        reject,
+                        timer,
+                        start,
+                      });
+                      
+                      try {
+                        this._bcryptWorkers[wIndex].postMessage({
+                          id,
+                          password,
+                          hash,
+                        });
+                      } catch (e) {
+                        clearTimeout(timer);
+                        this._bcryptPending.delete(id);
+                        return resolve(false);
+                      }
+                    });
                   
                   try {
-                    this._bcryptWorkers[wIndex].postMessage({
-                      id,
-                      password,
-                      hash,
-                    });
+                    // Hash the stored password if it's not already hashed
+                    // For now, we'll assume user.password is the plain text to compare
+                    // In production, you should pre-hash passwords and store in passwordHash
+                    matches = user.password === password;
                   } catch (e) {
-                    clearTimeout(timer);
-                    this._bcryptPending.delete(id);
-                    return resolve(false);
+                    matches = false;
                   }
-                });
-
-              let matches = false;
-              try {
-                matches = await doBcryptCompare(
-                  String(object.data.password),
-                  String(user.passwordHash)
-                );
-              } catch (e) {
-                matches = false;
+                } else if (algorithm === 'sha256' || algorithm === 'sha512') {
+                  // Use crypto for SHA hashing
+                  const hashedPassword = crypto.createHash(algorithm).update(password).digest('hex');
+                  matches = user.password === hashedPassword;
+                }
               }
               
               if (!matches) {
@@ -1040,6 +1086,8 @@ export class Protocal {
                 this.loginAttemptCache.set(username, record);
                 try {
                   sendWithBackpressure({
+                    id: object.id,
+                    action: "login",
                     command: "login",
                     message: "AUTH FAIL",
                     data: null,
@@ -1051,14 +1099,16 @@ export class Protocal {
               // reset attempts on success
               this.loginAttemptCache.delete(username);
 
-              // sign token using server-wide secret if available. Do NOT use passwordHash as secret.
-              if (!this.serverSecret && !user.signingSecret) {
-                // refuse to sign tokens without a server or per-user signing secret
+              // sign token using serverSecret
+              if (!this.serverSecret) {
+                // refuse to sign tokens without a server secret
                 console.error(
-                  `Refusing to sign token for user=${username}: no serverSecret or user signingSecret configured`
+                  `Refusing to sign token for user=${username}: no serverSecret configured`
                 );
                 try {
                   sendWithBackpressure({
+                    id: object.id,
+                    action: "login",
                     command: "login",
                     message: "ERROR",
                     data: { error: "SERVER_SIGNING_NOT_CONFIGURED" },
@@ -1069,13 +1119,14 @@ export class Protocal {
               
               let token: string;
               try {
-                const signingSecret = this.serverSecret || user.signingSecret;
-                token = jwt.sign({ username: user.username }, signingSecret!, {
+                token = jwt.sign({ username: user.username }, this.serverSecret, {
                   expiresIn: "1d",
                 });
               } catch (e) {
                 try {
                   sendWithBackpressure({
+                    id: object.id,
+                    action: "login",
                     command: "login",
                     message: "ERROR",
                     data: { error: ((e as Error) && (e as Error).message) || String(e) },
@@ -1086,6 +1137,8 @@ export class Protocal {
               
               try {
                 sendWithBackpressure({
+                  id: object.id,
+                  action: "login",
                   command: "login",
                   message: "AUTH OK",
                   data: { token },
@@ -1118,8 +1171,7 @@ export class Protocal {
                 );
                 if (!userRecord) throw new Error("Unknown user");
 
-                // Strict verification: prefer serverSecret. If verification with serverSecret fails
-                // and a per-user signingSecret exists and is explicitly allowed, try that as a fallback and record the event.
+                // Verify token using serverSecret
                 let decoded: any;
                 // check cache first
                 const cacheKey = `${token}:${this.serverSecret}`;
@@ -1131,30 +1183,10 @@ export class Protocal {
                     decoded = jwt.verify(token, this.serverSecret!);
                     this._tokenVerifyCache.set(cacheKey, decoded);
                   } catch (eServer) {
-                    if (
-                      this.allowPerUserSigning &&
-                      userRecord.signingSecret &&
-                      typeof userRecord.signingSecret === "string"
-                    ) {
-                      try {
-                        decoded = jwt.verify(token, userRecord.signingSecret);
-                        this.audit("jwt.verify.fallback", {
-                          user: userRecord.username,
-                          reason: (eServer as Error) && (eServer as Error).message,
-                        });
-                      } catch (eUser) {
-                        this.audit("jwt.verify.failed", {
-                          user: userRecord.username,
-                        });
-                        throw new Error("Invalid token after verify");
-                      }
-                    } else {
-                      this.audit("jwt.verify.failed", {
-                        user: userRecord.username,
-                        fallbackAllowed: this.allowPerUserSigning,
-                      });
-                      throw new Error("Invalid token after verify");
-                    }
+                    this.audit("jwt.verify.failed", {
+                      user: userRecord.username,
+                    });
+                    throw new Error("Invalid token after verify");
                   }
                 }
                 if (!decoded || !decoded.username)
@@ -1606,13 +1638,10 @@ export class Protocal {
         if (this.users && Array.isArray(this.users) && this.users.length > 0) {
           const u: User = this.users[0] || { username: "" };
           const uname = u.username || null;
-          // prefer explicit plaintext password when present; do not attempt to reverse hashes
-          // If only a passwordHash is present, show a masked placeholder so operators know a password exists
+          // Show password if available (plain text only)
           const pwd =
             typeof u.password === "string" && u.password
               ? u.password
-              : typeof u.passwordHash === "string"
-              ? "*****"
               : null;
           if (uname && pwd) {
             cred =

@@ -131,7 +131,9 @@ const configDefault = {
     users: [
         {
             username: "admin",
-            password: "password"
+            password: "password",
+            hash: false,
+            algorithm: "bcrypt"
         }
     ]
 };

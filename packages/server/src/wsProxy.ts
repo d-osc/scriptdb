@@ -165,7 +165,7 @@ export class WebSocketProxy {
       this.logger.info?.('Creating ScriptDB client with URI:', uri.replace(/:[^:@]+@/, ':****@'));
       
       const client = new ScriptDBClient(uri, {
-        secure: this.options.secure !== false,
+        secure: false, // Always use plain TCP (secure option controls authentication, not transport)
         logger: this.logger,
         requestTimeout: 0, // Disable timeout - let browser handle it
         retries: 0, // No retries in proxy
