@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Database, Play, Trash2, Plus } from 'lucide-react'
+import { Database, Play, Trash2, Plus, Edit } from 'lucide-react'
 import Editor from '@monaco-editor/react'
 import BrowserClient from './browserClient'
 import './App.css'
@@ -139,6 +139,24 @@ function App() {
       console.error('Delete database error:', error)
       setOutput(`Failed to delete database: ${error.message}`)
       alert(`Failed to delete database: ${error.message}`)
+    }
+  }
+
+  const renameDatabase = async (oldName: string) => {
+    const newName = prompt(`Rename database "${oldName}" to:`, oldName)
+    if (!newName || newName === oldName || !client) return
+
+    try {
+      console.log('Renaming database:', oldName, 'to', newName)
+      const result = await client.renameDatabase(oldName, newName)
+      console.log('Rename database result:', result)
+      setOutput(`Database "${oldName}" renamed to "${newName}" successfully`)
+      if (selectedDb === oldName) setSelectedDb(newName)
+      await loadDatabases(client)
+    } catch (error: any) {
+      console.error('Rename database error:', error)
+      setOutput(`Failed to rename database: ${error.message}`)
+      alert(`Failed to rename database: ${error.message}`)
     }
   }
 
@@ -300,6 +318,15 @@ function App() {
                 >
                   <Database size={16} />
                   <span>{db.name}</span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      renameDatabase(db.name)
+                    }}
+                    title="Rename Database"
+                  >
+                    <Edit size={14} />
+                  </button>
                   <button
                     onClick={(e) => {
                       e.stopPropagation()

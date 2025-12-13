@@ -298,6 +298,13 @@ export class BrowserClient {
   }
 
   /**
+   * Rename a database
+   */
+  async renameDatabase(oldName: string, newName: string): Promise<any> {
+    return this.sendRequest('rename-db', { databaseName: oldName, newName });
+  }
+
+  /**
    * Execute code in a database
    */
   async run(code: string, databaseName: string): Promise<any> {

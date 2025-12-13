@@ -1751,6 +1751,97 @@ export class Protocal {
               break;
               
             case "rename-db":
+              console.log("rename-db command", object);
+              try {
+                // Verify token first
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+                
+                // Verify token
+                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                if (!decoded) throw new Error("Invalid token");
+                
+                const username = decoded.username || decoded.role || 'anonymous';
+                
+                // Get database names
+                const databaseName = object.data?.databaseName;
+                const newName = object.data?.newName;
+                
+                if (!databaseName || typeof databaseName !== 'string') {
+                  throw new Error("Missing or invalid databaseName");
+                }
+                if (!newName || typeof newName !== 'string') {
+                  throw new Error("Missing or invalid newName");
+                }
+                
+                // Validate new database name
+                if (!/^[a-zA-Z0-9_-]+$/.test(newName)) {
+                  throw new Error("Invalid new database name. Use only alphanumeric characters, hyphens, and underscores.");
+                }
+                
+                // Rename database file using storage
+                if (!this.storage) {
+                  throw new Error("Storage not available");
+                }
+                
+                console.log(`Renaming database: ${databaseName} to ${newName} by user: ${username}`);
+                
+                // Read old file content
+                const getResult = await this.storage.getFile(`${databaseName}.ts`);
+                if (!getResult.success) {
+                  throw new Error(getResult.message || `Database '${databaseName}' not found`);
+                }
+                
+                // Update content with new name in comments and exports
+                let content = getResult.content || '';
+                content = content
+                  .replace(new RegExp(`// Database: ${databaseName}`, 'g'), `// Database: ${newName}`)
+                  .replace(new RegExp(`export const ${databaseName}`, 'g'), `export const ${newName}`);
+                
+                // Create new file
+                const addResult = await this.storage.addFile(`${newName}.ts`, content);
+                if (!addResult.success) {
+                  throw new Error(addResult.message);
+                }
+                
+                // Delete old file
+                const deleteResult = await this.storage.deleteFile(`${databaseName}.ts`);
+                if (!deleteResult.success) {
+                  // Rollback: delete the new file
+                  await this.storage.deleteFile(`${newName}.ts`);
+                  throw new Error(deleteResult.message);
+                }
+                
+                console.log('Database renamed successfully');
+                
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "SUCCESS",
+                  data: {
+                    success: true,
+                    oldName: databaseName,
+                    newName: newName,
+                    message: `Database '${databaseName}' renamed to '${newName}' successfully`
+                  },
+                });
+              } catch (err) {
+                console.error("rename-db ERROR:", err);
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {
+                  console.error("Failed to send error response:", e);
+                }
+              }
+              break;
+              
             case "save-db":
             case "update-db":
             case "get-info":
