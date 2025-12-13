@@ -43,6 +43,7 @@ function App() {
         port: connectionConfig.port,
         username: connectionConfig.anonymous ? '' : connectionConfig.username,
         password: connectionConfig.anonymous ? '' : connectionConfig.password,
+        secure: !connectionConfig.anonymous, // secure = true when not anonymous
         logger: {
           debug: console.log,
           info: console.log,
@@ -59,9 +60,16 @@ function App() {
       // TODO: Implement list-dbs in protocol server
       // await loadDatabases(newClient)
     } catch (error: any) {
-      setOutput(`Connection failed: ${error.message}`)
+      let errorMessage = error.message;
+      
+      // Check if it's a secure mode error
+      if (errorMessage.includes('required') || errorMessage.includes('Disconnected')) {
+        errorMessage = 'Connection failed. Server may be in secure mode and requires username/password. Please uncheck "Anonymous Connection" and provide credentials, or set "secure": false in server config.';
+      }
+      
+      setOutput(`Connection failed: ${errorMessage}`)
       console.error('Connection error:', error)
-      alert(`Connection failed: ${error.message}`)
+      alert(`Connection failed: ${errorMessage}`)
     } finally {
       setConnecting(false)
     }

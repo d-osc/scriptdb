@@ -304,11 +304,19 @@ export class ScriptDBClient {
 
     _rejectReady(err: Error) {
         if (this._rejectReadyFn) {
-            try {
-                this._rejectReadyFn(err);
-            } catch (e) { }
+            // Use process.nextTick to defer the rejection, preventing unhandled errors
+            // when called from event handlers
+            const rejectFn = this._rejectReadyFn;
             this._resolveReadyFn = null;
             this._rejectReadyFn = null;
+            
+            process.nextTick(() => {
+                try {
+                    rejectFn(err);
+                } catch (e) {
+                    // Silently ignore - promise already rejected
+                }
+            });
         }
     }
 
@@ -375,7 +383,8 @@ export class ScriptDBClient {
             };
             const onClose = (hadError: boolean) => {
                 this.logger?.info?.("Server closed connection");
-                this._handleDisconnect(new Error("Socket closed"));
+                // Don't pass error to avoid double error throwing
+                this._handleDisconnect(null);
             };
             this.client.on("error", onError);
             this.client.on("close", onClose);
@@ -389,6 +398,10 @@ export class ScriptDBClient {
                     } catch (e) { }
                 });
             }
+        }).catch((err) => {
+            // Ensure errors are properly propagated without additional throwing
+            this._connecting = null;
+            throw err;
         });
 
         return this._connecting;
@@ -626,7 +639,12 @@ export class ScriptDBClient {
                 } else {
                     console.log('AUTH FAILED:', msg.data);
                     this._rejectReady(new Error("Authentication failed"));
-                    return reject(new Error(msg.data || "Authentication failed"));
+                    const errorMsg = msg.data || "Authentication failed";
+                    // Close the connection after receiving AUTH FAIL
+                    try {
+                        this.client?.end();
+                    } catch (e) {}
+                    return reject(new Error(typeof errorMsg === 'string' ? errorMsg : "Authentication failed"));
                 }
             }
 
@@ -906,12 +924,32 @@ export class ScriptDBClient {
     }
 
     _handleDisconnect(err: any) {
+        // Prevent handling disconnect multiple times
+        if (!this._connected && !this._authenticating) {
+            return;
+        }
+        
+        // Check if we're disconnecting during authentication - likely an AUTH FAIL
+        const wasAuthenticating = this._authenticating;
+        
         // cleanup pending requests
         this._pending.forEach((pending, id) => {
             if (pending.timer) clearTimeout(pending.timer);
-            try {
-                pending.reject(new Error("Disconnected"));
-            } catch (e: any) { }
+            
+            // Defer rejection to next tick to allow outer promise chain to catch it
+            const errorMsg = wasAuthenticating 
+                ? "Authentication failed - credentials may be required"
+                : (err && err.message ? err.message : "Disconnected");
+            
+            process.nextTick(() => {
+                try {
+                    // Create Error here to avoid Bun logging it immediately
+                    pending.reject(new Error(errorMsg));
+                } catch (e: any) { 
+                    // Ignore - rejection already handled
+                }
+            });
+            
             this._pending.delete(id);
         });
 
@@ -920,6 +958,15 @@ export class ScriptDBClient {
         this._connecting = null;
         // reset authenticating state so future connect/auth attempts are clean
         this._authenticating = false;
+
+        // DON'T reconnect on auth failure when retries is 0
+        if (wasAuthenticating && this.retries === 0) {
+            const rejectErr = err || new Error("Authentication failed and no retries configured");
+            try {
+                this._rejectReady(rejectErr);
+            } catch (e: any) { }
+            return;
+        }
 
         // try reconnect
         if (this._currentRetries < this.retries) {

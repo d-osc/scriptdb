@@ -117,6 +117,7 @@ node_modules/
 const configDefault = {
     PORT: 3800,
     HOST: "127.0.0.1",
+    secure: false,
     jwtSecret: "scriptdb_secret_key",
     maxConnections: 100,
     logLevel: "info",
@@ -126,8 +127,13 @@ const configDefault = {
     GITHUB_EMAIL: "scriptdb@example.com",
     GITHUB_URL: "https://github.com/org-name/repo-name.git",
     GITHUB_TOKEN: "ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
-    GITHUB_BRANCH: "main"
-
+    GITHUB_BRANCH: "main",
+    users: [
+        {
+            username: "admin",
+            password: "password"
+        }
+    ]
 };
 
 function isGitUrl(url: string) {
@@ -198,6 +204,24 @@ export async function setupDir() {
     const configFile = path.join(scriptdbDir, "config.json");
     const gitignoreFile = path.join(scriptdbDir, ".gitignore");
 
+    // Check if all required files and directories exist
+    const isFullySetup = fs.existsSync(scriptdbDir) &&
+        fs.existsSync(databasesDir) &&
+        fs.existsSync(pluginsDir) &&
+        fs.existsSync(servicesDir) &&
+        fs.existsSync(clientsDir) &&
+        fs.existsSync(configFile) &&
+        fs.existsSync(gitignoreFile) &&
+        fs.existsSync(path.join(pluginsDir, "package.json")) &&
+        fs.existsSync(path.join(pluginsDir, "tsconfig.json")) &&
+        fs.existsSync(path.join(pluginsDir, "index.ts"));
+
+    if (isFullySetup) {
+        console.log("ScriptDB directory already fully configured:", scriptdbDir);
+        return;
+    }
+
+    console.log("Setting up scriptdb directory...");
 
     if (!fs.existsSync(scriptdbDir)) {
         fs.mkdirSync(scriptdbDir, { recursive: true });
@@ -252,7 +276,7 @@ export async function setupDir() {
             }
         }
 
-        console.log("Exists:", scriptdbDir);
+        console.log("Setup complete");
         await setupStorage(scriptdbDir);
     }
 }

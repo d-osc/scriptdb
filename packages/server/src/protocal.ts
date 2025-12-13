@@ -9,6 +9,7 @@ import * as os from "os";
 import { Worker } from "worker_threads";
 import { LRUCache } from "lru-cache";
 import getBasePath from "./utils/basePath";
+import { getHomeDir } from "./utils/homeDir";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
 // let getBasePath: (() => string) | undefined;
@@ -40,6 +41,7 @@ interface User {
 interface FileConfig {
   host?: string;
   port?: number;
+  secure?: boolean;
   users?: User[];
   serverSecret?: string;
   folder?: string;
@@ -78,6 +80,7 @@ interface Metrics {
 interface ProtocalOptions {
   host?: string;
   port?: number;
+  secure?: boolean;
   users?: User[] | User;
   vm?: any;
   serverSecret?: string;
@@ -130,7 +133,14 @@ interface ProtocalOptions {
 // Load optional file config safely (don't throw if missing)
 let fileConfig: FileConfig = {};
 try {
-  fileConfig = require("../../scriptdb.config.json");
+  const configPath = path.join(getHomeDir(), ".scriptdb", "config.json");
+  if (fs.existsSync(configPath)) {
+    const configContent = fs.readFileSync(configPath, 'utf8');
+    fileConfig = JSON.parse(configContent);
+  } else {
+    // Fallback to old location for backward compatibility
+    fileConfig = require("../../scriptdb.config.json");
+  }
 } catch (e) {
   fileConfig = {};
 }
@@ -139,6 +149,7 @@ export class Protocal {
   // Server configuration
   host: string;
   port: number;
+  secure: boolean;
   users: User[];
   vm: any;
   serverSecret: string | null;
@@ -240,6 +251,9 @@ export class Protocal {
     this.port = Number.isFinite(Number(options.port))
       ? Number(options.port)
       : fileConfig.port || 1234;
+    
+    // Get secure setting from options or config file
+    this.secure = options.secure !== undefined ? options.secure : (fileConfig.secure !== undefined ? fileConfig.secure : true);
     
     // normalize users to array
     if (Array.isArray(options.users)) {
@@ -742,6 +756,31 @@ export class Protocal {
         } catch (e) {}
       };
 
+      // Async version for critical messages that need to be delivered
+      const sendCritical = (obj: any): Promise<void> => {
+        return new Promise((resolve, reject) => {
+          try {
+            const s = JSON.stringify(obj) + "\n";
+            console.log('sendCritical writing:', s.trim());
+            socket.write(s, (err) => {
+              if (err) {
+                console.error('sendCritical write error:', err);
+                return reject(err);
+              }
+              console.log('sendCritical write callback called, waiting 50ms...');
+              // Give time for OS to flush the write buffer
+              setTimeout(() => {
+                console.log('sendCritical resolved after 50ms');
+                resolve();
+              }, 50);
+            });
+          } catch (e) {
+            console.error('sendCritical exception:', e);
+            reject(e);
+          }
+        });
+      };
+
       socket.on("data", async (data: Buffer) => {
         // enforce per-message size limit
         if (data.length > this.MAX_MESSAGE_BYTES) {
@@ -796,56 +835,57 @@ export class Protocal {
 
           switch (commandOrAction) {
             case "login":
-              // Allow anonymous login (empty username/password)
+              // Check secure mode
               const username = object.data?.username || '';
               const password = object.data?.password || '';
               
-              console.log('Login attempt:', { username, hasPassword: !!password, objectId: object.id });
+              console.log('Login attempt:', { username, hasPassword: !!password, objectId: object.id, secure: this.secure });
               
-              // If no credentials provided or empty, allow anonymous access
-              if (!username || username === '') {
-                // Check if anonymous access is allowed (when users array has empty username)
-                const anonymousUser = this.users.find((u) => !u.username || u.username === '');
-                console.log('Anonymous user check:', { found: !!anonymousUser, usersCount: this.users.length });
+              // If secure mode is false, allow anonymous access automatically
+              if (!this.secure) {
+                console.log('Secure mode disabled - allowing anonymous access');
+                const secretToUse = this.serverSecret || 'default-dev-secret-change-in-production';
+                const token = jwt.sign(
+                  { username: username || '', role: 'anonymous' },
+                  secretToUse,
+                  { expiresIn: '24h' }
+                );
                 
-                if (anonymousUser) {
-                  // Generate token for anonymous session
-                  const secretToUse = this.serverSecret || 'default-dev-secret-change-in-production';
-                  const token = jwt.sign(
-                    { username: '', role: 'anonymous' },
-                    secretToUse,
-                    { expiresIn: '24h' }
-                  );
-                  
-                  console.log('Sending anonymous AUTH OK response with id:', object.id);
-                  
-                  try {
-                    sendWithBackpressure({
-                      id: object.id,
-                      action: "login",
-                      command: "login",
-                      message: "AUTH OK",
-                      data: { token },
-                    });
-                    console.log('Anonymous AUTH OK sent successfully');
-                  } catch (e) {
-                    console.error('Error sending AUTH OK:', e);
-                  }
-                  break;
-                } else {
-                  console.log('Anonymous access denied');
-                  try {
-                    sendWithBackpressure({
-                      id: object.id,
-                      action: "login",
-                      command: "login",
-                      message: "AUTH FAIL",
-                      data: "Anonymous access not allowed",
-                    });
-                  } catch (e) {}
-                  socket.end();
-                  return;
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: "login",
+                    command: "login",
+                    message: "AUTH OK",
+                    data: { token },
+                  });
+                  console.log('Anonymous AUTH OK sent (secure=false)');
+                } catch (e) {
+                  console.error('Error sending AUTH OK:', e);
                 }
+                break;
+              }
+              
+              // Secure mode is true - username and password are REQUIRED
+              if (!username || !password) {
+                console.log('Secure mode enabled - credentials required but not provided');
+                try {
+                  await sendCritical({
+                    id: object.id,
+                    action: "login",
+                    command: "login",
+                    message: "AUTH FAIL",
+                    data: "Username and password are required in secure mode",
+                  });
+                  console.log('AUTH FAIL message sent and flushed, now closing socket...');
+                  // Close socket after message is sent
+                  socket.end();
+                  console.log('Socket closed after AUTH FAIL');
+                } catch (e) {
+                  console.error('Error sending AUTH FAIL:', e);
+                  socket.end();
+                }
+                return;
               }
 
               // rate-limit per-IP (enforced). Use a per-IP limiter and await schedule.
@@ -1479,13 +1519,16 @@ export class Protocal {
                   });
               } catch (err) {
                 try {
-                  sendWithBackpressure({
+                  await sendCritical({
                     command: "script-code",
                     message: "AUTH FAIL",
                     data: ((err as Error) && (err as Error).message) || null,
                   });
-                } catch (e) {}
-                socket.end();
+                  console.log('Token verification AUTH FAIL sent and flushed - client will close');
+                  // Don't close socket - let client handle it after receiving message
+                } catch (e) {
+                  console.error('Error sending token AUTH FAIL:', e);
+                }
                 return;
               }
               // Handle script-code command

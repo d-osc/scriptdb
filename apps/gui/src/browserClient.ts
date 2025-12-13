@@ -15,12 +15,13 @@ interface Logger {
 }
 
 interface ClientOptions {
-  host: string;
-  port: number;
+  host?: string;
+  port?: number;
   username?: string;
   password?: string;
   logger?: Logger;
   requestTimeout?: number;
+  secure?: boolean;
 }
 
 interface PendingRequest {
@@ -51,6 +52,7 @@ export class BrowserClient {
   private username: string | null;
   private password: string | null;
   private requestTimeout: number;
+  private secure: boolean;
 
   private ws: WebSocket | null = null;
   private _connected: boolean = false;
@@ -65,6 +67,7 @@ export class BrowserClient {
     this.username = options.username || null;
     this.password = options.password || null;
     this.requestTimeout = Number.isFinite(options.requestTimeout) ? options.requestTimeout! : 120000; // 2 minutes default
+    this.secure = options.secure !== undefined ? options.secure : false;
   }
 
   /**
@@ -92,10 +95,11 @@ export class BrowserClient {
 
         // Always send login request (even with empty credentials for anonymous access)
         try {
-          console.log('Sending login request with credentials:', { username: this.username || '', hasPassword: !!this.password });
+          console.log('Sending login request with credentials:', { username: this.username || '', hasPassword: !!this.password, secure: this.secure });
           await this.sendRequest('login', { 
             username: this.username || '', 
-            password: this.password || '' 
+            password: this.password || '',
+            secure: this.secure
           });
           console.log('Authenticated successfully');
           this.logger.info?.('Authenticated successfully');

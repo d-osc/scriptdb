@@ -136,7 +136,21 @@ export class WebSocketProxy {
    */
   private async handleLogin(session: ClientSession, id: number, payload: any) {
     try {
-      const { username, password } = payload;
+      const { username, password, secure: clientSecure } = payload;
+      
+      // Get server secure mode from options (already loaded from config)
+      const serverSecure = this.options.secure !== undefined ? this.options.secure : false;
+      
+      console.log('Login validation:', { clientSecure, serverSecure, username: username || '(empty)' });
+      
+      // Validate client secure mode matches server config
+      if (clientSecure !== undefined && clientSecure !== serverSecure) {
+        const errorMsg = serverSecure 
+          ? 'Server is in secure mode (secure: true). Please uncheck "Anonymous Connection" and provide credentials.'
+          : 'Server is in non-secure mode (secure: false). Please check "Anonymous Connection".';
+        this.logger.warn?.('Secure mode mismatch:', { clientSecure, serverSecure });
+        throw new Error(errorMsg);
+      }
 
       // Create ScriptDB client URI
       let uri: string;
@@ -162,7 +176,13 @@ export class WebSocketProxy {
       this.logger.info?.('Connecting to ScriptDB server...');
       
       const connectStartTime = Date.now();
-      await client.connect();
+      
+      // Wrap client.connect() to suppress error logging from internal rejections
+      await client.connect().catch((err) => {
+        // Re-throw to be caught by outer try-catch
+        throw err;
+      });
+      
       const connectDuration = Date.now() - connectStartTime;
       
       console.log(`ScriptDB client connected and authenticated in ${connectDuration}ms`);
@@ -181,6 +201,19 @@ export class WebSocketProxy {
     } catch (error: any) {
       this.logger.error?.('Login failed:', error);
       this.sendResponse(session.ws, id, 'login', 'AUTH FAILED', error.message);
+      
+      // Cleanup client if it was created
+      if (session.client) {
+        try {
+          session.client.destroy();
+        } catch (e) {}
+        session.client = null;
+      }
+      
+      // Remove session from map
+      this.sessions.delete(session.ws);
+      
+      // Close WebSocket connection
       session.ws.close();
     }
   }
