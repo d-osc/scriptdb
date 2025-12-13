@@ -1,9 +1,12 @@
 import path from "node:path";
 import fs from "node:fs";
+import * as os from "os";
 
 export function remove(dbName: string, fnName: string) {
     const DIR = "databases";
-    const dbPath = path.join(DIR, `${dbName}.ts`);
+    const basePath = path.join(os.homedir(), '.scriptdb');
+    const baseDir: string = path.resolve(basePath, DIR); // โฟลเดอร์ที่อนุญาต   
+    const dbPath = path.join(baseDir, `${dbName}.ts`);
     if (!fs.existsSync(dbPath)) return false;
 
     // if no functionName provided -> remove the whole file (after backup)

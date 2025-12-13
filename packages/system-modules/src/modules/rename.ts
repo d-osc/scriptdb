@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import * as os from "os";
 
 /**
  * Renames a file in the system-modules database directory
@@ -12,8 +13,10 @@ import path from 'node:path';
  */
 export function rename(oldName: string, newName: string): string {
     const DIR = "databases";
-    const oldPath = path.join(DIR, `${oldName}.ts`);
-    const newPath = path.join(DIR, `${newName}.ts`);
+    const basePath = path.join(os.homedir(), '.scriptdb');
+    const baseDir: string = path.resolve(basePath, DIR); // โฟลเดอร์ที่อนุญาต   
+    const oldPath = path.join(baseDir, `${oldName}.ts`);
+    const newPath = path.join(baseDir, `${newName}.ts`);
     
     // Check if the source file exists
     if (!fs.existsSync(oldPath)) {

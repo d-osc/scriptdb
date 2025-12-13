@@ -1,10 +1,13 @@
 import path from "node:path";
 import fs from "node:fs";
+import * as os from "os";
 import { valueToCode } from "../utils/valueToCode";
 
 export function update(dbName: string, fnName: string, code: string | Function) {
     const DIR = "databases";
-    const dbPath = path.join(DIR, `${dbName}.ts`);
+    const basePath = path.join(os.homedir(), '.scriptdb');
+    const baseDir: string = path.resolve(basePath, DIR); // โฟลเดอร์ที่อนุญาต
+    const dbPath = path.join(baseDir, `${dbName}.ts`);
 
     let src;
 

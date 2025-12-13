@@ -9,6 +9,7 @@ import { Storage } from "@scriptdb/storage";
 import { getHomeDir } from "./utils/homeDir";
 import { setupDir } from "./utils/setupDir";
 import { createWebSocketProxy } from "./wsProxy";
+import SystemModuleResolver from "@scriptdb/system-modules";
 
 // Type definitions
 interface User {
@@ -43,8 +44,8 @@ function exitWithError(message: string, err?: Error | unknown): void {
 
 export async function server(): Promise<void> {
   // กำหนดค่า base path สำหรับ VM
-  let basePath = path.join(getHomeDir(),'.scriptdb');
-  
+  let basePath = path.join(getHomeDir(), '.scriptdb');
+
   // Setup directory structure (จะตรวจสอบและสร้างไฟล์ที่จำเป็นถ้ายังไม่มี)
   try {
     console.log("Setting up scriptdb directory...");
@@ -141,12 +142,14 @@ export async function server(): Promise<void> {
   try {
     // VM constructor expects an options object with a `language` and `registerModules` properties.
     vm = new VM({ language: 'ts', registerModules: {} });
-    
+
     // DatabaseManager and PluginManager are async, must await them
     console.log("Loading databases and plugins into VM...");
     const databases = await DatabaseManager(baseDir);
     const plugins = await PluginManager(pluginDir);
+    const systemModules = await SystemModuleResolver();
     vm.register(databases);
+    vm.register(systemModules);
     vm.register(plugins);
     console.log("VM initialized with databases and plugins");
   } catch (err) {

@@ -3,6 +3,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from "os";
 
 /**
  * Updates an existing code snippet in the specified database file.
@@ -13,7 +14,9 @@ import * as path from 'path';
  */
 export function save(dbName: string, code: string | Function | any): void {
     const DIR = "databases";
-    const dbPath = path.join(DIR, `${dbName}.ts`);
+    const basePath = path.join(os.homedir(), '.scriptdb');
+    const baseDir: string = path.resolve(basePath, DIR); // โฟลเดอร์ที่อนุญาต   
+    const dbPath = path.join(baseDir, `${dbName}.ts`);
 
     let fileContent = typeof code === 'function' ? code.toString() : code;
 
