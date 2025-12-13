@@ -1567,7 +1567,86 @@ export class Protocal {
               break;
               
             case "list-dbs":
+              console.log("list-dbs command");
+              try {
+                // TODO: Implement list databases
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "ERROR",
+                  data: `Command ${commandOrAction} not yet implemented`,
+                });
+              } catch (e) {}
+              break;
+              
             case "create-db":
+              console.log("create-db command", object);
+              try {
+                // Verify token first
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+                
+                // Verify token
+                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                if (!decoded) throw new Error("Invalid token");
+                
+                const username = decoded.username || decoded.role || 'anonymous';
+                
+                // Get database name
+                const databaseName = object.data?.databaseName;
+                if (!databaseName || typeof databaseName !== 'string') {
+                  throw new Error("Missing or invalid databaseName");
+                }
+                
+                // Validate database name
+                if (!/^[a-zA-Z0-9_-]+$/.test(databaseName)) {
+                  throw new Error("Invalid database name. Use only alphanumeric characters, hyphens, and underscores.");
+                }
+                
+                // Create database file using storage
+                if (!this.storage) {
+                  throw new Error("Storage not available");
+                }
+                
+                console.log(`Creating database: ${databaseName} for user: ${username}`);
+                
+                // Create initial database content
+                const initialContent = `// Database: ${databaseName}\n// Created: ${new Date().toISOString()}\n// Author: ${username}\n\nexport const ${databaseName} = {};\n`;
+                
+                const result = await this.storage.addFile(`${databaseName}.ts`, initialContent);
+                
+                console.log('Storage addFile result:', result);
+                
+                if (!result.success) {
+                  throw new Error(result.message);
+                }
+                
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "SUCCESS",
+                  data: {
+                    success: true,
+                    databaseName,
+                    path: result.path,
+                    message: `Database '${databaseName}' created successfully`
+                  },
+                });
+              } catch (err) {
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {}
+              }
+              break;
+              
             case "remove-db":
             case "rename-db":
             case "save-db":

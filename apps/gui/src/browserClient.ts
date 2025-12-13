@@ -169,8 +169,8 @@ export class BrowserClient {
         return reject(new Error(typeof msg.data === 'string' ? msg.data : "Request failed"));
       }
 
-      // Success - AUTH OK or OK
-      if (msg.message === "AUTH OK" || msg.message === "OK") {
+      // Success - AUTH OK, OK, or SUCCESS
+      if (msg.message === "AUTH OK" || msg.message === "OK" || msg.message === "SUCCESS") {
         return resolve(msg.data);
       }
 

@@ -653,8 +653,14 @@ export class ScriptDBClient {
             if (msg.action === "script-code" && msg.message === "ERROR")
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Server returned ERROR"));
             
-            // Default: resolve for OK, reject for ERROR
-            if (msg.message === "OK") {
+            // Handle create-db responses
+            if (msg.action === "create-db" && msg.message === "SUCCESS")
+                return resolve(msg.data);
+            if (msg.action === "create-db" && msg.message === "ERROR")
+                return reject(new Error(typeof msg.data === 'string' ? msg.data : "Failed to create database"));
+            
+            // Default: resolve for OK/SUCCESS, reject for ERROR
+            if (msg.message === "OK" || msg.message === "SUCCESS") {
                 return resolve(msg.data);
             } else if (msg.message === "ERROR") {
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Request failed"));

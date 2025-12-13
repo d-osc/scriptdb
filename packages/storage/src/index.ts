@@ -32,10 +32,12 @@ export interface CommitHistory {
 
 export class Storage {
   private repoPath: string;
+  private gitRoot: string;
   private repo: SimpleGit | null = null;
 
-  constructor(repoPath: string) {
+  constructor(repoPath: string, gitRoot?: string) {
     this.repoPath = repoPath;
+    this.gitRoot = gitRoot || repoPath; // Default to repoPath if gitRoot not specified
   }
 
   async initialize(repoPath: string | null = null): Promise<SimpleGit> {
@@ -50,12 +52,12 @@ export class Storage {
         fs.mkdirSync(this.repoPath, { recursive: true });
       }
 
-      // Initialize simple-git
-      this.repo = simpleGit(this.repoPath);
+      // Initialize simple-git at gitRoot (not repoPath)
+      this.repo = simpleGit(this.gitRoot);
 
-      // Check if it's already a git repository
-      if (!fs.existsSync(path.join(this.repoPath, '.git'))) {
-        // Initialize a new repository
+      // Check if it's already a git repository at gitRoot
+      if (!fs.existsSync(path.join(this.gitRoot, '.git'))) {
+        // Initialize a new repository at gitRoot
         try {
           await this.repo.init();
           // Set up basic configuration
@@ -84,11 +86,12 @@ export class Storage {
       // Write file content
       fs.writeFileSync(fullPath, content);
       
-      // Add file to git
+      // Add file to git using relative path from gitRoot
       if (!this.repo) {
         throw new Error('Repository not initialized. Call initialize() first.');
       }
-      await this.repo.add(filePath);
+      const gitRelativePath = path.relative(this.gitRoot, fullPath);
+      await this.repo.add(gitRelativePath);
       
       return {
         success: true,
@@ -117,11 +120,12 @@ export class Storage {
       // Update file content
       fs.writeFileSync(fullPath, content);
       
-      // Stage the changes
+      // Stage the changes using relative path from gitRoot
       if (!this.repo) {
         throw new Error('Repository not initialized. Call initialize() first.');
       }
-      await this.repo.add(filePath);
+      const gitRelativePath = path.relative(this.gitRoot, fullPath);
+      await this.repo.add(gitRelativePath);
       
       return {
         success: true,
@@ -176,11 +180,12 @@ export class Storage {
       // Remove file
       fs.unlinkSync(fullPath);
       
-      // Stage the deletion
+      // Stage the deletion using relative path from gitRoot
       if (!this.repo) {
         throw new Error('Repository not initialized. Call initialize() first.');
       }
-      await this.repo.add(filePath);
+      const gitRelativePath = path.relative(this.gitRoot, fullPath);
+      await this.repo.add(gitRelativePath);
       
       return {
         success: true,

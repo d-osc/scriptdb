@@ -5,6 +5,7 @@ import * as fs from "fs";
 import DatabaseManager from "@scriptdb/dmr";
 import PluginManager from "@scriptdb/pmr";
 import VM from "@scriptdb/vm";
+import { Storage } from "@scriptdb/storage";
 import { getHomeDir } from "./utils/homeDir";
 import { setupDir } from "./utils/setupDir";
 import { createWebSocketProxy } from "./wsProxy";
@@ -146,6 +147,16 @@ export async function server(): Promise<void> {
     exitWithError("Failed to initialize VM", err);
   }
 
+  // Initialize Storage with git at basePath (not baseDir)
+  let storage: Storage;
+  try {
+    storage = new Storage(baseDir, basePath); // Pass basePath as gitRoot
+    await storage.initialize();
+    console.log(`Storage initialized at ${baseDir} (git at ${basePath})`);
+  } catch (err) {
+    exitWithError("Failed to initialize Storage", err);
+  }
+
   let scriptDBServer: any;
   try {
     scriptDBServer = new Protocal({
@@ -153,6 +164,7 @@ export async function server(): Promise<void> {
       port: config.port,
       users: config.users,
       vm: vm,
+      storage: storage,
     });
     if (typeof scriptDBServer.start !== "function") {
       exitWithError("Protocal.start is not a function");
