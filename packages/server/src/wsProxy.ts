@@ -1,0 +1,375 @@
+/**
+ * WebSocket Proxy Server
+ * 
+ * This proxy receives WebSocket connections from browsers and forwards
+ * the messages to the ScriptDB TCP/TLS server using @scriptdb/client.
+ * This allows browsers to use the full @scriptdb/client functionality.
+ */
+
+import { WebSocketServer, WebSocket } from 'ws';
+import ScriptDBClient from '../../client/src/index';
+
+interface ProxyOptions {
+  wsPort: number;
+  scriptdbHost: string;
+  scriptdbPort: number;
+  secure?: boolean;
+  logger?: {
+    debug?: (...args: any[]) => void;
+    info?: (...args: any[]) => void;
+    warn?: (...args: any[]) => void;
+    error?: (...args: any[]) => void;
+  };
+}
+
+interface ClientSession {
+  ws: WebSocket;
+  client: ScriptDBClient | null;
+  authenticated: boolean;
+}
+
+const noopLogger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+};
+
+export class WebSocketProxy {
+  private wss: WebSocketServer | null = null;
+  private options: ProxyOptions;
+  private logger: any;
+  private sessions: Map<WebSocket, ClientSession> = new Map();
+
+  constructor(options: ProxyOptions) {
+    this.options = options;
+    this.logger = options.logger || noopLogger;
+  }
+
+  /**
+   * Start the WebSocket proxy server
+   */
+  start(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      try {
+        this.wss = new WebSocketServer({ port: this.options.wsPort });
+
+        this.wss.on('listening', () => {
+          this.logger.info?.(`WebSocket proxy listening on port ${this.options.wsPort}`);
+          resolve();
+        });
+
+        this.wss.on('error', (error) => {
+          this.logger.error?.('WebSocket server error:', error);
+          reject(error);
+        });
+
+        this.wss.on('connection', (ws) => {
+          this.handleConnection(ws);
+        });
+
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  /**
+   * Handle new WebSocket connection
+   */
+  private handleConnection(ws: WebSocket) {
+    this.logger.info?.('New WebSocket connection');
+
+    const session: ClientSession = {
+      ws,
+      client: null,
+      authenticated: false,
+    };
+
+    this.sessions.set(ws, session);
+
+    ws.on('message', async (data) => {
+      await this.handleMessage(session, data);
+    });
+
+    ws.on('close', () => {
+      this.handleClose(session);
+    });
+
+    ws.on('error', (error) => {
+      this.logger.error?.('WebSocket error:', error);
+      this.handleClose(session);
+    });
+  }
+
+  /**
+   * Handle incoming message from browser
+   */
+  private async handleMessage(session: ClientSession, data: any) {
+    try {
+      const message = JSON.parse(data.toString());
+      const { id, action, data: payload } = message;
+
+      // Handle login specially to create ScriptDB client connection
+      if (action === 'login') {
+        await this.handleLogin(session, id, payload);
+        return;
+      }
+
+      // Check if authenticated
+      if (!session.authenticated || !session.client) {
+        this.sendError(session.ws, id, 'Not authenticated');
+        return;
+      }
+
+      // Forward other actions to ScriptDB client
+      await this.forwardAction(session, id, action, payload);
+
+    } catch (error: any) {
+      this.logger.error?.('Error handling message:', error);
+      this.sendError(session.ws, undefined, error.message);
+    }
+  }
+
+  /**
+   * Handle login action
+   */
+  private async handleLogin(session: ClientSession, id: number, payload: any) {
+    try {
+      const { username, password } = payload;
+
+      // Create ScriptDB client URI
+      let uri: string;
+      if (username && username !== '') {
+        // With credentials
+        uri = `scriptdb://${username}:${password || ''}@${this.options.scriptdbHost}:${this.options.scriptdbPort}`;
+      } else {
+        // Without credentials (anonymous)
+        uri = `scriptdb://${this.options.scriptdbHost}:${this.options.scriptdbPort}`;
+      }
+      
+      this.logger.info?.('Creating ScriptDB client with URI:', uri.replace(/:[^:@]+@/, ':****@'));
+      
+      const client = new ScriptDBClient(uri, {
+        secure: this.options.secure !== false,
+        logger: this.logger,
+        requestTimeout: 0, // Disable timeout - let browser handle it
+        retries: 0, // No retries in proxy
+      });
+
+      // Connect and authenticate
+      console.log('Connecting to ScriptDB server...');
+      this.logger.info?.('Connecting to ScriptDB server...');
+      
+      const connectStartTime = Date.now();
+      await client.connect();
+      const connectDuration = Date.now() - connectStartTime;
+      
+      console.log(`ScriptDB client connected and authenticated in ${connectDuration}ms`);
+      this.logger.info?.('ScriptDB client connected and authenticated');
+
+      // Store client in session
+      session.client = client;
+      session.authenticated = true;
+
+      // Send success response to browser
+      console.log('Sending AUTH OK to browser with id:', id);
+      this.logger.info?.('Sending AUTH OK to browser');
+      this.sendResponse(session.ws, id, 'login', 'AUTH OK', { token: 'proxy-session' });
+      console.log('AUTH OK sent to browser');
+
+    } catch (error: any) {
+      this.logger.error?.('Login failed:', error);
+      this.sendResponse(session.ws, id, 'login', 'AUTH FAILED', error.message);
+      session.ws.close();
+    }
+  }
+
+  /**
+   * Forward action to ScriptDB client
+   */
+  private async forwardAction(session: ClientSession, id: number, action: string, payload: any) {
+    try {
+      console.log('Forwarding action:', action, 'payload:', payload);
+      const client = session.client!;
+      let result: any;
+
+      switch (action) {
+        case 'logout':
+          console.log('Executing logout');
+          result = await client.execute({ action: 'logout' });
+          session.authenticated = false;
+          session.client = null;
+          break;
+
+        case 'list-dbs':
+          console.log('Executing list-dbs');
+          result = await client.execute({ action: 'list-dbs' });
+          console.log('list-dbs result:', result);
+          break;
+
+        case 'create-db':
+          result = await client.execute({ 
+            action: 'create-db', 
+            data: { databaseName: payload.databaseName } 
+          });
+          break;
+
+        case 'remove-db':
+          result = await client.execute({ 
+            action: 'remove-db', 
+            data: { databaseName: payload.databaseName } 
+          });
+          break;
+
+        case 'rename-db':
+          result = await client.execute({ 
+            action: 'rename-db', 
+            data: { 
+              databaseName: payload.databaseName, 
+              newName: payload.newName 
+            } 
+          });
+          break;
+
+        case 'script-code':
+          result = await client.execute({ 
+            action: 'script-code', 
+            data: { 
+              code: payload.code, 
+              databaseName: payload.databaseName 
+            } 
+          });
+          break;
+
+        case 'save-db':
+          result = await client.execute({ 
+            action: 'save-db', 
+            data: { databaseName: payload.databaseName } 
+          });
+          break;
+
+        case 'update-db':
+          result = await client.execute({ 
+            action: 'update-db', 
+            data: payload 
+          });
+          break;
+
+        case 'get-info':
+          result = await client.execute({ action: 'get-info' });
+          break;
+
+        default:
+          throw new Error(`Unknown action: ${action}`);
+      }
+
+      // Send response back to browser
+      this.sendResponse(session.ws, id, action, 'OK', result);
+
+    } catch (error: any) {
+      this.logger.error?.(`Error executing ${action}:`, error);
+      this.sendResponse(session.ws, id, action, 'ERROR', error.message);
+    }
+  }
+
+  /**
+   * Send response to browser
+   */
+  private sendResponse(ws: WebSocket, id: number | undefined, action: string, message: string, data?: any) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      console.error('Cannot send response - WebSocket not ready:', { 
+        exists: !!ws, 
+        readyState: ws?.readyState,
+        expectedState: WebSocket.OPEN 
+      });
+      this.logger.error?.('Cannot send response: WebSocket not ready');
+      return;
+    }
+
+    const response = {
+      id,
+      action,
+      message,
+      data,
+    };
+
+    console.log('Sending response to browser:', response);
+    this.logger.info?.('Sending response to browser:', { id, action, message });
+    
+    try {
+      ws.send(JSON.stringify(response));
+      console.log('Response sent successfully via ws.send()');
+      this.logger.info?.('Response sent successfully');
+    } catch (error) {
+      console.error('Failed to send response:', error);
+      this.logger.error?.('Failed to send response:', error);
+    }
+  }
+
+  /**
+   * Send error to browser
+   */
+  private sendError(ws: WebSocket, id: number | undefined, error: string) {
+    this.sendResponse(ws, id, 'error', 'ERROR', error);
+  }
+
+  /**
+   * Handle connection close
+   */
+  private handleClose(session: ClientSession) {
+    this.logger.info?.('WebSocket connection closed');
+
+    if (session.client) {
+      try {
+        session.client.destroy();
+      } catch (error) {
+        this.logger.error?.('Error destroying client:', error);
+      }
+      session.client = null;
+    }
+
+    this.sessions.delete(session.ws);
+  }
+
+  /**
+   * Stop the WebSocket proxy server
+   */
+  async stop(): Promise<void> {
+    return new Promise((resolve) => {
+      // Close all sessions
+      this.sessions.forEach((session) => {
+        if (session.client) {
+          try {
+            session.client.destroy();
+          } catch (error) {
+            this.logger.error?.('Error destroying client:', error);
+          }
+        }
+        session.ws.close();
+      });
+
+      this.sessions.clear();
+
+      if (this.wss) {
+        this.wss.close(() => {
+          this.logger.info?.('WebSocket proxy stopped');
+          resolve();
+        });
+      } else {
+        resolve();
+      }
+    });
+  }
+}
+
+/**
+ * Create and start a WebSocket proxy server
+ */
+export async function createWebSocketProxy(options: ProxyOptions): Promise<WebSocketProxy> {
+  const proxy = new WebSocketProxy(options);
+  await proxy.start();
+  return proxy;
+}
+
+export default createWebSocketProxy;

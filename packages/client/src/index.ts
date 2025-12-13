@@ -598,47 +598,14 @@ export class ScriptDBClient {
     }
 
     _handleMessage(msg: Message) {
-        // login response (message-driven) — legacy servers may not include id
-        if (msg && msg.action === "login") {
-            if (msg.message === "AUTH OK") {
-                this.token = msg.data && msg.data.token ? msg.data.token : null;
-                if (this.token) {
-                    this._resolveReady(null);
-                } else {
-                    this._rejectReady(new Error("No token in auth response"));
-                    this.close();
-                }
-                // Resolve an id-based pending authenticate() if present (legacy servers may omit id)
-                if (this._authPendingId) {
-                    const p = this._pending.get(this._authPendingId);
-                    if (p) {
-                        if (p.timer) clearTimeout(p.timer);
-                        this._pending.delete(this._authPendingId);
-                        try { p.resolve(msg.data); } catch (e) { }
-                    }
-                    this._authPendingId = null;
-                }
-            } else {
-                this._rejectReady(new Error("Authentication failed"));
-                // Reject id-based pending auth if present
-                if (this._authPendingId) {
-                    const p = this._pending.get(this._authPendingId);
-                    if (p) {
-                        if (p.timer) clearTimeout(p.timer);
-                        this._pending.delete(this._authPendingId);
-                        try { p.reject(new Error('Authentication failed')); } catch (e) { }
-                    }
-                    this._authPendingId = null;
-                }
-                this.close();
-            }
-            return;
-        }
-
-        // message with id for request/response mapping
+        console.log('ScriptDBClient _handleMessage:', JSON.stringify(msg));
+        
+        // message with id for request/response mapping (check this FIRST)
         if (msg && typeof msg.id !== "undefined") {
+            console.log('Handling message with id:', msg.id, 'action:', msg.action, 'message:', msg.message);
             const pending = this._pending.get(msg.id);
             if (!pending) {
+                console.log('No pending request for id', msg.id, 'pending map size:', this._pending.size);
                 this.logger?.debug?.("No pending request for id", msg.id);
                 return;
             }
@@ -648,14 +615,38 @@ export class ScriptDBClient {
             // process next queued request if any
             this._processQueue();
 
+            // Handle login responses with id
+            if (msg.action === "login" || msg.command === "login") {
+                console.log('Processing login response with id');
+                if (msg.message === "AUTH OK") {
+                    console.log('AUTH OK - setting token and resolving');
+                    this.token = msg.data && msg.data.token ? msg.data.token : null;
+                    this._resolveReady(null);
+                    return resolve(msg.data);
+                } else {
+                    console.log('AUTH FAILED:', msg.data);
+                    this._rejectReady(new Error("Authentication failed"));
+                    return reject(new Error(msg.data || "Authentication failed"));
+                }
+            }
+
             if (msg.action === "script-code" && msg.message === "OK")
                 return resolve(msg.data);
             if (msg.action === "script-code" && msg.message === "ERROR")
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Server returned ERROR"));
+            
+            // Default: resolve for OK, reject for ERROR
+            if (msg.message === "OK") {
+                return resolve(msg.data);
+            } else if (msg.message === "ERROR") {
+                return reject(new Error(typeof msg.data === 'string' ? msg.data : "Request failed"));
+            }
+            
             return reject(new Error("Invalid response from server"));
         }
 
         // otherwise, unhandled message
+        console.log('Unhandled message:', msg);
         this.logger?.debug?.("Unhandled message from server", this._mask(msg));
     }
 

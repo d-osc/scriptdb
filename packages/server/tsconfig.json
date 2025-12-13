@@ -29,7 +29,12 @@
     }
   },
   "include": [
-    "src/**/*"
+    "src/**/*",
+    "../dmr/src/**/*",
+    "../pmr/src/**/*",
+    "../vm/src/**/*",
+    "../storage/src/**/*",
+    "../system-modules/src/**/*"
   ],
   "exclude": [
     "dist",

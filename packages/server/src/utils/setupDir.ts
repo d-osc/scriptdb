@@ -8,10 +8,6 @@ const pkgData: string = `{
   "name": "plugins",
   "version": "1.0.0",
   "description": "",
-  },
-  "scripts": {
-    "install": "bun i"
-  },
   "devDependencies": {
     "@types/bun": "^1.3.2",
     "@types/node": "^20.0.0",
@@ -28,7 +24,6 @@ const pkgData: string = `{
     "lodash": "^4.17.21"
   }
 }
-
 `;
 const tsconfigData: string = `
 {
@@ -165,29 +160,36 @@ function installPlugins(pluginDir?: string) {
 }
 
 async function setupStorage(scriptdbDir: string) {
+    try {
+        console.log("Initializing storage...");
+        const storage = new Storage(scriptdbDir)
 
-    const storage = new Storage(scriptdbDir)
+        const configStr = fs.readFileSync(path.join(scriptdbDir, "config.json"), "utf8");
+        const config = JSON.parse(configStr);
 
-    const configStr = fs.readFileSync(path.join(scriptdbDir, "config.json"), "utf8");
-    const config = JSON.parse(configStr);
+        await storage.initialize(scriptdbDir)
+        console.log("Storage initialized");
+        
+        const gitConfig = {
+            userName: config.GITHUB_USERNAME || "scriptdb",
+            userEmail: config.GITHUB_EMAIL || "scriptdb@example.com"
+        }
 
-    await storage.initialize(scriptdbDir)
-    const gitConfig = {
-        userName: config.GITHUB_USERNAME || "scriptdb",
-        userEmail: config.GITHUB_EMAIL || "scriptdb@example.com"
+        await storage.setConfig(gitConfig);
+        console.log("Git config set");
+
+        if (config.GITHUB_URL && isGitUrl(config.GITHUB_URL)) {
+            const remoteUrl = injectGitToken(config.GITHUB_URL, config.GITHUB_TOKEN);
+            await storage.addRemote("origin", config.GITHUB_TOKEN ? remoteUrl : config.GITHUB_URL);
+            await storage.pull("origin", config.GITHUB_BRANCH || "main");
+        }
+        console.log("Storage setup complete");
+    } catch (err) {
+        console.warn("Storage setup failed (non-critical):", err);
     }
-
-    await storage.setConfig(gitConfig);
-
-    if (config.GITHUB_URL && isGitUrl(config.GITHUB_URL)) {
-        const remoteUrl = injectGitToken(config.GITHUB_URL, config.GITHUB_TOKEN);
-        await storage.addRemote("origin", config.GITHUB_TOKEN ? remoteUrl : config.GITHUB_URL);
-        await storage.pull("origin", config.GITHUB_BRANCH || "main");
-    }
-
 }
 
-export function setupDir() {
+export async function setupDir() {
     const scriptdbDir = path.join(getHomeDir(), ".scriptdb");
     const databasesDir = path.join(scriptdbDir, "databases");
     const pluginsDir = path.join(scriptdbDir, "plugins");
@@ -208,11 +210,8 @@ export function setupDir() {
         fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
         fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
         fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
-        setTimeout(() => {
-            setupStorage(scriptdbDir);
-            installPlugins(pluginsDir);
-        }, 1000);
         console.log("Created:", scriptdbDir);
+        await setupStorage(scriptdbDir);
     } else {
         if (!fs.existsSync(configFile)) {
             fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
@@ -244,9 +243,6 @@ export function setupDir() {
         } else {
             if (!fs.existsSync(path.join(pluginsDir, "package.json"))) {
                 fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
-                setTimeout(() => {
-                    installPlugins(pluginsDir);
-                }, 1000);
             }
             if (!fs.existsSync(path.join(pluginsDir, "tsconfig.json"))) {
                 fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
@@ -256,9 +252,7 @@ export function setupDir() {
             }
         }
 
-        setTimeout(() => {
-            setupStorage(scriptdbDir);
-        }, 1000);
         console.log("Exists:", scriptdbDir);
+        await setupStorage(scriptdbDir);
     }
 }

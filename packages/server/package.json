@@ -16,7 +16,7 @@
     "dist"
   ],
   "scripts": {
-    "dev": "bun --watch src/index.ts",
+    "dev": "bun --watch src/index.ts --watch ../dmr/src --watch ../pmr/src --watch ../vm/src --watch ../storage/src --watch ../system-modules/src",
     "build": "bun build src/index.ts --outdir dist --target node --format esm --splitting --external '@scriptdb/*' --external bcryptjs --external bottleneck --external jsonwebtoken --external lru-cache",
     "build:cjs": "bun build src/index.ts --outdir dist --target node --format cjs --outfile dist/index.js --external '@scriptdb/*' --external bcryptjs --external bottleneck --external jsonwebtoken --external lru-cache",
     "build:types": "tsc --emitDeclarationOnly",
@@ -44,15 +44,18 @@
     "typescript": "^5.0.0"
   },
   "dependencies": {
-    "@scriptdb/pmr": "workspace:*",
+    "@scriptdb/client": "workspace:*",
     "@scriptdb/dmr": "workspace:*",
-    "@scriptdb/vm": "workspace:*",
-    "@scriptdb/system-modules": "workspace:*",
+    "@scriptdb/pmr": "workspace:*",
     "@scriptdb/storage": "workspace:*",
+    "@scriptdb/system-modules": "workspace:*",
+    "@scriptdb/vm": "workspace:*",
+    "@types/ws": "^8.18.1",
     "bcryptjs": "^3.0.3",
     "bottleneck": "^2.19.5",
     "jsonwebtoken": "^9.0.2",
     "lru-cache": "^11.2.2",
-    "node": "^25.2.0"
+    "node": "^25.2.0",
+    "ws": "^8.18.3"
   }
 }

@@ -1,0 +1,319 @@
+/**
+ * Browser-compatible ScriptDB Client
+ * 
+ * This is a lightweight WebSocket client that connects to the ScriptDB WebSocket proxy.
+ * The proxy handles all communication with the ScriptDB server using @scriptdb/client.
+ */
+
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db';
+
+interface Logger {
+  debug?: (...args: any[]) => void;
+  info?: (...args: any[]) => void;
+  warn?: (...args: any[]) => void;
+  error?: (...args: any[]) => void;
+}
+
+interface ClientOptions {
+  host: string;
+  port: number;
+  username?: string;
+  password?: string;
+  logger?: Logger;
+  requestTimeout?: number;
+}
+
+interface PendingRequest {
+  resolve: (value: any) => void;
+  reject: (error: Error) => void;
+  timer: number | null;
+}
+
+interface Message {
+  id?: number;
+  action?: Action;
+  message?: string;
+  data?: any;
+}
+
+const noopLogger: Logger = {
+  debug: () => {},
+  info: () => {},
+  warn: () => {},
+  error: () => {},
+};
+
+export class BrowserClient {
+  private options: ClientOptions;
+  private logger: Logger;
+  private host: string;
+  private port: number;
+  private username: string | null;
+  private password: string | null;
+  private requestTimeout: number;
+
+  private ws: WebSocket | null = null;
+  private _connected: boolean = false;
+  private _nextId: number = 1;
+  private _pending: Map<number, PendingRequest> = new Map();
+
+  constructor(options: ClientOptions) {
+    this.options = options;
+    this.logger = options.logger || noopLogger;
+    this.host = options.host || 'localhost';
+    this.port = options.port || 1234;
+    this.username = options.username || null;
+    this.password = options.password || null;
+    this.requestTimeout = Number.isFinite(options.requestTimeout) ? options.requestTimeout! : 120000; // 2 minutes default
+  }
+
+  /**
+   * Connect to WebSocket proxy and authenticate
+   */
+  async connect(): Promise<BrowserClient> {
+    return new Promise((resolve, reject) => {
+      const wsPort = this.port + 1;
+      const wsUrl = `ws://${this.host}:${wsPort}`;
+      this.logger.info?.('Connecting to', wsUrl);
+
+      try {
+        this.ws = new WebSocket(wsUrl);
+      } catch (e) {
+        const error = e as Error;
+        this.logger.error?.("Connection failed", error.message);
+        return reject(error);
+      }
+
+      this.ws.onopen = async () => {
+        console.log('WebSocket onopen - browserClient.ts');
+        this.logger.info?.('WebSocket connected');
+        this._connected = true;
+        this._setupListeners();
+
+        // Always send login request (even with empty credentials for anonymous access)
+        try {
+          console.log('Sending login request with credentials:', { username: this.username || '', hasPassword: !!this.password });
+          await this.sendRequest('login', { 
+            username: this.username || '', 
+            password: this.password || '' 
+          });
+          console.log('Authenticated successfully');
+          this.logger.info?.('Authenticated successfully');
+          resolve(this);
+        } catch (err) {
+          console.error('Login failed:', err);
+          reject(err);
+        }
+      };
+
+      this.ws.onerror = (error) => {
+        console.error('WebSocket onerror:', error);
+        this.logger.error?.('WebSocket error:', error);
+        reject(new Error('WebSocket connection failed'));
+      };
+
+      this.ws.onclose = () => {
+        console.log('WebSocket onclose');
+        this.logger.info?.('WebSocket disconnected');
+        this._connected = false;
+        this._cleanup();
+      };
+    });
+  }
+
+  /**
+   * Setup message listeners
+   */
+  private _setupListeners() {
+    if (!this.ws) return;
+
+    this.ws.onmessage = (event) => {
+      console.log('WebSocket onmessage fired - browserClient.ts', event.data);
+      try {
+        const msg = JSON.parse(event.data) as Message;
+        console.log('Parsed message:', msg);
+        this._handleMessage(msg);
+      } catch (error) {
+        console.error('Failed to parse message:', error, event.data);
+        this.logger.error?.('Failed to parse message:', error);
+      }
+    };
+  }
+
+  /**
+   * Handle incoming message
+   */
+  private _handleMessage(msg: Message) {
+    if (!msg || typeof msg !== "object") return;
+
+    this.logger.debug?.('Received message:', msg);
+
+    // Handle response with id
+    if (typeof msg.id !== "undefined") {
+      const pending = this._pending.get(msg.id);
+      if (!pending) {
+        this.logger.debug?.("No pending request for id", msg.id);
+        return;
+      }
+
+      const { resolve, reject, timer } = pending;
+      if (timer) clearTimeout(timer);
+      this._pending.delete(msg.id);
+
+      // Check for errors
+      if (msg.message === "ERROR" || msg.message === "AUTH FAILED" || msg.message === "AUTH FAIL") {
+        return reject(new Error(typeof msg.data === 'string' ? msg.data : "Request failed"));
+      }
+
+      // Success - AUTH OK or OK
+      if (msg.message === "AUTH OK" || msg.message === "OK") {
+        return resolve(msg.data);
+      }
+
+      // Default to resolve with data
+      return resolve(msg.data);
+    }
+  }
+
+  /**
+   * Send request to proxy
+   */
+  private async sendRequest(action: Action, data: any = {}): Promise<any> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      throw new Error('Not connected');
+    }
+
+    const id = this._nextId++;
+    const request = { id, action, data };
+
+    return new Promise((resolve, reject) => {
+      let timer: number | null = null;
+      if (this.requestTimeout > 0) {
+        timer = window.setTimeout(() => {
+          if (this._pending.has(id)) {
+            this._pending.delete(id);
+            reject(new Error("Request timeout"));
+          }
+        }, this.requestTimeout);
+      }
+
+      this._pending.set(id, { resolve, reject, timer });
+
+      try {
+        this.ws?.send(JSON.stringify(request));
+      } catch (e) {
+        if (timer) clearTimeout(timer);
+        this._pending.delete(id);
+        reject(e);
+      }
+    });
+  }
+
+  /**
+   * Cleanup on disconnect
+   */
+  private _cleanup() {
+    this._pending.forEach((pending) => {
+      if (pending.timer) clearTimeout(pending.timer);
+      try {
+        pending.reject(new Error("Disconnected"));
+      } catch (e) {}
+    });
+    this._pending.clear();
+  }
+
+  /**
+   * Close connection
+   */
+  close() {
+    if (this.ws) {
+      try {
+        this.ws.close();
+      } catch (e) {}
+      this.ws = null;
+    }
+    this._cleanup();
+  }
+
+  /**
+   * Disconnect (alias for close)
+   */
+  async disconnect(): Promise<void> {
+    this.close();
+  }
+
+  // ========== Public API Methods ==========
+
+  /**
+   * Login with username and password
+   */
+  async login(username: string, password: string): Promise<any> {
+    return this.sendRequest('login', { username, password });
+  }
+
+  /**
+   * Logout from server
+   */
+  async logout(): Promise<any> {
+    return this.sendRequest('logout', {});
+  }
+
+  /**
+   * List all databases
+   */
+  async listDatabases(): Promise<any> {
+    return this.sendRequest('list-dbs', {});
+  }
+
+  /**
+   * Create a new database
+   */
+  async createDatabase(name: string): Promise<any> {
+    return this.sendRequest('create-db', { databaseName: name });
+  }
+
+  /**
+   * Remove a database
+   */
+  async removeDatabase(name: string): Promise<any> {
+    return this.sendRequest('remove-db', { databaseName: name });
+  }
+
+  /**
+   * Rename a database
+   */
+  async renameDatabase(oldName: string, newName: string): Promise<any> {
+    return this.sendRequest('rename-db', { databaseName: oldName, newName });
+  }
+
+  /**
+   * Execute code in a database
+   */
+  async run(code: string, databaseName: string): Promise<any> {
+    return this.sendRequest('script-code', { code, databaseName });
+  }
+
+  /**
+   * Save a database to disk
+   */
+  async saveDatabase(databaseName: string): Promise<any> {
+    return this.sendRequest('save-db', { databaseName });
+  }
+
+  /**
+   * Update database metadata
+   */
+  async updateDatabase(databaseName: string, data: any): Promise<any> {
+    return this.sendRequest('update-db', { databaseName, ...data });
+  }
+
+  /**
+   * Get server information
+   */
+  async getInfo(): Promise<any> {
+    return this.sendRequest('get-info', {});
+  }
+}
+
+export default BrowserClient;
+

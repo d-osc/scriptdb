@@ -7,7 +7,7 @@ import Bottleneck from "bottleneck";
 import * as path from "path";
 import * as os from "os";
 import { Worker } from "worker_threads";
-import * as LRU from "lru-cache";
+import { LRUCache } from "lru-cache";
 import getBasePath from "./utils/basePath";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
@@ -383,7 +383,7 @@ export class Protocal {
       options.bcryptMaxPoolSize || Math.max(4, this.bcryptPoolSize * 4);
     
     for (let i = 0; i < this.bcryptPoolSize; i++) {
-      const w = new Worker(path.join(__dirname, "bcrypt-worker.js"));
+      const w = new Worker(path.join(__dirname, "workers", "bcrypt-worker.js"));
       w.on("message", (m) => {
         const p = this._bcryptPending.get(m.id);
         if (p) {
@@ -432,7 +432,7 @@ export class Protocal {
     this._bcryptTrippedUntil = 0;
 
     // token verification cache (LRU) to reduce jwt.verify calls
-    this._tokenVerifyCache = new (LRU as any)({ max: 1000, ttl: 1000 * 60 * 5 }); // 5m default
+    this._tokenVerifyCache = new LRUCache({ max: 1000, ttl: 1000 * 60 * 5 }); // 5m default
 
     // attach optional storage instance if provided (so server.metrics can reference compact state)
     this.storage = options.storage || null;
@@ -625,7 +625,7 @@ export class Protocal {
       const workers = this._bcryptWorkers.length;
       if (pending > workers * 2 && workers < this.bcryptMaxPoolSize) {
         // spawn one worker
-        const w = new Worker(path.join(__dirname, "bcrypt-worker.js"));
+        const w = new Worker(path.join(__dirname, "workers", "bcrypt-worker.js"));
         w.on("message", (m) => {
           const p = this._bcryptPending.get(m.id);
           if (p) {
@@ -791,22 +791,61 @@ export class Protocal {
             continue;
           }
 
-          switch (object.command) {
+          // Support both 'command' and 'action' fields for compatibility
+          const commandOrAction = object.command || object.action;
+
+          switch (commandOrAction) {
             case "login":
-              if (
-                !object.data ||
-                !object.data.username ||
-                !object.data.password
-              ) {
-                try {
-                  sendWithBackpressure({
-                    command: "login",
-                    message: "AUTH FAIL",
-                    data: null,
-                  });
-                } catch (e) {}
-                socket.end();
-                return;
+              // Allow anonymous login (empty username/password)
+              const username = object.data?.username || '';
+              const password = object.data?.password || '';
+              
+              console.log('Login attempt:', { username, hasPassword: !!password, objectId: object.id });
+              
+              // If no credentials provided or empty, allow anonymous access
+              if (!username || username === '') {
+                // Check if anonymous access is allowed (when users array has empty username)
+                const anonymousUser = this.users.find((u) => !u.username || u.username === '');
+                console.log('Anonymous user check:', { found: !!anonymousUser, usersCount: this.users.length });
+                
+                if (anonymousUser) {
+                  // Generate token for anonymous session
+                  const secretToUse = this.serverSecret || 'default-dev-secret-change-in-production';
+                  const token = jwt.sign(
+                    { username: '', role: 'anonymous' },
+                    secretToUse,
+                    { expiresIn: '24h' }
+                  );
+                  
+                  console.log('Sending anonymous AUTH OK response with id:', object.id);
+                  
+                  try {
+                    sendWithBackpressure({
+                      id: object.id,
+                      action: "login",
+                      command: "login",
+                      message: "AUTH OK",
+                      data: { token },
+                    });
+                    console.log('Anonymous AUTH OK sent successfully');
+                  } catch (e) {
+                    console.error('Error sending AUTH OK:', e);
+                  }
+                  break;
+                } else {
+                  console.log('Anonymous access denied');
+                  try {
+                    sendWithBackpressure({
+                      id: object.id,
+                      action: "login",
+                      command: "login",
+                      message: "AUTH FAIL",
+                      data: "Anonymous access not allowed",
+                    });
+                  } catch (e) {}
+                  socket.end();
+                  return;
+                }
               }
 
               // rate-limit per-IP (enforced). Use a per-IP limiter and await schedule.
@@ -854,7 +893,6 @@ export class Protocal {
               }
 
               // simple account lockout
-              const username = String(object.data.username);
               const now = Date.now();
               const record = this.loginAttemptCache.get(username) || {
                 attempts: 0,
@@ -917,7 +955,7 @@ export class Protocal {
                       this._bcryptWorkers[wIndex].terminate();
                     } catch (e) {}
                     const nw = new Worker(
-                      path.join(__dirname, "bcrypt-worker.js")
+                      path.join(__dirname, "workers", "bcrypt-worker.js")
                     );
                     this._bcryptWorkers[wIndex] = nw;
                   }, this.bcryptWorkerTimeoutMs);
@@ -1452,7 +1490,28 @@ export class Protocal {
               }
               // Handle script-code command
               break;
+              
+            case "list-dbs":
+            case "create-db":
+            case "remove-db":
+            case "rename-db":
+            case "save-db":
+            case "update-db":
+            case "get-info":
+              console.log(`Command ${commandOrAction} not yet implemented`);
+              try {
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "ERROR",
+                  data: `Command ${commandOrAction} not yet implemented in protocol server`,
+                });
+              } catch (e) {}
+              break;
+              
             default:
+              console.log('Unknown command:', commandOrAction, 'object:', object);
               socket.write(
                 JSON.stringify({
                   command: "error",

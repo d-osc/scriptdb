@@ -7,6 +7,7 @@ import PluginManager from "@scriptdb/pmr";
 import VM from "@scriptdb/vm";
 import { getHomeDir } from "./utils/homeDir";
 import { setupDir } from "./utils/setupDir";
+import { createWebSocketProxy } from "./wsProxy";
 
 // Type definitions
 interface User {
@@ -37,15 +38,20 @@ function exitWithError(message: string, err?: Error | unknown): void {
   process.exit(1);
 }
 
-export function server(): void {
+export async function server(): Promise<void> {
   // กำหนดค่า base path สำหรับ VM
   let basePath = path.join(getHomeDir(),'.scriptdb');
+  
+  // Setup directory structure (จะตรวจสอบและสร้างไฟล์ที่จำเป็นถ้ายังไม่มี)
   try {
-    setupDir();
+    console.log("Setting up scriptdb directory...");
+    await setupDir();
+    console.log("Setup complete");
   } catch (err) {
-    exitWithError("Failed to determine base path", err);
+    exitWithError("Failed to setup scriptdb directory", err);
   }
 
+  console.log("Loading configuration...");
   let config: Config = {
     host: "localhost",
     port: 1234,
@@ -59,7 +65,7 @@ export function server(): void {
   };
 
   // Read config file if present (safely)
-  const configPath: string = path.join(basePath, "scriptdb.config.json");
+  const configPath: string = path.join(basePath, "config.json");
   if (fs.existsSync(configPath)) {
     try {
       const fileContent: string = fs.readFileSync(configPath, "utf8");
@@ -74,10 +80,10 @@ export function server(): void {
         if (typeof parsedConfig.folder === 'string') allowed.folder = parsedConfig.folder;
         config = { ...config, ...allowed };
       } else {
-        console.warn("scriptdb.config.json parsed to a non-object, ignoring");
+        console.warn("config.json parsed to a non-object, ignoring");
       }
     } catch (err) {
-      console.warn("Failed to read/parse scriptdb.config.json, using defaults:", err);
+      console.warn("Failed to read/parse config.json, using defaults:", err);
     }
   }
 
@@ -148,8 +154,29 @@ export function server(): void {
       exitWithError("Protocal.start is not a function");
     }
     scriptDBServer.start();
+    console.log(`ScriptDB server started on ${config.host}:${config.port}`);
   } catch (err) {
     exitWithError("Failed to start Protocal", err);
+  }
+
+  // Start WebSocket proxy for browser clients
+  try {
+    const wsPort = config.port + 1;
+    await createWebSocketProxy({
+      wsPort,
+      scriptdbHost: config.host,
+      scriptdbPort: config.port,
+      secure: false,
+      logger: {
+        debug: console.log,
+        info: console.log,
+        warn: console.warn,
+        error: console.error,
+      },
+    });
+    console.log(`WebSocket proxy started on port ${wsPort}`);
+  } catch (err) {
+    console.warn("Failed to start WebSocket proxy (browser support disabled)", err);
   }
 }
 
