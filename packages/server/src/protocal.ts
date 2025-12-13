@@ -1690,6 +1690,66 @@ export class Protocal {
               break;
               
             case "remove-db":
+              console.log("remove-db command", object);
+              try {
+                // Verify token first
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+                
+                // Verify token
+                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                if (!decoded) throw new Error("Invalid token");
+                
+                const username = decoded.username || decoded.role || 'anonymous';
+                
+                // Get database name
+                const databaseName = object.data?.databaseName;
+                if (!databaseName || typeof databaseName !== 'string') {
+                  throw new Error("Missing or invalid databaseName");
+                }
+                
+                // Delete database file using storage
+                if (!this.storage) {
+                  throw new Error("Storage not available");
+                }
+                
+                console.log(`Removing database: ${databaseName} by user: ${username}`);
+                
+                const result = await this.storage.deleteFile(`${databaseName}.ts`);
+                
+                console.log('Storage deleteFile result:', result);
+                
+                if (!result.success) {
+                  throw new Error(result.message);
+                }
+                
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "SUCCESS",
+                  data: {
+                    success: true,
+                    databaseName,
+                    message: `Database '${databaseName}' removed successfully`
+                  },
+                });
+              } catch (err) {
+                console.error("remove-db ERROR:", err);
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {
+                  console.error("Failed to send error response:", e);
+                }
+              }
+              break;
+              
             case "rename-db":
             case "save-db":
             case "update-db":
