@@ -57,8 +57,8 @@ function App() {
       setConnected(true)
       setShowConnectionModal(false)
       setOutput('Connected successfully!')
-      // TODO: Implement list-dbs in protocol server
-      // await loadDatabases(newClient)
+      // Load databases after connection
+      await loadDatabases(newClient)
     } catch (error: any) {
       let errorMessage = error.message;
       
@@ -95,12 +95,9 @@ function App() {
     try {
       const result = await clientInstance.listDatabases()
       console.log('List databases result:', result)
-      if (result && Array.isArray(result.databases)) {
-        setDatabases(result.databases.map((name: string) => ({ name })))
-      } else if (result && typeof result === 'object') {
-        // Handle different response formats
-        const dbList = result.databases || result.data?.databases || []
-        setDatabases(dbList.map((name: string) => ({ name })))
+      if (result && result.databases && Array.isArray(result.databases)) {
+        // result.databases is array of { name, path }
+        setDatabases(result.databases)
       } else {
         setDatabases([])
       }

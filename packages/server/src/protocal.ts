@@ -1566,20 +1566,6 @@ export class Protocal {
               // Handle script-code command
               break;
               
-            case "list-dbs":
-              console.log("list-dbs command");
-              try {
-                // TODO: Implement list databases
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "ERROR",
-                  data: `Command ${commandOrAction} not yet implemented`,
-                });
-              } catch (e) {}
-              break;
-              
             case "create-db":
               console.log("create-db command", object);
               try {
@@ -1644,6 +1630,62 @@ export class Protocal {
                     data: ((err as Error) && (err as Error).message) || String(err),
                   });
                 } catch (e) {}
+              }
+              break;
+              
+            case "list-dbs":
+              console.log("list-dbs command", object);
+              try {
+                // Verify token first
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+                
+                console.log("list-dbs: verifying token...");
+                // Verify token
+                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                if (!decoded) throw new Error("Invalid token");
+                
+                console.log("list-dbs: token verified, listing files...");
+                // Get list of database files
+                if (!this.storage) {
+                  throw new Error("Storage not available");
+                }
+                
+                const files = await this.storage.listFiles();
+                console.log("list-dbs: found files:", files);
+                
+                // Filter only .ts files and remove extension
+                const databases = files
+                  .filter(file => file.endsWith('.ts'))
+                  .map(file => {
+                    const name = file.replace(/\.ts$/, '');
+                    return { name, path: file };
+                  });
+                
+                console.log("list-dbs: sending response with", databases.length, "databases");
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "SUCCESS",
+                  data: {
+                    databases,
+                    count: databases.length
+                  },
+                });
+              } catch (err) {
+                console.error("list-dbs ERROR:", err);
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {
+                  console.error("Failed to send error response:", e);
+                }
               }
               break;
               

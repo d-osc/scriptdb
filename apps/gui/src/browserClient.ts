@@ -277,6 +277,13 @@ export class BrowserClient {
   }
 
   /**
+   * List all databases
+   */
+  async listDatabases(): Promise<any> {
+    return this.sendRequest('list-dbs', {});
+  }
+
+  /**
    * Remove a database
    */
   async removeDatabase(name: string): Promise<any> {
