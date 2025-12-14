@@ -1,9 +1,6 @@
 import { Protocal } from "./protocal";
-// import { getBasePath } from "./utils/basePath";
 import * as path from "path";
 import * as fs from "fs";
-import DatabaseManager from "@scriptdb/dmr";
-import PluginManager from "@scriptdb/pmr";
 import VM from "@scriptdb/vm";
 import { Storage } from "@scriptdb/storage";
 import { getHomeDir } from "./utils/homeDir";
@@ -145,12 +142,10 @@ export async function server(): Promise<void> {
 
     // DatabaseManager and PluginManager are async, must await them
     console.log("Loading databases and plugins into VM...");
-    const databases = await DatabaseManager(baseDir);
-    const plugins = await PluginManager(pluginDir);
     const systemModules = await SystemModuleResolver();
-    vm.register(databases);
+    // vm.register(databases);
     vm.register(systemModules);
-    vm.register(plugins);
+    // vm.register(plugins);
     console.log("VM initialized with databases and plugins");
   } catch (err) {
     exitWithError("Failed to initialize VM", err);

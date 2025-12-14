@@ -52,63 +52,6 @@ const tsconfigData: string = `
 }
 `;
 
-const indexTsData: string = `
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-export async function plugins() {
-      const pkgPath = path.join(__dirname, "package.json");
-
-    // 1. อ่านไฟล์
-    const raw = fs.readFileSync(pkgPath, "utf8");
-    const pkg = JSON.parse(raw);
-
-    const moduleRegistry = new Map<string, any>();
-
-    const namePackages = Object.keys(pkg.dependencies)
-
-    for (const name of namePackages) {
-        moduleRegistry.set(name, await import(name));
-    }
-
-
-    const context: Record<string, any> = {
-        // Add require-like functionality
-        require: (moduleName: string) => {
-            const module = moduleRegistry.get(moduleName);
-            if (!module) {
-                throw new Error('Module '+moduleName+' not found');
-            }
-            // Return the default export if available, otherwise the module itself
-            return module.default || module;
-        },
-
-        // Add import functionality (simulated)
-        import: async (moduleName: string) => {
-            const module = moduleRegistry.get(moduleName);
-            if (!module) {
-                throw new Error('Module '+moduleName+' not found');
-            }
-            return {
-                default: module.default || module
-            };
-        }
-    };
-
-    for (const [name, moduleExports] of moduleRegistry) {
-        context[name] = moduleExports.default || moduleExports;
-    }
-
-    return context;
-}
-
-export default plugins;
-`;
-
 const dotGitignoreData: string = `
 # Ignore all files in this directory
 node_modules/
@@ -151,19 +94,30 @@ function injectGitToken(url: string, token: string) {
     return newUrl;
 }
 
-function installPlugins(pluginDir?: string) {
+function installPackage(scriptdbDir?: string): Promise<void> {
+    return new Promise((resolve, reject) => {
+        console.log("Installing plugins in:", scriptdbDir);
 
+        const proc = spawn("bun", ["i"], {
+            cwd: scriptdbDir,
+            stdio: "inherit",
+            shell: true
+        });
 
-    console.log("Installing plugins in:", pluginDir);
+        proc.on("close", (code) => {
+            if (code === 0) {
+                console.log("bun i finished successfully");
+                resolve();
+            } else {
+                console.error("bun i failed with code:", code);
+                reject(new Error(`bun install failed with code ${code}`));
+            }
+        });
 
-    const proc = spawn("bun", ["i"], {
-        cwd: pluginDir,
-        stdio: "inherit", // ให้โชว์ output แบบสด
-        shell: true       // เพื่อรองรับ Windows
-    });
-
-    proc.on("close", (code) => {
-        console.log("bun i finished with code:", code);
+        proc.on("error", (err) => {
+            console.error("Failed to spawn bun install:", err);
+            reject(err);
+        });
     });
 }
 
@@ -233,10 +187,10 @@ export async function setupDir() {
         fs.mkdirSync(pluginsDir, { recursive: true });
         fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
         fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
-        fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
-        fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
-        fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
+        fs.writeFileSync(path.join(scriptdbDir, "package.json"), pkgData, "utf8");
+        fs.writeFileSync(path.join(scriptdbDir, "tsconfig.json"), tsconfigData, "utf8");
         console.log("Created:", scriptdbDir);
+        await installPackage(scriptdbDir);
         await setupStorage(scriptdbDir);
     } else {
         if (!fs.existsSync(configFile)) {
@@ -263,18 +217,20 @@ export async function setupDir() {
 
         if (!fs.existsSync(pluginsDir)) {
             fs.mkdirSync(pluginsDir, { recursive: true });
-            fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
-            fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
-            fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
+            fs.writeFileSync(path.join(scriptdbDir, "package.json"), pkgData, "utf8");
+            fs.writeFileSync(path.join(scriptdbDir, "tsconfig.json"), tsconfigData, "utf8");
+            await installPackage(scriptdbDir);
         } else {
-            if (!fs.existsSync(path.join(pluginsDir, "package.json"))) {
-                fs.writeFileSync(path.join(pluginsDir, "package.json"), pkgData, "utf8");
+            if (!fs.existsSync(path.join(scriptdbDir, "package.json"))) {
+                fs.writeFileSync(path.join(scriptdbDir, "package.json"), pkgData, "utf8");
             }
-            if (!fs.existsSync(path.join(pluginsDir, "tsconfig.json"))) {
-                fs.writeFileSync(path.join(pluginsDir, "tsconfig.json"), tsconfigData, "utf8");
+            if (!fs.existsSync(path.join(scriptdbDir, "tsconfig.json"))) {
+                fs.writeFileSync(path.join(scriptdbDir, "tsconfig.json"), tsconfigData, "utf8");
             }
-            if (!fs.existsSync(path.join(pluginsDir, "index.ts"))) {
-                fs.writeFileSync(path.join(pluginsDir, "index.ts"), indexTsData, "utf8");
+          
+            // Check if node_modules exists, if not run install
+            if (!fs.existsSync(path.join(scriptdbDir, "node_modules"))) {
+                await installPackage(scriptdbDir);
             }
         }
 

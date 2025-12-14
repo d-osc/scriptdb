@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Basic DOM Example - @script-db/dom</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, sans-serif;
+            max-width: 800px;
+            margin: 40px auto;
+            padding: 0 20px;
+            line-height: 1.6;
+        }
+        .card {
+            background: #f5f5f5;
+            border-radius: 8px;
+            padding: 20px;
+            margin: 20px 0;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .alert {
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+            background: #d4edda;
+            border: 1px solid #c3e6cb;
+            color: #155724;
+        }
+    </style>
+</head>
+<body>
+    <div id="app"></div>
+
+    <script type="module">
+        // Import from the built distribution
+        import {
+            div, h1, h2, p, button, input, label, br,
+            domNode
+        } from '../dist/index.mjs';
+
+        // Example 1: Simple elements
+        const heading = h1('Welcome to @script-db/dom');
+        const description = p('A lightweight library for creating DOM elements');
+
+        // Example 2: Elements with props
+        const styledDiv = div(
+            { class: 'card' },
+            h2('Styled Card'),
+            p('This card has CSS classes applied')
+        );
+
+        // Example 3: Nested elements
+        const nestedExample = div(
+            { class: 'card' },
+            h2('Nested Elements'),
+            div(
+                p('First paragraph'),
+                p('Second paragraph'),
+                p('Third paragraph')
+            )
+        );
+
+        // Example 4: Interactive button
+        let clickCount = 0;
+        const interactiveExample = div(
+            { class: 'card' },
+            h2('Interactive Example'),
+            p({ id: 'click-count' }, `Clicked: ${clickCount} times`),
+            button(
+                {
+                    onclick: () => {
+                        clickCount++;
+                        document.getElementById('click-count').textContent =
+                            `Clicked: ${clickCount} times`;
+                    }
+                },
+                'Click me!'
+            )
+        );
+
+        // Example 5: Form elements
+        const formExample = div(
+            { class: 'card' },
+            h2('Form Example'),
+            div(
+                label('Your name: '),
+                input({
+                    type: 'text',
+                    placeholder: 'Enter your name',
+                    oninput: (e) => {
+                        const greeting = document.getElementById('greeting');
+                        if (greeting) {
+                            greeting.textContent = e.target.value
+                                ? `Hello, ${e.target.value}!`
+                                : 'Enter your name above';
+                        }
+                    }
+                }),
+                br(),
+                p({ id: 'greeting' }, 'Enter your name above')
+            )
+        );
+
+        // Example 6: Arrays of children
+        const listItems = ['Apple', 'Banana', 'Cherry', 'Date', 'Elderberry'];
+        const arrayExample = div(
+            { class: 'card' },
+            h2('Array Rendering'),
+            div(
+                listItems.map((item, index) =>
+                    p(`${index + 1}. ${item}`)
+                )
+            )
+        );
+
+        // Render everything
+        const app = div(
+            heading,
+            description,
+            styledDiv,
+            nestedExample,
+            interactiveExample,
+            formExample,
+            arrayExample
+        );
+
+        domNode.render('#app', app);
+
+        console.log('✅ Basic example loaded successfully!');
+    </script>
+</body>
+</html>

@@ -89,7 +89,9 @@ export class VM {
         const allowedPackages = Object.keys(this.pkgPlugin.dependencies || {});
         if (allowedPackages.includes(specifier)) {
             try {
-                const actualModule = await import(specifier);
+                // Import from plugins directory node_modules
+                const modulePath = path.join(this.PLUGIN_DIR, 'node_modules', specifier);
+                const actualModule = await import(modulePath);
                 const exportNames = Object.keys(actualModule);
                 return new vm.SyntheticModule(
                     exportNames,
