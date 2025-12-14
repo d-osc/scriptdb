@@ -1537,6 +1537,11 @@ export class Protocal {
                           "length",
                           "status",
                           "message",
+                          "namespace",
+                          "logs",
+                          // Log object properties
+                          "type",
+                          "args",
                           // Database properties
                           "name",
                           "id",
@@ -1550,7 +1555,7 @@ export class Protocal {
                           databaseName,
                         ];
                         let nodes = 0;
-                        const rec = (input: any, depth = 0, isTopLevel = false): any => {
+                        const rec = (input: any, depth = 0, isTopLevel = false, path: string[] = []): any => {
                           if (nodes++ > this._sanitizeMaxNodes)
                             return "[REDACTED_NODES]";
                           if (depth > this._sanitizeMaxDepth)
@@ -1570,14 +1575,26 @@ export class Protocal {
                             typeof input === "boolean"
                           )
                             return input;
+                          if (typeof input === "function") {
+                            // Allow functions inside namespace (user exports)
+                            const isInsideNamespace = path.includes('namespace');
+                            if (isInsideNamespace) {
+                              return `[Function: ${input.name || 'anonymous'}]`;
+                            }
+                            return "[REDACTED]";
+                          }
                           if (Array.isArray(input))
-                            return input.map((v) => rec(v, depth + 1, false));
+                            return input.map((v) => rec(v, depth + 1, false, path));
                           if (typeof input === "object") {
                             const out2: any = {};
+                            // Check if we're inside namespace or logs
+                            const isInsideNamespace = path.includes('namespace');
+                            const isInsideLogs = path.includes('logs');
                             for (const k of Object.keys(input)) {
                               // At top level, allow all keys for maximum flexibility
-                              if (isTopLevel || allowedKeys.includes(k)) {
-                                out2[k] = rec(input[k], depth + 1, false);
+                              // Also allow all keys inside 'namespace' and 'logs' objects
+                              if (isTopLevel || allowedKeys.includes(k) || isInsideNamespace || isInsideLogs) {
+                                out2[k] = rec(input[k], depth + 1, false, [...path, k]);
                               } else {
                                 out2[k] = "[REDACTED]";
                               }
@@ -1586,7 +1603,7 @@ export class Protocal {
                           }
                           return "[REDACTED]";
                         };
-                        out = rec(res, 0, true);
+                        out = rec(res, 0, true, []);
                       }
                       console.log('script-code: sanitized result:', typeof out, out);
                       try {
@@ -1732,8 +1749,8 @@ export class Protocal {
                 
                 // Filter only .ts files and remove extension
                 const databases = files
-                  .filter(file => file.endsWith('.ts'))
-                  .map(file => {
+                  .filter((file: string) => file.endsWith('.ts'))
+                  .map((file: string) => {
                     const name = file.replace(/\.ts$/, '');
                     return { name, path: file };
                   });

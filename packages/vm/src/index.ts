@@ -1,6 +1,8 @@
 import Bun from "bun";
 import vm from "node:vm";
-
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
 interface VMOptions {
     language?: 'ts' | 'js';
     registerModules?: { [key: string]: any };
@@ -10,14 +12,21 @@ export class VM {
     private transpiler: Bun.Transpiler;
     private ctx: vm.Context;
     private registerModules: { [key: string]: any };
-    constructor(options?:VMOptions) {
+    private DATABASE_DIR = path.join(os.homedir(), '.scriptdb', 'databases');
+    private PLUGIN_DIR = path.join(os.homedir(), '.scriptdb', 'plugins');
+    private pkgPlugin = JSON.parse(fs.readFileSync(path.join(this.PLUGIN_DIR, 'package.json'), 'utf8'));
+    constructor(options?: VMOptions) {
         this.transpiler = new Bun.Transpiler({
             loader: options?.language || 'ts',
         });
 
+
+
         this.registerModules = options?.registerModules || {};
 
         this.ctx = vm.createContext(this.registerModules);
+
+
     }
 
     register(context: { [key: string]: any }) {
@@ -26,18 +35,114 @@ export class VM {
         this.ctx = vm.createContext(this.registerModules);
     }
 
+    resolvePath(fileList: any[], query: string) {
+        const aliases = { '@db': this.DATABASE_DIR };
+        
+        let resolvedPath = query;
+        for (const [alias, target] of Object.entries(aliases)) {
+            if (resolvedPath.startsWith(alias + '/')) {
+                resolvedPath = resolvedPath.replace(alias, target);
+                break;
+            }
+        }
+
+        // Normalize path separators for cross-platform compatibility
+        resolvedPath = path.normalize(resolvedPath);
+
+        return fileList.find(file => {
+            const normalizedFile = path.normalize(file);
+            const fileWithoutExt = normalizedFile.replace(/\.[^/.]+$/, "");
+            return normalizedFile === resolvedPath || 
+                   fileWithoutExt === resolvedPath || 
+                   normalizedFile === resolvedPath + '.ts' || 
+                   normalizedFile === resolvedPath + '.js';
+        });
+    }
+
+    async moduleLinker(specifier: any, referencingModule: any) {
+        // Try database files first
+        const dbFiles = fs.readdirSync(this.DATABASE_DIR)
+            .filter(f => f.endsWith(".ts"))
+            .map(f => path.join(this.DATABASE_DIR, f));
+
+        const dbResult = this.resolvePath(dbFiles, specifier);
+        if (dbResult) {
+            try {
+                const actualModule = await import(dbResult);
+                const exportNames = Object.keys(actualModule);
+                return new vm.SyntheticModule(
+                    exportNames,
+                    function () {
+                        exportNames.forEach(key => {
+                            this.setExport(key, actualModule[key]);
+                        });
+                    },
+                    { identifier: specifier, context: referencingModule.context }
+                );
+            } catch (err) {
+                console.error(`Failed to load database module ${specifier}:`, err);
+                throw err;
+            }
+        }
+
+        // Try plugin packages
+        const allowedPackages = Object.keys(this.pkgPlugin.dependencies || {});
+        if (allowedPackages.includes(specifier)) {
+            try {
+                const actualModule = await import(specifier);
+                const exportNames = Object.keys(actualModule);
+                return new vm.SyntheticModule(
+                    exportNames,
+                    function () {
+                        exportNames.forEach(key => {
+                            this.setExport(key, actualModule[key]);
+                        });
+                    },
+                    { identifier: specifier, context: referencingModule.context }
+                );
+            } catch (err) {
+                console.error(`Failed to load plugin module ${specifier}:`, err);
+                throw err;
+            }
+        }
+
+        throw new Error(`Module ${specifier} is not allowed or not found.`);
+    }
+
     async run(code: string, options?: vm.RunningCodeOptions | string) {
         // Remove import statements since modules are already registered in context
         // import { testdb } from 'testdb' -> testdb is already available in this.ctx
-        const importRegex = /^\s*import\s+\{?\s*([^}]+?)\s*\}?\s+from\s+['"]([^'"]+)['"]\s*;?\s*$/gm;
-        const codeWithoutImports = code.replace(importRegex, '').trim();
-        
-        // Wrap code in async function
-        const wrappedCode = `(async () => {\n${codeWithoutImports}\n})()`;
-        
-        const js = this.transpiler.transformSync(wrappedCode);
-        const result = await vm.runInContext(js, this.ctx, options);
-        return result;
+        // const importRegex = /^\s*import\s+\{?\s*([^}]+?)\s*\}?\s+from\s+['"]([^'"]+)['"]\s*;?\s*$/gm;
+        // const importMatches = code.match(importRegex);
+        // const importCode = importMatches ? importMatches.join('\n') : '';
+
+
+        // const codeWithoutImports = code.replace(importRegex, '').trim();
+
+        // // Wrap code in async function
+        // const wrappedCode = `(async () => {\n${codeWithoutImports}\n})()`;
+
+        const logs: any[] = [];
+
+        const customConsole = ['log', 'error', 'warn', 'info', 'debug', 'trace'].reduce((acc: any, type: any) => {
+            acc[type] = (...args: any[]) => logs.push({ type, args });
+            return acc;
+        }, {});
+
+        this.register({
+            console: customConsole
+        });
+
+
+        const js = this.transpiler.transformSync(code);
+        const mod = new vm.SourceTextModule(js, { context: this.ctx, identifier: path.join(this.PLUGIN_DIR, 'virtual-entry.js') });
+        await mod.link(this.moduleLinker.bind(this));
+        await mod.evaluate();
+
+        return {
+            namespace: mod.namespace,
+            logs: logs
+        }
     }
 }
 
