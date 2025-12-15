@@ -10,13 +10,13 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
-    "jsx": "react-jsx",
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@scriptdb/client": ["../../packages/client/src/index.ts"]
+      "@scriptdb/client": ["../../packages/client/src/index.ts"],
+      "@script-db/dom": ["../../packages/dom/src/index.ts"]
     }
   },
   "include": ["src"],

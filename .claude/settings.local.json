@@ -9,7 +9,10 @@
       "Bash(node test-render-to-string.js:*)",
       "Bash(curl:*)",
       "Bash(node:*)",
-      "Bash(timeout 3 node:*)"
+      "Bash(timeout 3 node:*)",
+      "Bash(pnpm install)",
+      "Bash(where:*)",
+      "mcp__ide__getDiagnostics"
     ],
     "deny": [],
     "ask": []

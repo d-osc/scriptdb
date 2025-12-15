@@ -3,6 +3,22 @@
   flex-direction: column;
   height: 100vh;
   width: 100%;
+  flex: 1;
+}
+
+/* Fix reactive span wrappers to not break flex layout */
+#root > span,
+.app > span,
+.main-content > span,
+.editor-container > span,
+.sidebar > span,
+.header > span,
+.header-left > span,
+.header-right > span,
+.editor-header > span,
+.form-actions > span,
+.output-panel > span {
+  display: contents;
 }
 
 /* Connection Modal */
@@ -173,10 +189,30 @@
   align-items: center;
   padding: 0.35rem 0.75rem;
   background-color: #2a2a2a;
+  border-radius: 4px;
+  font-size: 0.9rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.disconnect-btn {
+  padding: 0.5rem 1rem;
+  background-color: #f44336;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: background-color 0.2s;
+}
+
 .disconnect-btn:hover {
   background-color: #da190b;
-}
-  gap: 1rem;
 }
 
 .form-group label {
@@ -302,6 +338,7 @@
 
 .editor {
   flex: 1;
+  min-height: 300px;
   overflow: hidden;
 }
 
@@ -329,4 +366,25 @@
   color: #0f0;
   white-space: pre-wrap;
   word-wrap: break-word;
+  margin: 0;
+}
+
+/* Auth fields */
+.auth-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Empty state */
+.main-content.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #1a1a1a;
+}
+
+.empty-state {
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 1.2rem;
 }

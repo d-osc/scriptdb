@@ -55,7 +55,11 @@ export class DomNode {
     }
 
     renderToDOM(vNode: Child, parent: HTMLElement | SVGElement | DocumentFragment): void {
-        if (typeof vNode !== 'object' || vNode === null) {
+        // Skip null, undefined, and false values
+        if (vNode == null || vNode === false) {
+            return;
+        }
+        if (typeof vNode !== 'object') {
             parent.appendChild(document.createTextNode(String(vNode)));
             return;
         }
@@ -844,26 +848,150 @@ export const debounce = <T extends any[]>(fn: (...args: T) => void, delay: numbe
 
 // Reactive element helpers
 export const reactive = <T>(state: State<T>, renderFn: (value: T) => VNode | Child): VNode => {
-    const id = 'r' + Math.random().toString(36).substr(2, 9);
     let rafId: number | null = null;
+    let elementRef: HTMLElement | SVGElement | null = null;
+    let placeholder: Comment | null = null;
+    let isInDOM = true;
+
+    // Get initial render result to determine wrapper type
+    const initialResult = renderFn(state.value);
+
+    // Check if result is a VNode (object with tagName)
+    const isVNodeResult = initialResult && typeof initialResult === 'object' && 'tagName' in initialResult;
+
+    // Check if initial result is null
+    const initialIsNull = initialResult == null || initialResult === false;
 
     state.subscribe(() => {
         if (rafId) cancelAnimationFrame(rafId);
 
         rafId = requestAnimationFrame(() => {
-            const el = document.getElementById(id);
-            if (el) {
-                const fragment = document.createDocumentFragment();
-                domNode.renderToDOM(renderFn(state.value), fragment);
-                el.textContent = '';
-                el.appendChild(fragment);
-                domNode['elementCache'].set(el, true);
+            if (!elementRef && !placeholder) return;
+
+            const newResult = renderFn(state.value);
+            const resultIsNull = newResult == null || newResult === false;
+
+            if (resultIsNull) {
+                // Remove element, insert placeholder
+                if (isInDOM && elementRef) {
+                    placeholder = document.createComment('reactive');
+                    elementRef.parentNode?.replaceChild(placeholder, elementRef);
+                    isInDOM = false;
+                }
+            } else {
+                // Re-insert element if it was removed
+                if (!isInDOM && placeholder && elementRef) {
+                    placeholder.parentNode?.replaceChild(elementRef, placeholder);
+                    placeholder = null;
+                    isInDOM = true;
+                }
+
+                if (elementRef) {
+                    const fragment = document.createDocumentFragment();
+
+                    if (isVNodeResult && newResult && typeof newResult === 'object' && 'tagName' in newResult) {
+                        const vnode = newResult as VNode;
+
+                        // Update props/attributes on the element
+                        const props = vnode.props;
+                        for (const key in props) {
+                            const value = props[key];
+                            if (key === 'ref') continue; // Skip ref
+
+                            if (key === 'class' || key === 'className') {
+                                (elementRef as HTMLElement).className = Array.isArray(value) ? value.join(' ') : (value || '');
+                            } else if (key === 'style' && typeof value === 'object') {
+                                const s = (elementRef as HTMLElement).style;
+                                for (const k in value) (s as any)[k] = value[k];
+                            } else if (key.startsWith('on')) {
+                                (elementRef as any)[key.toLowerCase()] = value;
+                            } else if (value != null && value !== false) {
+                                elementRef.setAttribute(key, String(value === true ? '' : value));
+                            } else {
+                                elementRef.removeAttribute(key);
+                            }
+                        }
+
+                        // Render children
+                        for (const child of vnode.children) {
+                            domNode.renderToDOM(child, fragment);
+                        }
+                    } else {
+                        domNode.renderToDOM(newResult, fragment);
+                    }
+
+                    elementRef.textContent = '';
+                    elementRef.appendChild(fragment);
+                    domNode['elementCache'].set(elementRef, true);
+                }
             }
             rafId = null;
         });
     });
 
-    return { tagName: 'span', props: { id }, children: [renderFn(state.value)] };
+    // Ref callback to capture the element
+    const refCallback = (el: HTMLElement | SVGElement) => {
+        elementRef = el;
+        // If initial result was null, remove immediately after render
+        if (initialIsNull && el.parentNode) {
+            placeholder = document.createComment('reactive');
+            el.parentNode.replaceChild(placeholder, el);
+            isInDOM = false;
+        }
+    };
+
+    // If result is a VNode, use its tagName and props
+    if (isVNodeResult) {
+        const vnode = initialResult as VNode;
+        return {
+            tagName: vnode.tagName,
+            props: { ...vnode.props, ref: refCallback },
+            children: vnode.children
+        };
+    }
+
+    // For primitives (string, number, null, etc.), use span wrapper
+    return { tagName: 'span', props: { ref: refCallback }, children: [initialResult] };
+};
+
+// Reactive element with custom wrapper tag
+export const reactiveAs = <T>(
+    tagName: string,
+    state: State<T>,
+    renderFn: (value: T) => VNode | Child,
+    props: Props = {}
+): VNode => {
+    let rafId: number | null = null;
+    let elementRef: HTMLElement | SVGElement | null = null;
+
+    state.subscribe(() => {
+        if (rafId) cancelAnimationFrame(rafId);
+
+        rafId = requestAnimationFrame(() => {
+            if (elementRef) {
+                const fragment = document.createDocumentFragment();
+                const newResult = renderFn(state.value);
+
+                if (newResult == null || newResult === false) {
+                    (elementRef as HTMLElement).style.display = 'none';
+                    elementRef.textContent = '';
+                } else {
+                    (elementRef as HTMLElement).style.display = '';
+                    domNode.renderToDOM(newResult, fragment);
+                    elementRef.textContent = '';
+                    elementRef.appendChild(fragment);
+                }
+                domNode['elementCache'].set(elementRef, true);
+            }
+            rafId = null;
+        });
+    });
+
+    const refCallback = (el: HTMLElement | SVGElement) => {
+        elementRef = el;
+    };
+
+    return { tagName, props: { ...props, ref: refCallback }, children: [renderFn(state.value)] };
 };
 
 export const text = (state: State<any> | any): VNode | string =>
@@ -1241,6 +1369,7 @@ if (typeof window !== 'undefined') {
         computed,
         effect,
         reactive,
+        reactiveAs,
         text,
         bindValue,
         bindChecked,

@@ -45,7 +45,6 @@ const noopLogger: Logger = {
 };
 
 export class BrowserClient {
-  private options: ClientOptions;
   private logger: Logger;
   private host: string;
   private port: number;
@@ -60,7 +59,6 @@ export class BrowserClient {
   private _pending: Map<number, PendingRequest> = new Map();
 
   constructor(options: ClientOptions) {
-    this.options = options;
     this.logger = options.logger || noopLogger;
     this.host = options.host || 'localhost';
     this.port = options.port || 1234;
@@ -68,6 +66,13 @@ export class BrowserClient {
     this.password = options.password || null;
     this.requestTimeout = Number.isFinite(options.requestTimeout) ? options.requestTimeout! : 120000; // 2 minutes default
     this.secure = options.secure !== undefined ? options.secure : false;
+  }
+
+  /**
+   * Check if connected
+   */
+  get connected(): boolean {
+    return this._connected;
   }
 
   /**
@@ -289,24 +294,10 @@ export class BrowserClient {
   }
 
   /**
-   * List all databases
-   */
-  async listDatabases(): Promise<any> {
-    return this.sendRequest('list-dbs', {});
-  }
-
-  /**
    * Remove a database
    */
   async removeDatabase(name: string): Promise<any> {
     return this.sendRequest('remove-db', { databaseName: name });
-  }
-
-  /**
-   * Rename a database
-   */
-  async renameDatabase(oldName: string, newName: string): Promise<any> {
-    return this.sendRequest('rename-db', { databaseName: oldName, newName });
   }
 
   /**
