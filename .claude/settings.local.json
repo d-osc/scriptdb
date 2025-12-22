@@ -12,7 +12,13 @@
       "Bash(timeout 3 node:*)",
       "Bash(pnpm install)",
       "Bash(where:*)",
-      "mcp__ide__getDiagnostics"
+      "mcp__ide__getDiagnostics",
+      "Bash(bun -e:*)",
+      "Bash(bun build:*)",
+      "Bash(bun add:*)",
+      "Bash(cat:*)",
+      "Bash(bun remove:*)",
+      "Bash(npx elit --help:*)"
     ],
     "deny": [],
     "ask": []

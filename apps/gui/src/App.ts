@@ -1,6 +1,4 @@
 import {
-  createState,
-  reactive,
   div,
   header,
   h1,
@@ -17,14 +15,16 @@ import {
   svgSvg,
   svgPath,
   svgLine,
-  svgPolyline,
-  bindValue,
-  bindChecked,
-  type VNode
-} from '@script-db/dom'
-import * as monaco from 'monaco-editor'
+  svgPolyline
+} from 'elit/el'
+import { createState, reactive, bindValue, bindChecked } from 'elit/state'
+import type { VNode } from 'elit'
+import type * as Monaco from 'monaco-editor'
 import BrowserClient from './browserClient'
 import './App.css'
+
+// Use global monaco from CDN
+declare const monaco: typeof Monaco
 
 interface DatabaseItem {
   name: string
@@ -134,7 +134,7 @@ function App() {
   const client = createState<BrowserClient | null>(null)
   const connecting = createState(false)
 
-  let editorInstance: monaco.editor.IStandaloneCodeEditor | null = null
+  let editorInstance: Monaco.editor.IStandaloneCodeEditor | null = null
 
   // Functions
   const connect = async () => {

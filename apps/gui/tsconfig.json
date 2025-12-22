@@ -15,8 +15,7 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@scriptdb/client": ["../../packages/client/src/index.ts"],
-      "@script-db/dom": ["../../packages/dom/src/index.ts"]
+      "@scriptdb/client": ["../../packages/client/src/index.ts"]
     }
   },
   "include": ["src"],
