@@ -39,5 +39,8 @@
   "engines": {
     "bun": ">=1.0.0"
   },
-  "packageManager": "bun@1.0.0"
+  "packageManager": "bun@1.0.0",
+  "dependencies": {
+    "elit": "^3.0.4"
+  }
 }

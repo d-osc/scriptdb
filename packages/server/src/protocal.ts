@@ -141,8 +141,7 @@ try {
     console.log('Loaded config from:', configPath);
     console.log('Config users:', fileConfig.users);
   } else {
-    // Fallback to old location for backward compatibility
-    fileConfig = require("../../scriptdb.config.json");
+    console.log('No config file found at:', configPath, '- using defaults');
   }
 } catch (e) {
   console.error('Failed to load config:', e);
@@ -249,6 +248,11 @@ export class Protocal {
   // Server instance
   server?: net.Server | tls.Server;
   audit: (event: string, meta?: any) => void;
+
+  // Helper to get the effective secret for JWT operations
+  private getEffectiveSecret(): string {
+    return this.serverSecret || 'default-dev-secret-change-in-production';
+  }
 
   constructor(options: ProtocalOptions = {}) {
     this.host = options.host || fileConfig.host || "localhost";
@@ -871,7 +875,7 @@ export class Protocal {
               // If secure mode is false, allow anonymous access automatically
               if (!this.secure) {
                 console.log('Secure mode disabled - allowing anonymous access');
-                const secretToUse = this.serverSecret || 'default-dev-secret-change-in-production';
+                const secretToUse = this.getEffectiveSecret();
                 const token = jwt.sign(
                   { username: username || '', role: 'anonymous' },
                   secretToUse,
@@ -1108,27 +1112,10 @@ export class Protocal {
               // reset attempts on success
               this.loginAttemptCache.delete(username);
 
-              // sign token using serverSecret
-              if (!this.serverSecret) {
-                // refuse to sign tokens without a server secret
-                console.error(
-                  `Refusing to sign token for user=${username}: no serverSecret configured`
-                );
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: "login",
-                    command: "login",
-                    message: "ERROR",
-                    data: { error: "SERVER_SIGNING_NOT_CONFIGURED" },
-                  });
-                } catch (e) {}
-                break;
-              }
-              
+              // sign token using serverSecret (with fallback for dev mode)
               let token: string;
               try {
-                token = jwt.sign({ username: user.username }, this.serverSecret, {
+                token = jwt.sign({ username: user.username }, this.getEffectiveSecret(), {
                   expiresIn: "1d",
                 });
               } catch (e) {
@@ -1202,7 +1189,7 @@ export class Protocal {
                   decoded = cached;
                 } else {
                   try {
-                    decoded = jwt.verify(token, this.serverSecret!);
+                    decoded = jwt.verify(token, this.getEffectiveSecret());
                     this._tokenVerifyCache.set(cacheKey, decoded);
                   } catch (eServer) {
                     this.audit("jwt.verify.failed", {
@@ -1667,7 +1654,7 @@ export class Protocal {
                 if (!token) throw new Error("Missing token");
                 
                 // Verify token
-                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
                 if (!decoded) throw new Error("Invalid token");
                 
                 const username = decoded.username || decoded.role || 'anonymous';
@@ -1735,7 +1722,7 @@ export class Protocal {
                 
                 console.log("list-dbs: verifying token...");
                 // Verify token
-                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
                 if (!decoded) throw new Error("Invalid token");
                 
                 console.log("list-dbs: token verified, listing files...");
@@ -1790,7 +1777,7 @@ export class Protocal {
                 if (!token) throw new Error("Missing token");
                 
                 // Verify token
-                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
                 if (!decoded) throw new Error("Invalid token");
                 
                 const username = decoded.username || decoded.role || 'anonymous';
@@ -1851,7 +1838,7 @@ export class Protocal {
                 if (!token) throw new Error("Missing token");
                 
                 // Verify token
-                const decoded = jwt.verify(token, this.serverSecret!) as any;
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
                 if (!decoded) throw new Error("Invalid token");
                 
                 const username = decoded.username || decoded.role || 'anonymous';

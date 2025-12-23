@@ -14,8 +14,21 @@ export class VM {
     private registerModules: { [key: string]: any };
     private DATABASE_DIR = path.join(os.homedir(), '.scriptdb', 'databases');
     private PLUGIN_DIR = path.join(os.homedir(), '.scriptdb', 'plugins');
-    private pkgPlugin = JSON.parse(fs.readFileSync(path.join(this.PLUGIN_DIR, 'package.json'), 'utf8'));
+    private pkgPlugin: { dependencies?: Record<string, string> } = {};
     constructor(options?: VMOptions) {
+        // Ensure directories exist
+        if (!fs.existsSync(this.DATABASE_DIR)) {
+            fs.mkdirSync(this.DATABASE_DIR, { recursive: true });
+        }
+        if (!fs.existsSync(this.PLUGIN_DIR)) {
+            fs.mkdirSync(this.PLUGIN_DIR, { recursive: true });
+        }
+
+        // Load plugin package.json if it exists
+        const pkgPath = path.join(this.PLUGIN_DIR, 'package.json');
+        if (fs.existsSync(pkgPath)) {
+            this.pkgPlugin = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        }
         this.transpiler = new Bun.Transpiler({
             loader: options?.language || 'ts',
         });
