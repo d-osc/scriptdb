@@ -64,6 +64,7 @@ interface QueuedRequest extends PendingRequest {
 interface Message {
     id?: number;
     action?: Action;
+    command?: string;
     message?: string;
     data?: DataOptions;
     token?: string;
