@@ -317,12 +317,12 @@ function App() {
               span({ class: 'protocol' }, 'scriptdb://'),
               input({
                 type: 'text',
-                placeholder: 'localhost:1234',
+                placeholder: 'localhost:3800',
                 value: `${host.value}:${port.value}`,
                 oninput: (e: Event) => {
                   const parts = (e.target as HTMLInputElement).value.split(':')
                   host.value = parts[0] || 'localhost'
-                  port.value = parts[1] ? parseInt(parts[1]) : 1234
+                  port.value = parts[1] ? parseInt(parts[1]) : 3800
                 }
               })
             )
@@ -336,9 +336,9 @@ function App() {
               label('Port'),
               input({
                 type: 'number',
-                placeholder: '1234',
+                placeholder: '3800',
                 value: port.value,
-                oninput: (e: Event) => { port.value = parseInt((e.target as HTMLInputElement).value) || 1234 }
+                oninput: (e: Event) => { port.value = parseInt((e.target as HTMLInputElement).value) || 3800 }
               })
             )
           ),

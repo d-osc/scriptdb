@@ -5,9 +5,10 @@ import { getHomeDir } from "./homeDir";
 import Storage from "@scriptdb/storage";
 
 const pkgData: string = `{
-  "name": "plugins",
+  "name": "scriptdb-workspace",
   "version": "1.0.0",
-  "description": "",
+  "description": "ScriptDB workspace for custom scripts, services, and databases",
+  "private": true,
   "devDependencies": {
     "@types/bun": "^1.3.2",
     "@types/node": "^20.0.0",
@@ -66,10 +67,10 @@ const configDefault = {
     logLevel: "info",
     DB_USERNAME: "admin",
     DB_PASSWORD: "password",
-    GITHUB_USERNAME: "scriptdb",
-    GITHUB_EMAIL: "scriptdb@example.com",
-    GITHUB_URL: "https://github.com/org-name/repo-name.git",
-    GITHUB_TOKEN: "ghp_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+    GITHUB_USERNAME: "",
+    GITHUB_EMAIL: "",
+    GITHUB_URL: "",
+    GITHUB_TOKEN: "",
     GITHUB_BRANCH: "main",
     users: [
         {
@@ -131,20 +132,29 @@ async function setupStorage(scriptdbDir: string) {
 
         await storage.initialize(scriptdbDir)
         console.log("Storage initialized");
-        
-        const gitConfig = {
-            userName: config.GITHUB_USERNAME || "scriptdb",
-            userEmail: config.GITHUB_EMAIL || "scriptdb@example.com"
+
+        // Only set git config if username and email are provided
+        if (config.GITHUB_USERNAME && config.GITHUB_EMAIL) {
+            const gitConfig = {
+                userName: config.GITHUB_USERNAME,
+                userEmail: config.GITHUB_EMAIL
+            }
+            await storage.setConfig(gitConfig);
+            console.log("Git config set");
+        } else {
+            console.log("Git config not set (configure later with 'scriptdb config')");
         }
 
-        await storage.setConfig(gitConfig);
-        console.log("Git config set");
-
+        // Only setup remote if URL is provided and valid
         if (config.GITHUB_URL && isGitUrl(config.GITHUB_URL)) {
             const remoteUrl = injectGitToken(config.GITHUB_URL, config.GITHUB_TOKEN);
             await storage.addRemote("origin", config.GITHUB_TOKEN ? remoteUrl : config.GITHUB_URL);
             await storage.pull("origin", config.GITHUB_BRANCH || "main");
+            console.log("Remote repository configured");
+        } else {
+            console.log("Remote repository not configured (configure later with 'scriptdb config')");
         }
+
         console.log("Storage setup complete");
     } catch (err) {
         console.warn("Storage setup failed (non-critical):", err);
@@ -154,23 +164,22 @@ async function setupStorage(scriptdbDir: string) {
 export async function setupDir() {
     const scriptdbDir = path.join(getHomeDir(), ".scriptdb");
     const databasesDir = path.join(scriptdbDir, "databases");
-    const pluginsDir = path.join(scriptdbDir, "plugins");
     const servicesDir = path.join(scriptdbDir, "services");
     const clientsDir = path.join(scriptdbDir, "clients");
     const configFile = path.join(scriptdbDir, "config.json");
     const gitignoreFile = path.join(scriptdbDir, ".gitignore");
+    const packageJsonFile = path.join(scriptdbDir, "package.json");
+    const tsconfigFile = path.join(scriptdbDir, "tsconfig.json");
 
     // Check if all required files and directories exist
     const isFullySetup = fs.existsSync(scriptdbDir) &&
         fs.existsSync(databasesDir) &&
-        fs.existsSync(pluginsDir) &&
         fs.existsSync(servicesDir) &&
         fs.existsSync(clientsDir) &&
         fs.existsSync(configFile) &&
         fs.existsSync(gitignoreFile) &&
-        fs.existsSync(path.join(pluginsDir, "package.json")) &&
-        fs.existsSync(path.join(pluginsDir, "tsconfig.json")) &&
-        fs.existsSync(path.join(pluginsDir, "index.ts"));
+        fs.existsSync(packageJsonFile) &&
+        fs.existsSync(tsconfigFile);
 
     if (isFullySetup) {
         console.log("ScriptDB directory already fully configured:", scriptdbDir);
@@ -184,54 +193,47 @@ export async function setupDir() {
         fs.mkdirSync(databasesDir, { recursive: true });
         fs.mkdirSync(servicesDir, { recursive: true });
         fs.mkdirSync(clientsDir, { recursive: true });
-        fs.mkdirSync(pluginsDir, { recursive: true });
-        fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
+        fs.writeFileSync(configFile, JSON.stringify(configDefault, null, 2), "utf8");
         fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
-        fs.writeFileSync(path.join(scriptdbDir, "package.json"), pkgData, "utf8");
-        fs.writeFileSync(path.join(scriptdbDir, "tsconfig.json"), tsconfigData, "utf8");
+        fs.writeFileSync(packageJsonFile, pkgData, "utf8");
+        fs.writeFileSync(tsconfigFile, tsconfigData, "utf8");
         console.log("Created:", scriptdbDir);
         await installPackage(scriptdbDir);
         await setupStorage(scriptdbDir);
     } else {
-        if (!fs.existsSync(configFile)) {
-            fs.writeFileSync(configFile, JSON.stringify(configDefault), "utf8");
-        }
-
-        if (!fs.existsSync(gitignoreFile)) {
-            fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
-        }
-
+        // Ensure all required directories exist
         if (!fs.existsSync(databasesDir)) {
             fs.mkdirSync(databasesDir, { recursive: true });
-
         }
 
         if (!fs.existsSync(servicesDir)) {
             fs.mkdirSync(servicesDir, { recursive: true });
-
         }
 
         if (!fs.existsSync(clientsDir)) {
             fs.mkdirSync(clientsDir, { recursive: true });
         }
 
-        if (!fs.existsSync(pluginsDir)) {
-            fs.mkdirSync(pluginsDir, { recursive: true });
-            fs.writeFileSync(path.join(scriptdbDir, "package.json"), pkgData, "utf8");
-            fs.writeFileSync(path.join(scriptdbDir, "tsconfig.json"), tsconfigData, "utf8");
+        // Ensure all required files exist
+        if (!fs.existsSync(configFile)) {
+            fs.writeFileSync(configFile, JSON.stringify(configDefault, null, 2), "utf8");
+        }
+
+        if (!fs.existsSync(gitignoreFile)) {
+            fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
+        }
+
+        if (!fs.existsSync(packageJsonFile)) {
+            fs.writeFileSync(packageJsonFile, pkgData, "utf8");
+        }
+
+        if (!fs.existsSync(tsconfigFile)) {
+            fs.writeFileSync(tsconfigFile, tsconfigData, "utf8");
+        }
+
+        // Check if node_modules exists, if not run install
+        if (!fs.existsSync(path.join(scriptdbDir, "node_modules"))) {
             await installPackage(scriptdbDir);
-        } else {
-            if (!fs.existsSync(path.join(scriptdbDir, "package.json"))) {
-                fs.writeFileSync(path.join(scriptdbDir, "package.json"), pkgData, "utf8");
-            }
-            if (!fs.existsSync(path.join(scriptdbDir, "tsconfig.json"))) {
-                fs.writeFileSync(path.join(scriptdbDir, "tsconfig.json"), tsconfigData, "utf8");
-            }
-          
-            // Check if node_modules exists, if not run install
-            if (!fs.existsSync(path.join(scriptdbDir, "node_modules"))) {
-                await installPackage(scriptdbDir);
-            }
         }
 
         console.log("Setup complete");

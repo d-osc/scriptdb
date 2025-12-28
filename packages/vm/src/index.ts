@@ -13,21 +13,21 @@ export class VM {
     private ctx: vm.Context;
     private registerModules: { [key: string]: any };
     private DATABASE_DIR = path.join(os.homedir(), '.scriptdb', 'databases');
-    private PLUGIN_DIR = path.join(os.homedir(), '.scriptdb', 'plugins');
-    private pkgPlugin: { dependencies?: Record<string, string> } = {};
+    private SCRIPTDB_DIR = path.join(os.homedir(), '.scriptdb');
+    private pkgScriptDB: { dependencies?: Record<string, string> } = {};
     constructor(options?: VMOptions) {
         // Ensure directories exist
         if (!fs.existsSync(this.DATABASE_DIR)) {
             fs.mkdirSync(this.DATABASE_DIR, { recursive: true });
         }
-        if (!fs.existsSync(this.PLUGIN_DIR)) {
-            fs.mkdirSync(this.PLUGIN_DIR, { recursive: true });
+        if (!fs.existsSync(this.SCRIPTDB_DIR)) {
+            fs.mkdirSync(this.SCRIPTDB_DIR, { recursive: true });
         }
 
-        // Load plugin package.json if it exists
-        const pkgPath = path.join(this.PLUGIN_DIR, 'package.json');
+        // Load scriptdb workspace package.json if it exists
+        const pkgPath = path.join(this.SCRIPTDB_DIR, 'package.json');
         if (fs.existsSync(pkgPath)) {
-            this.pkgPlugin = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            this.pkgScriptDB = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
         }
         this.transpiler = new Bun.Transpiler({
             loader: options?.language || 'ts',
@@ -98,12 +98,12 @@ export class VM {
             }
         }
 
-        // Try plugin packages
-        const allowedPackages = Object.keys(this.pkgPlugin.dependencies || {});
+        // Try workspace packages
+        const allowedPackages = Object.keys(this.pkgScriptDB.dependencies || {});
         if (allowedPackages.includes(specifier)) {
             try {
-                // Import from plugins directory node_modules
-                const modulePath = path.join(this.PLUGIN_DIR, 'node_modules', specifier);
+                // Import from scriptdb workspace node_modules
+                const modulePath = path.join(this.SCRIPTDB_DIR, 'node_modules', specifier);
                 const actualModule = await import(modulePath);
                 const exportNames = Object.keys(actualModule);
                 return new vm.SyntheticModule(
@@ -116,7 +116,7 @@ export class VM {
                     { identifier: specifier, context: referencingModule.context }
                 );
             } catch (err) {
-                console.error(`Failed to load plugin module ${specifier}:`, err);
+                console.error(`Failed to load workspace module ${specifier}:`, err);
                 throw err;
             }
         }
@@ -150,7 +150,7 @@ export class VM {
 
 
         const js = this.transpiler.transformSync(code);
-        const mod = new vm.SourceTextModule(js, { context: this.ctx, identifier: path.join(this.PLUGIN_DIR, 'virtual-entry.js') });
+        const mod = new vm.SourceTextModule(js, { context: this.ctx, identifier: path.join(this.SCRIPTDB_DIR, 'virtual-entry.js') });
         await mod.link(this.moduleLinker.bind(this));
         await mod.evaluate();
 

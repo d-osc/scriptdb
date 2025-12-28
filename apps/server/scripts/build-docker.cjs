@@ -44,8 +44,24 @@ try {
   process.exit(1)
 }
 
-// Step 2: Compile for each platform
-console.log('Step 2: Compiling binaries for all platforms...\n')
+// Step 2: Start a container to build in
+console.log('Step 2: Starting build container...\n')
+
+const containerName = `scriptdb-builder-${Date.now()}`
+
+try {
+  execSync(`docker run -d --name ${containerName} scriptdb-server-builder sleep infinity`, {
+    stdio: 'pipe'
+  })
+  console.log(`✓ Container started: ${containerName}\n`)
+} catch (error) {
+  console.error('✗ Failed to start container')
+  console.error(error.message)
+  process.exit(1)
+}
+
+// Step 3: Compile for each platform
+console.log('Step 3: Compiling binaries for all platforms...\n')
 
 let successCount = 0
 let failCount = 0
@@ -54,10 +70,18 @@ for (const platform of platforms) {
   try {
     console.log(`Building ${platform.name}...`)
 
-    const cmd = `docker run --rm -v "${distDir}:/output" scriptdb-server-builder bun build /app/apps/server/src/index.ts --compile --target=${platform.target} --outfile /output/${platform.output}`
+    // Build inside the container
+    const buildCmd = `docker exec ${containerName} bun build /app/apps/server/src/index.ts --compile --target=${platform.target} --outfile /output/${platform.output}`
 
-    execSync(cmd, {
+    execSync(buildCmd, {
       stdio: 'inherit'
+    })
+
+    // Copy file out of container
+    const copyCmd = `docker cp ${containerName}:/output/${platform.output} "${path.join(distDir, platform.output)}"`
+
+    execSync(copyCmd, {
+      stdio: 'pipe'
     })
 
     console.log(`✓ ${platform.name} built successfully\n`)
@@ -70,7 +94,18 @@ for (const platform of platforms) {
   }
 }
 
-console.log('\n' + '='.repeat(50))
+// Step 4: Clean up container
+console.log('\nStep 4: Cleaning up...')
+try {
+  execSync(`docker rm -f ${containerName}`, {
+    stdio: 'pipe'
+  })
+  console.log(`✓ Container removed\n`)
+} catch (error) {
+  console.warn(`⚠ Warning: Could not remove container ${containerName}`)
+}
+
+console.log('='.repeat(50))
 console.log(`Build Summary:`)
 console.log(`  Success: ${successCount}`)
 console.log(`  Failed: ${failCount}`)

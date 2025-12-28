@@ -54,20 +54,6 @@ jobs:
           node-version: '20'
           registry-url: 'https://registry.npmjs.org'
 
-      - name: Publish @scriptdb/dmr
-        working-directory: packages/dmr
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        continue-on-error: true
-
-      - name: Publish @scriptdb/pmr
-        working-directory: packages/pmr
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        continue-on-error: true
-
       - name: Publish @scriptdb/vm
         working-directory: packages/vm
         run: npm publish --access public
@@ -115,8 +101,6 @@ jobs:
           echo "## Publish Summary" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "Published packages to npm registry:" >> $GITHUB_STEP_SUMMARY
-          echo "- @scriptdb/dmr" >> $GITHUB_STEP_SUMMARY
-          echo "- @scriptdb/pmr" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/vm" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/storage" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/system-modules" >> $GITHUB_STEP_SUMMARY
