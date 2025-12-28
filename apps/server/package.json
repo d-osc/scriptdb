@@ -8,10 +8,20 @@
     "dev": "bun --watch --silent src/index.ts",
     "start": "bun src/index.ts",
     "build": "bun build src/index.ts --outdir dist --target node --format esm --external '@scriptdb/*'",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "prebuild:binary": "cd ../.. && bun run build",
+    "build:binary": "node scripts/build-all.cjs",
+    "build:binary:docker": "docker build -t scriptdb-server-builder -f Dockerfile ../.. && node scripts/build-docker.cjs",
+    "build:linux-x64": "bun build src/index.ts --compile --target=bun-linux-x64 --outfile dist/scriptdb-linux-x64 --icon assets/icon.png",
+    "build:linux-arm64": "bun build src/index.ts --compile --target=bun-linux-arm64 --outfile dist/scriptdb-linux-arm64 --icon assets/icon.png",
+    "build:windows-x64": "bun build src/index.ts --compile --target=bun-windows-x64 --outfile dist/scriptdb-windows-x64.exe --icon assets/icon.ico",
+    "build:darwin-x64": "bun build src/index.ts --compile --target=bun-darwin-x64 --outfile dist/scriptdb-darwin-x64 --icon assets/icon.icns",
+    "build:darwin-arm64": "bun build src/index.ts --compile --target=bun-darwin-arm64 --outfile dist/scriptdb-darwin-arm64 --icon assets/icon.icns",
+    "build:linux-x64-musl": "bun build src/index.ts --compile --target=bun-linux-x64-musl --outfile dist/scriptdb-linux-x64-musl --icon assets/icon.png",
+    "build:linux-arm64-musl": "bun build src/index.ts --compile --target=bun-linux-arm64-musl --outfile dist/scriptdb-linux-arm64-musl --icon assets/icon.png"
   },
   "dependencies": {
-    "@scriptdb/server": "workspace:*"
+    "@scriptdb/cli": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "^1.3.2",

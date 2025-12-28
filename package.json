@@ -9,9 +9,10 @@
   ],
   "scripts": {
     "dev": "bun run dev:client && bun run dev:server && bun run dev:dmr && bun run dev:pmr && bun run dev:vm && bun run dev:storage && bun run dev:system-modules",
-    "build": "bun run build:dmr && bun run build:pmr && bun run build:vm && bun run build:storage && bun run build:system-modules && bun run build:server && bun run build:client",
+    "build": "bun run build:dmr && bun run build:pmr && bun run build:vm && bun run build:storage && bun run build:system-modules && bun run build:server && bun run build:client && bun run build:cli",
     "build:client": "cd packages/client && bun run build",
     "build:server": "cd packages/server && bun run build",
+    "build:cli": "cd packages/cli && bun run build",
     "build:dmr": "cd packages/dmr && bun run build",
     "build:pmr": "cd packages/pmr && bun run build",
     "build:vm": "cd packages/vm && bun run build",
@@ -20,16 +21,17 @@
     "dev:client": "cd packages/client && bun run dev",
     "dev:server": "cd apps/server && bun run dev",
     "dev:gui": "cd apps/gui && bun run dev",
+    "dev:cli": "cd packages/cli && bun run dev",
     "dev:dmr": "cd packages/dmr && bun run dev",
     "dev:pmr": "cd packages/pmr && bun run dev",
     "dev:vm": "cd packages/vm && bun run dev",
     "dev:storage": "cd packages/storage && bun run dev",
     "dev:system-modules": "cd packages/system-modules && bun run dev",
     "start:server": "cd apps/server && bun run start",
-    "test": "cd packages/client && bun test && cd ../server && bun test && cd ../dmr && bun test && cd ../pmr && bun test && cd ../vm && bun test && cd ../storage && bun test && cd ../system-modules && bun test",
-    "lint": "cd packages/client && bun run lint && cd ../server && bun run lint && cd ../dmr && bun run lint && cd ../pmr && bun run lint && cd ../vm && bun run lint && cd ../storage && bun run lint && cd ../system-modules && bun run lint",
-    "clean": "cd packages/client && bun run clean && cd ../server && bun run clean && cd ../dmr && bun run clean && cd ../pmr && bun run clean && cd ../vm && bun run clean && cd ../storage && bun run clean && cd ../system-modules && bun run clean",
-    "typecheck": "cd packages/client && bun run typecheck && cd ../server && bun run typecheck && cd ../dmr && bun run typecheck && cd ../pmr && bun run typecheck && cd ../vm && bun run typecheck && cd ../storage && bun run typecheck && cd ../system-modules && bun run typecheck"
+    "test": "cd packages/client && bun test && cd ../server && bun test && cd ../cli && bun test && cd ../dmr && bun test && cd ../pmr && bun test && cd ../vm && bun test && cd ../storage && bun test && cd ../system-modules && bun test",
+    "lint": "cd packages/client && bun run lint && cd ../server && bun run lint && cd ../cli && bun run lint && cd ../dmr && bun run lint && cd ../pmr && bun run lint && cd ../vm && bun run lint && cd ../storage && bun run lint && cd ../system-modules && bun run lint",
+    "clean": "cd packages/client && bun run clean && cd ../server && bun run clean && cd ../cli && bun run clean && cd ../dmr && bun run clean && cd ../pmr && bun run clean && cd ../vm && bun run clean && cd ../storage && bun run clean && cd ../system-modules && bun run clean",
+    "typecheck": "cd packages/client && bun run typecheck && cd ../server && bun run typecheck && cd ../cli && bun run typecheck && cd ../dmr && bun run typecheck && cd ../pmr && bun run typecheck && cd ../vm && bun run typecheck && cd ../storage && bun run typecheck && cd ../system-modules && bun run typecheck"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

@@ -40,9 +40,6 @@
     "eslint": "^8.0.0",
     "typescript": "^5.0.0"
   },
-  "peerDependencies": {
-    "typescript": "^5.0.0"
-  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "bottleneck": "^2.19.5",

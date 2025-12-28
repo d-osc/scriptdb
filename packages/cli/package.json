@@ -1,0 +1,45 @@
+{
+  "name": "@scriptdb/cli",
+  "version": "1.0.0",
+  "description": "CLI tool to start and manage ScriptDB server",
+  "type": "module",
+  "bin": {
+    "scriptdb": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "bun --watch src/index.ts",
+    "build": "bun build src/index.ts --outdir dist --target node --format esm --external '@scriptdb/*'",
+    "build:types": "tsc --emitDeclarationOnly",
+    "build:all": "bun run build && bun run build:types",
+    "test": "bun test",
+    "lint": "eslint src --ext .ts",
+    "lint:fix": "eslint src --ext .ts --fix",
+    "typecheck": "tsc --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "keywords": [
+    "scriptdb",
+    "cli",
+    "server",
+    "database"
+  ],
+  "devDependencies": {
+    "@types/bun": "^1.3.2",
+    "@types/node": "^24.10.1",
+    "@typescript-eslint/eslint-plugin": "^6.0.0",
+    "@typescript-eslint/parser": "^6.0.0",
+    "bun-types": "latest",
+    "eslint": "^8.0.0",
+    "typescript": "^5.0.0"
+  },
+  "dependencies": {
+    "@scriptdb/server": "workspace:*",
+    "@scriptdb/client": "workspace:*",
+    "ps-list": "^9.0.0"
+  }
+}
