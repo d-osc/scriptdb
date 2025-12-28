@@ -44,65 +44,54 @@ try {
   process.exit(1)
 }
 
-// Step 2: Start a container to build in
-console.log('Step 2: Starting build container...\n')
+// Step 2: Extract binaries from the Docker image
+console.log('Step 2: Extracting binaries from Docker image...\n')
 
 const containerName = `scriptdb-builder-${Date.now()}`
 
 try {
-  execSync(`docker run -d --name ${containerName} scriptdb-server-builder sleep infinity`, {
+  // Create a container from the image
+  execSync(`docker create --name ${containerName} scriptdb-server-builder`, {
     stdio: 'pipe'
   })
-  console.log(`✓ Container started: ${containerName}\n`)
+  console.log(`✓ Container created: ${containerName}\n`)
+
+  // Copy all binaries out
+  console.log('Extracting binaries...')
+  execSync(`docker cp ${containerName}:/app/apps/server/dist/. "${distDir}"`, {
+    stdio: 'inherit'
+  })
+
+  console.log('✓ Binaries extracted successfully\n')
+
 } catch (error) {
-  console.error('✗ Failed to start container')
+  console.error('✗ Failed to extract binaries')
   console.error(error.message)
   process.exit(1)
-}
-
-// Step 3: Compile for each platform
-console.log('Step 3: Compiling binaries for all platforms...\n')
-
-let successCount = 0
-let failCount = 0
-
-for (const platform of platforms) {
+} finally {
+  // Step 3: Clean up container
+  console.log('Step 3: Cleaning up...')
   try {
-    console.log(`Building ${platform.name}...`)
-
-    // Build inside the container
-    const buildCmd = `docker exec ${containerName} bun build /app/apps/server/src/index.ts --compile --target=${platform.target} --outfile /output/${platform.output}`
-
-    execSync(buildCmd, {
-      stdio: 'inherit'
-    })
-
-    // Copy file out of container
-    const copyCmd = `docker cp ${containerName}:/output/${platform.output} "${path.join(distDir, platform.output)}"`
-
-    execSync(copyCmd, {
+    execSync(`docker rm -f ${containerName}`, {
       stdio: 'pipe'
     })
-
-    console.log(`✓ ${platform.name} built successfully\n`)
-    successCount++
+    console.log(`✓ Container removed\n`)
   } catch (error) {
-    console.error(`✗ Failed to build ${platform.name}`)
-    console.error(error.message)
-    console.log()
-    failCount++
+    console.warn(`⚠ Warning: Could not remove container ${containerName}`)
   }
 }
 
-// Step 4: Clean up container
-console.log('\nStep 4: Cleaning up...')
+// Count successful builds
+let successCount = 0
+let failCount = 0
+
 try {
-  execSync(`docker rm -f ${containerName}`, {
-    stdio: 'pipe'
-  })
-  console.log(`✓ Container removed\n`)
+  const files = fs.readdirSync(distDir)
+  const binaries = files.filter(f => f.startsWith('scriptdb-') && !f.endsWith('.js'))
+  successCount = binaries.length
+  failCount = platforms.length - successCount
 } catch (error) {
-  console.warn(`⚠ Warning: Could not remove container ${containerName}`)
+  failCount = platforms.length
 }
 
 console.log('='.repeat(50))
