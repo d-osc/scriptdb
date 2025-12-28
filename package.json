@@ -39,6 +39,12 @@
   },
   "packageManager": "bun@1.0.0",
   "dependencies": {
-    "elit": "^3.0.4"
+    "elit": "^3.0.6",
+    "simple-git": "^3.30.0",
+    "jsonwebtoken": "^9.0.3",
+    "ps-list": "^9.0.0",
+    "@scriptdb/client": "workspace:*",
+    "@scriptdb/server": "workspace:*",
+    "@scriptdb/cli": "workspace:*"
   }
 }

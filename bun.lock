@@ -5,7 +5,13 @@
     "": {
       "name": "script-db",
       "dependencies": {
-        "elit": "^3.0.4",
+        "@scriptdb/cli": "workspace:*",
+        "@scriptdb/client": "workspace:*",
+        "@scriptdb/server": "workspace:*",
+        "elit": "^3.0.6",
+        "jsonwebtoken": "^9.0.3",
+        "ps-list": "^9.0.0",
+        "simple-git": "^3.30.0",
       },
       "devDependencies": {
         "@types/node": "^20.0.0",
@@ -31,6 +37,9 @@
       "version": "1.0.0",
       "dependencies": {
         "@scriptdb/cli": "workspace:*",
+        "@scriptdb/client": "workspace:*",
+        "@scriptdb/server": "workspace:*",
+        "ps-list": "^9.0.0",
       },
       "devDependencies": {
         "@types/bun": "^1.3.2",

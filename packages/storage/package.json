@@ -17,7 +17,7 @@
   ],
   "scripts": {
     "dev": "bun --watch src/index.ts",
-    "build": "bun build src/index.ts --outdir dist --target node --format esm --splitting",
+    "build": "bun build src/index.ts --outdir dist --target node --format esm --splitting --external simple-git",
     "build:cjs": "bun build src/index.ts --outdir dist --target node --format cjs --outfile dist/index.js",
     "build:types": "tsc --emitDeclarationOnly",
     "build:all": "bun run build && bun run build:cjs && bun run build:types",

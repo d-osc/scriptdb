@@ -32,13 +32,9 @@ async function main() {
   } else if (command === 'status') {
     await checkStatus()
   } else if (command === 'shell') {
-    const { startShell } = await import('../../../packages/cli/src/shell')
-    const config = loadConfig()
-    await startShell({
-      host: config.host || 'localhost',
-      port: config.port || 3000,
-      secure: config.secure || false
-    })
+    // Shell command not available in compiled binary yet
+    console.error('Shell command is not available in this build')
+    process.exit(1)
   } else if (command === 'config') {
     manageConfig(args.slice(1))
   } else {
