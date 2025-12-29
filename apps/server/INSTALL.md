@@ -5,13 +5,13 @@
 ### Linux & macOS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/install.sh | bash
 ```
 
 Or using wget:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/install.sh | bash
+wget -qO- https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/install.sh | bash
 ```
 
 ### Windows
@@ -19,13 +19,13 @@ wget -qO- https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/serv
 Using PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/install.ps1 | iex
 ```
 
 Or download and run:
 
 ```powershell
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/install.ps1" -OutFile "install.ps1"
+Invoke-WebRequest -Uri "https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/install.ps1" -OutFile "install.ps1"
 .\install.ps1
 ```
 
@@ -33,7 +33,7 @@ Invoke-WebRequest -Uri "https://raw.githubusercontent.com/yourusername/scriptdb/
 
 ### Download Pre-built Binaries
 
-Download the appropriate binary for your platform from the [releases page](https://github.com/yourusername/scriptdb/releases):
+Download the appropriate binary for your platform from the [releases page](https://github.com/d-osc/script-db/releases):
 
 - **Linux x64**: `scriptdb-linux-x64`
 - **Linux ARM64**: `scriptdb-linux-arm64`
@@ -49,7 +49,7 @@ Download the appropriate binary for your platform from the [releases page](https
 
 ```bash
 # Download binary (replace with your platform)
-curl -fsSL https://github.com/yourusername/scriptdb/releases/latest/download/scriptdb-linux-x64 -o scriptdb
+curl -fsSL https://github.com/d-osc/script-db/releases/latest/download/scriptdb-linux-x64 -o scriptdb
 
 # Make executable
 chmod +x scriptdb
@@ -85,7 +85,7 @@ $path = [Environment]::GetEnvironmentVariable("Path", "User")
 
 ```bash
 # Clone repository
-git clone https://github.com/yourusername/scriptdb.git
+git clone https://github.com/d-osc/script-db.git
 cd scriptdb/apps/server
 
 # Install dependencies
@@ -127,10 +127,10 @@ Example:
 
 ```bash
 # Install specific version
-SCRIPTDB_VERSION=v1.0.0 curl -fsSL https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/install.sh | bash
+SCRIPTDB_VERSION=v1.0.0 curl -fsSL https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/install.sh | bash
 
 # Install to custom directory
-SCRIPTDB_INSTALL=/opt/scriptdb curl -fsSL https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/install.sh | bash
+SCRIPTDB_INSTALL=/opt/scriptdb curl -fsSL https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/install.sh | bash
 ```
 
 ## Uninstall
@@ -140,13 +140,13 @@ SCRIPTDB_INSTALL=/opt/scriptdb curl -fsSL https://raw.githubusercontent.com/your
 #### Linux & macOS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/uninstall.sh | bash
 ```
 
 Or using wget:
 
 ```bash
-wget -qO- https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/uninstall.sh | bash
+wget -qO- https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/uninstall.sh | bash
 ```
 
 #### Windows
@@ -154,7 +154,7 @@ wget -qO- https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/serv
 Using PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/yourusername/scriptdb/main/apps/server/scripts/uninstall.ps1 | iex
+irm https://raw.githubusercontent.com/d-osc/script-db/main/apps/server/scripts/uninstall.ps1 | iex
 ```
 
 ### Manual uninstall
@@ -233,5 +233,5 @@ bun run build:binary:docker
 ## Getting Help
 
 - Documentation: [https://scriptdb.dev/docs](https://scriptdb.dev/docs)
-- Issues: [https://github.com/yourusername/scriptdb/issues](https://github.com/yourusername/scriptdb/issues)
+- Issues: [https://github.com/d-osc/script-db/issues](https://github.com/d-osc/script-db/issues)
 - Discord: [https://discord.gg/scriptdb](https://discord.gg/scriptdb)

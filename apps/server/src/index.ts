@@ -4,16 +4,17 @@
 // This imports CLI functionality with all dependencies bundled
 
 import { server } from '../../../packages/server/src/index'
-import { spawn } from 'child_process'
+import { spawn, execSync } from 'child_process'
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import psList from 'ps-list'
 
-// Import shell functionality from CLI
-const PID_FILE = join(homedir(), '.scriptdb', 'scriptdb.pid')
-const LOG_FILE = join(homedir(), '.scriptdb', 'scriptdb.log')
-const CONFIG_FILE = join(homedir(), '.scriptdb', 'config.json')
+const SCRIPTDB_DIR = join(homedir(), '.scriptdb')
+const PID_FILE = join(SCRIPTDB_DIR, 'scriptdb.pid')
+const LOG_FILE = join(SCRIPTDB_DIR, 'scriptdb.log')
+const CONFIG_FILE = join(SCRIPTDB_DIR, 'config.json')
+const PACKAGE_JSON = join(SCRIPTDB_DIR, 'package.json')
 
 async function main() {
   const args = process.argv.slice(2)
@@ -35,17 +36,141 @@ async function main() {
     // Shell command not available in compiled binary yet
     console.error('Shell command is not available in this build')
     process.exit(1)
+  } else if (command === 'add') {
+    await addCommand(args.slice(1))
+  } else if (command === 'remove' || command === 'rm') {
+    await removeCommand(args.slice(1))
   } else if (command === 'config') {
     manageConfig(args.slice(1))
-  } else {
+  } else if (command === 'help' || command === '--help' || command === '-h') {
     showHelp()
+  } else if (command === 'version' || command === '--version' || command === '-v') {
+    printVersion()
+  } else {
+    console.error(`Unknown command: ${command}`)
+    console.error('Run "scriptdb help" for usage information')
+    process.exit(1)
+  }
+}
+
+async function addCommand(packages: string[]) {
+  if (packages.length === 0) {
+    console.error('Error: No package specified')
+    console.log('Usage: scriptdb add <package> [package2] [package3] ...')
+    console.log('')
+    console.log('Examples:')
+    console.log('  scriptdb add lodash              # Install to ~/.scriptdb/packages')
+    console.log('  scriptdb add axios express       # Install multiple packages')
+    console.log('  scriptdb add --local lodash      # Install to current directory')
+    process.exit(1)
+  }
+
+  const isLocal = packages.includes('--local') || packages.includes('-l')
+  const pkgs = packages.filter(p => !p.startsWith('-'))
+
+  if (pkgs.length === 0) {
+    console.error('Error: No package specified')
+    process.exit(1)
+  }
+
+  try {
+    let cwd: string
+
+    if (isLocal) {
+      cwd = process.cwd()
+      console.log(`Installing ${pkgs.join(', ')} to current directory...`)
+    } else {
+      ensureScriptDBDir()
+      cwd = SCRIPTDB_DIR
+      console.log(`Installing ${pkgs.join(', ')} to ScriptDB packages...`)
+    }
+
+    const cmd = 'bun add ' + pkgs.join(' ')
+    execSync(cmd, { stdio: 'inherit', cwd })
+
+    if (isLocal) {
+      console.log(`✓ Successfully installed ${pkgs.join(', ')} locally`)
+    } else {
+      console.log(`✓ Successfully installed ${pkgs.join(', ')} to ~/.scriptdb/packages`)
+    }
+  } catch (error) {
+    console.error('Failed to install packages')
+    process.exit(1)
+  }
+}
+
+async function removeCommand(packages: string[]) {
+  if (packages.length === 0) {
+    console.error('Error: No package specified')
+    console.log('Usage: scriptdb remove <package> [package2] [package3] ...')
+    console.log('       scriptdb rm <package> [package2] [package3] ...')
+    console.log('')
+    console.log('Examples:')
+    console.log('  scriptdb remove lodash           # Remove from ~/.scriptdb/packages')
+    console.log('  scriptdb rm axios express        # Remove multiple packages')
+    console.log('  scriptdb remove --local lodash   # Remove from current directory')
+    process.exit(1)
+  }
+
+  const isLocal = packages.includes('--local') || packages.includes('-l')
+  const pkgs = packages.filter(p => !p.startsWith('-'))
+
+  if (pkgs.length === 0) {
+    console.error('Error: No package specified')
+    process.exit(1)
+  }
+
+  try {
+    let cwd: string
+
+    if (isLocal) {
+      cwd = process.cwd()
+      console.log(`Removing ${pkgs.join(', ')} from current directory...`)
+    } else {
+      if (!existsSync(PACKAGE_JSON)) {
+        console.error('No ScriptDB packages found')
+        console.log('Run "scriptdb add <package>" first to install packages')
+        process.exit(1)
+      }
+      cwd = SCRIPTDB_DIR
+      console.log(`Removing ${pkgs.join(', ')} from ScriptDB packages...`)
+    }
+
+    const cmd = 'bun remove ' + pkgs.join(' ')
+    execSync(cmd, { stdio: 'inherit', cwd })
+
+    if (isLocal) {
+      console.log(`✓ Successfully removed ${pkgs.join(', ')} locally`)
+    } else {
+      console.log(`✓ Successfully removed ${pkgs.join(', ')} from ~/.scriptdb/packages`)
+    }
+  } catch (error) {
+    console.error('Failed to remove packages')
+    process.exit(1)
+  }
+}
+
+function ensureScriptDBDir() {
+  if (!existsSync(SCRIPTDB_DIR)) {
+    mkdirSync(SCRIPTDB_DIR, { recursive: true })
+  }
+
+  if (!existsSync(PACKAGE_JSON)) {
+    const packageJsonContent = {
+      name: 'scriptdb-packages',
+      version: '1.0.0',
+      description: 'ScriptDB user packages',
+      private: true,
+      dependencies: {}
+    }
+    writeFileSync(PACKAGE_JSON, JSON.stringify(packageJsonContent, null, 2))
+    console.log('Created ~/.scriptdb/package.json')
   }
 }
 
 function loadConfig() {
-  const configDir = join(homedir(), '.scriptdb')
-  if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true })
+  if (!existsSync(SCRIPTDB_DIR)) {
+    mkdirSync(SCRIPTDB_DIR, { recursive: true })
   }
 
   if (existsSync(CONFIG_FILE)) {
@@ -64,9 +189,8 @@ function startDaemon() {
     stdio: ['ignore', 'pipe', 'pipe']
   })
 
-  const configDir = join(homedir(), '.scriptdb')
-  if (!existsSync(configDir)) {
-    mkdirSync(configDir, { recursive: true })
+  if (!existsSync(SCRIPTDB_DIR)) {
+    mkdirSync(SCRIPTDB_DIR, { recursive: true })
   }
 
   writeFileSync(PID_FILE, child.pid!.toString())
@@ -162,18 +286,29 @@ Commands:
     -d, --daemon     Run as daemon in background
   stop               Stop the daemon server
   status             Show server status
-  shell              Open interactive shell
+  add                Install packages to ~/.scriptdb/packages
+  remove, rm         Remove packages from ~/.scriptdb/packages
   config get [key]   Get configuration value(s)
   config set <k> <v> Set configuration value
+  help               Show this help message
+  version            Show version information
 
 Examples:
-  scriptdb start           Start server in foreground
-  scriptdb start -d        Start server as daemon
-  scriptdb stop            Stop daemon server
-  scriptdb status          Check if server is running
-  scriptdb shell           Open interactive shell
+  scriptdb start              Start server in foreground
+  scriptdb start -d           Start server as daemon
+  scriptdb stop               Stop daemon server
+  scriptdb status             Check if server is running
+  scriptdb add lodash         Install package to ScriptDB
+  scriptdb add axios express  Install multiple packages
+  scriptdb add --local lodash Install to current directory
+  scriptdb remove lodash      Remove package from ScriptDB
   scriptdb config set port 3000
 `)
+}
+
+function printVersion() {
+  const version = '1.0.0'
+  console.log(`ScriptDB Server v${version}`)
 }
 
 main().catch(console.error)
