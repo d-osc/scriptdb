@@ -6,7 +6,7 @@ import Storage from "@scriptdb/storage";
 
 const pkgData: string = `{
   "name": "scriptdb-workspace",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "ScriptDB workspace for custom scripts, services, and databases",
   "private": true,
   "devDependencies": {
@@ -16,9 +16,6 @@ const pkgData: string = `{
     "@typescript-eslint/parser": "^6.0.0",
     "bun-types": "latest",
     "eslint": "^8.0.0",
-    "typescript": "^5.0.0"
-  },
-  "peerDependencies": {
     "typescript": "^5.0.0"
   },
   "dependencies": {

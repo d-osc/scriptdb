@@ -157,11 +157,22 @@ function ensureScriptDBDir() {
 
   if (!existsSync(PACKAGE_JSON)) {
     const packageJsonContent = {
-      name: 'scriptdb-packages',
-      version: '1.0.0',
-      description: 'ScriptDB user packages',
-      private: true,
-      dependencies: {}
+      "name": "scriptdb-workspace",
+      "version": "1.0.3",
+      "description": "ScriptDB workspace for custom scripts, services, and databases",
+      "private": true,
+      "devDependencies": {
+        "@types/bun": "^1.3.2",
+        "@types/node": "^20.0.0",
+        "@typescript-eslint/eslint-plugin": "^6.0.0",
+        "@typescript-eslint/parser": "^6.0.0",
+        "bun-types": "latest",
+        "eslint": "^8.0.0",
+        "typescript": "^5.0.0"
+      },
+      "dependencies": {
+        "lodash": "^4.17.21"
+      }
     }
     writeFileSync(PACKAGE_JSON, JSON.stringify(packageJsonContent, null, 2))
     console.log('Created ~/.scriptdb/package.json')
@@ -307,7 +318,7 @@ Examples:
 }
 
 function printVersion() {
-  const version = '1.0.0'
+  const version = '1.0.3'
   console.log(`ScriptDB Server v${version}`)
 }
 

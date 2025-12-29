@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/gui",
-  "version": "1.0.0",
+  "version": "1.0.3",
   "description": "ScriptDB GUI Application",
   "main": "dist/main.js",
   "scripts": {
