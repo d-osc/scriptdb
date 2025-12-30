@@ -919,6 +919,13 @@ export class BrowserClient {
   async getInfo(): Promise<any> {
     return this.sendRequest('get-info', {});
   }
+
+  /**
+   * Execute shell command on server
+   */
+  async executeShell(command: string): Promise<{ stdout: string; stderr: string }> {
+    return this.sendRequest('shell-command', { command });
+  }
 }
 
 // Export as ScriptDBClient for API compatibility with @scriptdb/client

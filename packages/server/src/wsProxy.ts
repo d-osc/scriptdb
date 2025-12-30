@@ -1,6 +1,6 @@
 /**
  * WebSocket Proxy Server
- * 
+ *
  * This proxy receives WebSocket connections from browsers and forwards
  * the messages to the ScriptDB TCP/TLS server using @scriptdb/client.
  * This allows browsers to use the full @scriptdb/client functionality.
@@ -8,6 +8,10 @@
 
 import { WebSocketServer, WebSocket } from 'ws';
 import ScriptDBClient from '../../client/src/index';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+
+const execPromise = promisify(exec);
 
 interface ProxyOptions {
   wsPort: number;
@@ -295,6 +299,11 @@ export class WebSocketProxy {
           result = await client.execute({ action: 'get-info' });
           break;
 
+        case 'shell-command':
+          // Execute shell command on server
+          result = await this.executeShellCommand(payload.command);
+          break;
+
         default:
           throw new Error(`Unknown action: ${action}`);
       }
@@ -347,6 +356,37 @@ export class WebSocketProxy {
    */
   private sendError(ws: WebSocket, id: number | undefined, error: string) {
     this.sendResponse(ws, id, 'error', 'ERROR', error);
+  }
+
+  /**
+   * Execute shell command
+   */
+  private async executeShellCommand(command: string): Promise<{ stdout: string; stderr: string }> {
+    try {
+      this.logger.info?.(`Executing shell command: ${command}`);
+
+      // Security: limit command length
+      if (command.length > 1000) {
+        throw new Error('Command too long');
+      }
+
+      const { stdout, stderr } = await execPromise(command, {
+        timeout: 30000, // 30 second timeout
+        maxBuffer: 1024 * 1024, // 1MB buffer
+        cwd: process.cwd()
+      });
+
+      return {
+        stdout: stdout || '',
+        stderr: stderr || ''
+      };
+    } catch (error: any) {
+      this.logger.error?.('Shell command failed:', error);
+      return {
+        stdout: '',
+        stderr: error.message || String(error)
+      };
+    }
   }
 
   /**

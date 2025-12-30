@@ -1,0 +1,27 @@
+# Build output
+dist/
+release/
+
+# Electron
+electron/main.js
+electron/preload.js
+
+# Dependencies
+node_modules/
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Temporary files
+*.tmp

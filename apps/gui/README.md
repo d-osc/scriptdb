@@ -1,62 +1,155 @@
 # ScriptDB GUI
 
-A modern web-based GUI for ScriptDB, built with React, TypeScript, and Vite.
+Desktop application for ScriptDB built with Electron and Elit.
 
 ## Features
 
-- 🔌 Connect to ScriptDB server
-- 📊 Manage databases (create, delete, list)
-- ✏️ Code editor with syntax highlighting (Monaco Editor)
-- ▶️ Execute scripts on selected databases
-- 📤 View execution results
-- ⚙️ Configurable connection settings
-
-## Installation
-
-```bash
-bun install
-```
+- Monaco Editor integration for code editing
+- Cross-platform desktop application (Windows, macOS, Linux)
+- Native system integration via Electron
 
 ## Development
 
-Run the development server:
+### Prerequisites
+
+- Bun v1.0.0 or later
+- Node.js v18 or later (for Electron)
+
+### Install Dependencies
 
 ```bash
-bun run dev
+cd apps/gui
+bun install
 ```
 
-The GUI will be available at `http://localhost:5173`
+### Development Mode
 
-## Building
+Run the Electron app in development mode:
 
-Build for production:
+```bash
+bun run electron:dev
+```
+
+This will:
+1. Start the Elit dev server on http://localhost:5173
+2. Wait for the server to be ready
+3. Launch Electron with the development build
+
+### Build for Production
+
+#### Build Web Assets
 
 ```bash
 bun run build
 ```
 
-## Usage
+#### Build Electron Main Process
 
-1. Start the ScriptDB server first
-2. Open the GUI in your browser
-3. Click the Settings icon to configure connection details
-4. Click "Connect" to establish connection
-5. Create or select a database from the sidebar
-6. Write your script in the editor
-7. Click "Execute" to run the script
+```bash
+bun run build:electron:main
+```
 
-## Connection Settings
+#### Build Complete Electron App
 
-Default settings:
-- Host: `localhost`
-- Port: `1234`
-- Username: (empty)
-- Password: (empty)
+```bash
+bun run build:electron
+```
 
-## Tech Stack
+This will build both the web assets and the Electron main process.
 
-- React 18
-- TypeScript
-- Vite
-- Monaco Editor
-- @scriptdb/client
+### Package as Desktop App
+
+#### Package (without installer)
+
+```bash
+bun run pack
+```
+
+#### Create Distribution Package
+
+All platforms:
+```bash
+bun run dist
+```
+
+Platform-specific:
+```bash
+# Windows
+bun run dist:win
+
+# macOS
+bun run dist:mac
+
+# Linux
+bun run dist:linux
+```
+
+The packaged applications will be in the `release/` directory.
+
+## Project Structure
+
+```
+apps/gui/
+├── electron/
+│   ├── main.ts          # Electron main process
+│   └── preload.ts       # Preload script for IPC
+├── src/
+│   ├── main.ts          # Application entry point
+│   ├── App.ts           # Main app component
+│   └── browserClient.ts # Browser WebSocket client
+├── dist/                # Built web assets
+├── release/             # Packaged Electron apps
+├── elit.config.ts       # Elit build configuration
+├── index.html           # HTML entry point
+└── package.json
+```
+
+## Electron Configuration
+
+The Electron configuration in `package.json` includes:
+
+- **Windows**: NSIS installer and portable executable
+- **macOS**: DMG and ZIP packages
+- **Linux**: AppImage, DEB, and RPM packages
+
+Icons should be placed in `assets/` directory:
+- `icon.ico` - Windows icon
+- `icon.icns` - macOS icon
+- `icon.png` - Linux icon (512x512 recommended)
+
+## Scripts Reference
+
+| Command | Description |
+|---------|-------------|
+| `dev` | Start Elit dev server |
+| `build` | Build web assets |
+| `build:electron` | Build complete Electron app |
+| `build:electron:main` | Build Electron main process only |
+| `electron` | Run Electron with built files |
+| `electron:dev` | Run Electron in development mode |
+| `pack` | Package app without creating installer |
+| `dist` | Create distribution packages for all platforms |
+| `dist:win` | Create Windows distribution |
+| `dist:mac` | Create macOS distribution |
+| `dist:linux` | Create Linux distribution |
+| `preview` | Preview built web assets |
+| `clean` | Remove dist directory |
+
+## IPC Communication
+
+The app uses Electron's IPC for communication between the main and renderer processes. Available APIs:
+
+```typescript
+// In renderer process
+window.electronAPI.getAppPath()      // Get user data directory
+window.electronAPI.getAppVersion()   // Get app version
+window.electronAPI.platform          // Current platform
+window.electronAPI.isElectron        // Check if running in Electron
+```
+
+## Notes
+
+- The app uses `contextIsolation: true` and `nodeIntegration: false` for security
+- IPC communication is handled through a secure preload script
+- Development mode uses the Elit dev server at http://localhost:5173
+- Production mode loads from built files in the `dist/` directory

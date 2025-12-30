@@ -31,8 +31,9 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.0.0",
-    "bun-types": "latest"
+    "bun-types": "latest",
+    "electron": "^39.2.7",
+    "typescript": "^5.0.0"
   },
   "engines": {
     "bun": ">=1.0.0"

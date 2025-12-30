@@ -2,11 +2,13 @@ import { update as updateModule } from './modules/update';
 import { remove as removeModule } from './modules/remove';
 import { create as createModule } from './modules/create';
 import { save as createsaveModule } from './modules/save';
+import { read as readModule } from './modules/read';
 
 export const update = updateModule;
 export const remove = removeModule;
 export const create = createModule;
 export const save = createsaveModule;
+export const read = readModule;
 
 export async function SystemModuleResolver() {
 
@@ -16,6 +18,7 @@ export async function SystemModuleResolver() {
     moduleRegistry.set("remove", remove);
     moduleRegistry.set("create", create);
     moduleRegistry.set("save", save);
+    moduleRegistry.set("read", read);
 
     const context: Record<string, any> = {
         // Add require-like functionality

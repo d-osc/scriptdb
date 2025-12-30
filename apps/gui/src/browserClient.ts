@@ -5,7 +5,7 @@
  * The proxy handles all communication with the ScriptDB server using @scriptdb/client.
  */
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'shell-command';
 
 interface Logger {
   debug?: (...args: any[]) => void;
@@ -333,6 +333,13 @@ export class BrowserClient {
    */
   async getInfo(): Promise<any> {
     return this.sendRequest('get-info', {});
+  }
+
+  /**
+   * Execute shell command on server
+   */
+  async executeShell(command: string): Promise<{ stdout: string; stderr: string }> {
+    return this.sendRequest('shell-command', { command });
   }
 }
 

@@ -4,7 +4,7 @@ export default {
     host: 'localhost',
     root: '.',
     index: './index.html',
-    open: true
+    open: false // Don't auto-open browser when using Electron
   },
   build: {
     entry: './src/main.ts',
@@ -13,6 +13,6 @@ export default {
     sourcemap: true,
     target: 'es2020',
     platform: 'browser',
-    external: ['module', 'monaco-editor']
+    external: ['module', 'monaco-editor', 'electron']
   }
 }
