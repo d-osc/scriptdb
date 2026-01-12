@@ -3,7 +3,7 @@ import * as tls from "tls";
 import { URL } from "url";
 import * as crypto from "crypto";
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'string';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'shell-command' | 'string';
 
 interface DataOptions {
     code?: string | any;
@@ -319,6 +319,13 @@ export class ScriptDBClient {
                 }
             });
         }
+    }
+
+    /**
+     * Check if connected
+     */
+    get connected(): boolean {
+        return this._connected;
     }
 
     /**
@@ -1029,6 +1036,99 @@ export class ScriptDBClient {
             this.client.end();
         } catch (e: any) { }
         this.client = null;
+    }
+
+    /**
+     * Disconnect (alias for close)
+     */
+    disconnect() {
+        this.close();
+    }
+
+    /**
+     * Send request helper (for public API methods)
+     */
+    async sendRequest(action: Action, data: any = {}): Promise<any> {
+        return this.execute({ action, data });
+    }
+
+    // ========== Public API Methods ==========
+
+    /**
+     * Login with username and password
+     */
+    async login(username: string, password: string): Promise<any> {
+        return this.sendRequest('login', { username, password });
+    }
+
+    /**
+     * Logout from server
+     */
+    async logout(): Promise<any> {
+        return this.sendRequest('logout', {});
+    }
+
+    /**
+     * List all databases
+     */
+    async listDatabases(): Promise<any> {
+        return this.sendRequest('list-dbs', {});
+    }
+
+    /**
+     * Create a new database
+     */
+    async createDatabase(name: string): Promise<any> {
+        return this.sendRequest('create-db', { databaseName: name });
+    }
+
+    /**
+     * Remove a database
+     */
+    async removeDatabase(name: string): Promise<any> {
+        return this.sendRequest('remove-db', { databaseName: name });
+    }
+
+    /**
+     * Rename a database
+     */
+    async renameDatabase(oldName: string, newName: string): Promise<any> {
+        return this.sendRequest('rename-db', { databaseName: oldName, newName });
+    }
+
+    /**
+     * Execute code in a database
+     */
+    async run(code: string, databaseName: string): Promise<any> {
+        return this.sendRequest('script-code', { code, databaseName });
+    }
+
+    /**
+     * Save a database to disk
+     */
+    async saveDatabase(databaseName: string): Promise<any> {
+        return this.sendRequest('save-db', { databaseName });
+    }
+
+    /**
+     * Update database metadata
+     */
+    async updateDatabase(databaseName: string, data: any): Promise<any> {
+        return this.sendRequest('update-db', { databaseName, ...data });
+    }
+
+    /**
+     * Get server information
+     */
+    async getInfo(): Promise<any> {
+        return this.sendRequest('get-info', {});
+    }
+
+    /**
+     * Execute shell command on server
+     */
+    async executeShell(command: string): Promise<{ stdout: string; stderr: string }> {
+        return this.sendRequest('shell-command', { command });
     }
 }
 

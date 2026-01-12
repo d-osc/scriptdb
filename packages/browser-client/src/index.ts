@@ -5,7 +5,7 @@
  * It provides the same API as @scriptdb/client but uses WebSocket instead of TCP.
  */
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'string';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'shell-command' | 'string';
 
 interface DataOptions {
   code?: string | any;

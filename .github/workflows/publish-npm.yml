@@ -96,6 +96,13 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         continue-on-error: true
 
+      - name: Publish @scriptdb/browser-client
+        working-directory: packages/browser-client
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        continue-on-error: true
+
       - name: Summary
         run: |
           echo "## Publish Summary" >> $GITHUB_STEP_SUMMARY
@@ -105,5 +112,6 @@ jobs:
           echo "- @scriptdb/storage" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/system-modules" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/client" >> $GITHUB_STEP_SUMMARY
+          echo "- @scriptdb/browser-client" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/server" >> $GITHUB_STEP_SUMMARY
           echo "- @scriptdb/cli" >> $GITHUB_STEP_SUMMARY
