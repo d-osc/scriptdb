@@ -207,16 +207,20 @@ export class ScriptDBClient {
                 ? "length-prefix"
                 : "ndjson";
 
-        // normalize HTTP(S) to scriptdb:// then parse using URL for correctness
-        const normalized = uri.replace(/^https?:\/\//i, "scriptdb://");
+        // Validate and parse URI - only accept scriptdb:// protocol
         let parsed;
         try {
-            parsed = new URL(normalized);
+            parsed = new URL(uri);
         } catch (e) {
             throw new Error("Invalid uri");
         }
 
-        this.uri = normalized;
+        // Validate protocol
+        if (parsed.protocol !== "scriptdb:") {
+            throw new Error("URI must use scriptdb:// protocol");
+        }
+
+        this.uri = uri;
         this.protocolName = parsed.protocol
             ? parsed.protocol.replace(":", "")
             : "scriptdb";

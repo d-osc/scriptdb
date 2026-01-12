@@ -161,7 +161,7 @@ export class BrowserClient {
 
   /**
    * Create a new client. Do NOT auto-connect in constructor — call connect()
-   * @param uri - Connection URI (e.g., "scriptdb://localhost:1234" or "ws://localhost:1235")
+   * @param uri - Connection URI (e.g., "scriptdb://localhost:1234")
    * @param options - Client options
    * @param options.secure - use secure WebSocket (wss://)
    * @param options.logger - { debug, info, warn, error }
@@ -207,19 +207,25 @@ export class BrowserClient {
       ? this.options.retryDelay!
       : 1000;
 
-    // Parse URI
-    const normalized = uri
-      .replace(/^https?:\/\//i, "scriptdb://")
-      .replace(/^wss?:\/\//i, "scriptdb://");
-
+    // Parse URI - only accept scriptdb:// protocol
     let parsed: URL;
     try {
-      parsed = new URL(normalized);
+      parsed = new URL(uri);
     } catch (e) {
       throw new Error("Invalid uri");
     }
 
-    this.uri = normalized;
+    // Validate protocol
+    if (parsed.protocol !== "scriptdb:") {
+      throw new Error("URI must use scriptdb:// protocol");
+    }
+
+    // Validate protocol
+    if (parsed.protocol !== "scriptdb:") {
+      throw new Error("URI must use scriptdb:// protocol");
+    }
+
+    this.uri = uri;
     this.protocolName = parsed.protocol ? parsed.protocol.replace(":", "") : "scriptdb";
 
     // Credentials: prefer options over URI
@@ -240,7 +246,7 @@ export class BrowserClient {
       parsed.password = "";
       this.uri = parsed.toString();
     } catch (e) {
-      this.uri = normalized;
+      this.uri = uri;
     }
 
     // Parse host/port

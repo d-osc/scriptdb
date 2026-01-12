@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/gui",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "ScriptDB GUI Application",
   "main": "electron/main.js",
   "scripts": {
