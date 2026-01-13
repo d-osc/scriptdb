@@ -11,23 +11,28 @@ import { startShell } from './shell'
 async function getProcessList(): Promise<Array<{ pid: number; cpu?: number; memory?: number; }>> {
   try {
     if (process.platform === 'win32') {
-      // Windows: use WMIC
-      const output = execSync('wmic process get ProcessId,WorkingSetSize /format:csv', {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'ignore']
-      })
+      // Windows: use PowerShell (more reliable than WMIC)
+      const output = execSync(
+        'powershell -NoProfile -Command "Get-Process | Select-Object Id,WorkingSet | ConvertTo-CSV"',
+        {
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'ignore'],
+          windowsHide: true
+        }
+      )
       
-      const lines = output.split('\n').slice(1) // Skip header
+      const lines = output.split('\n')
       const processes: Array<{ pid: number; memory: number }> = []
       
       for (const line of lines) {
-        const parts = line.split(',').map(p => p.trim())
-        if (parts.length >= 2 && parts[0] && parts[1]) {
-          const pid = parseInt(parts[0], 10)
-          const memory = parseInt(parts[1], 10)
-          if (!isNaN(pid) && !isNaN(memory)) {
-            processes.push({ pid, memory })
-          }
+        const parts = line.split(',').map(p => p.trim().replace(/"/g, ''))
+        // Skip header and empty lines
+        if (parts.length < 2 || parts[0] === 'Id' || !parts[0] || !parts[1]) continue
+        
+        const pid = parseInt(parts[0], 10)
+        const memory = parseInt(parts[1], 10)
+        if (!isNaN(pid) && !isNaN(memory)) {
+          processes.push({ pid, memory })
         }
       }
       return processes
@@ -143,7 +148,10 @@ async function startCommand(daemon: boolean) {
 }
 
 function startDaemon() {
-  const child = spawn(process.execPath, [process.argv[1], '_run_server'], {
+  // When running as compiled binary, use bun to spawn the server
+  const execPath = process.versions.bun ? process.execPath : 'bun'
+  
+  const child = spawn(execPath, [process.argv[1], '_run_server'], {
     detached: true,
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -401,7 +409,7 @@ function ensureScriptDBDir() {
   if (!existsSync(PACKAGE_JSON)) {
     const packageJsonContent = {
       "name": "scriptdb-workspace",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "description": "ScriptDB workspace for custom scripts, services, and databases",
       "private": true,
       "devDependencies": {

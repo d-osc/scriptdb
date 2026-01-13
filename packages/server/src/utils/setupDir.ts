@@ -6,7 +6,7 @@ import Storage from "@scriptdb/storage";
 
 const pkgData: string = `{
   "name": "scriptdb-workspace",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "ScriptDB workspace for custom scripts, services, and databases",
   "private": true,
   "devDependencies": {

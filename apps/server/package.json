@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/app-server",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "ScriptDB Server Application",
   "main": "src/index.ts",
   "type": "module",

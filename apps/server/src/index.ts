@@ -13,23 +13,28 @@ import { homedir } from 'os'
 async function getProcessList(): Promise<Array<{ pid: number; cpu?: number; memory?: number; }>> {
   try {
     if (process.platform === 'win32') {
-      // Windows: use WMIC
-      const output = execSync('wmic process get ProcessId,WorkingSetSize /format:csv', {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'ignore']
-      })
+      // Windows: use PowerShell (more reliable than WMIC)
+      const output = execSync(
+        'powershell -NoProfile -Command "Get-Process | Select-Object Id,WorkingSet | ConvertTo-CSV"',
+        {
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'ignore'],
+          windowsHide: true
+        }
+      )
       
-      const lines = output.split('\n').slice(1) // Skip header
+      const lines = output.split('\n')
       const processes: Array<{ pid: number; memory: number }> = []
       
       for (const line of lines) {
-        const parts = line.split(',').map(p => p.trim())
-        if (parts.length >= 2 && parts[0] && parts[1]) {
-          const pid = parseInt(parts[0], 10)
-          const memory = parseInt(parts[1], 10)
-          if (!isNaN(pid) && !isNaN(memory)) {
-            processes.push({ pid, memory })
-          }
+        const parts = line.split(',').map(p => p.trim().replace(/"/g, ''))
+        // Skip header and empty lines
+        if (parts.length < 2 || parts[0] === 'Id' || !parts[0] || !parts[1]) continue
+        
+        const pid = parseInt(parts[0], 10)
+        const memory = parseInt(parts[1], 10)
+        if (!isNaN(pid) && !isNaN(memory)) {
+          processes.push({ pid, memory })
         }
       }
       return processes
@@ -96,10 +101,13 @@ async function main() {
   if (!command || command === 'start') {
     // Start server
     if (isDaemon) {
-      startDaemon()
+      await startDaemonServer()
     } else {
       await server()
     }
+  } else if (command === '_start_server') {
+    // Internal command: start server directly (for daemon mode)
+    await server()
   } else if (command === 'stop') {
     await stopServer()
   } else if (command === 'status') {
@@ -230,7 +238,7 @@ function ensureScriptDBDir() {
   if (!existsSync(PACKAGE_JSON)) {
     const packageJsonContent = {
       "name": "scriptdb-workspace",
-      "version": "1.0.6",
+      "version": "1.0.7",
       "description": "ScriptDB workspace for custom scripts, services, and databases",
       "private": true,
       "devDependencies": {
@@ -266,24 +274,56 @@ function saveConfig(config: any) {
   writeFileSync(CONFIG_FILE, JSON.stringify(config, null, 2))
 }
 
-function startDaemon() {
-  const child = spawn(process.execPath, [process.argv[1], 'start'], {
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
-
+async function startDaemonServer() {
+  // Find bun executable
+  let bunPath = 'bun'
+  
+  // Try to find bun in common locations
+  const possiblePaths = [
+    process.env.BUN_INSTALL_HOME ? join(process.env.BUN_INSTALL_HOME, 'bun.exe') : null,
+    join(process.env.USERPROFILE || '', '.bun', 'bin', 'bun.exe'),
+    join(process.env.LOCALAPPDATA || '', 'Programs', 'bun', 'bin', 'bun.exe'),
+    'C:\\Program Files\\bun\\bin\\bun.exe',
+    'C:\\Program Files (x86)\\bun\\bin\\bun.exe',
+  ]
+  
+  // Use 'where' command to find bun
+  try {
+    const whereOutput = execSync('where bun', { encoding: 'utf8' }).trim()
+    if (whereOutput) {
+      bunPath = whereOutput.split('\n')[0].trim()
+    }
+  } catch {
+    // Fallback to first possible path
+    for (const path of possiblePaths) {
+      if (path && existsSync(path)) {
+        bunPath = path
+        break
+      }
+    }
+  }
+  
+  // Create PID file directory
   if (!existsSync(SCRIPTDB_DIR)) {
     mkdirSync(SCRIPTDB_DIR, { recursive: true })
   }
+  
+  // Start server with bun
+  const serverProcess = spawn(bunPath, [process.argv[1], '_start_server'], {
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true
+  })
 
-  writeFileSync(PID_FILE, child.pid!.toString())
+  writeFileSync(PID_FILE, String(serverProcess.pid!))
 
   const logStream = require('fs').createWriteStream(LOG_FILE, { flags: 'a' })
-  child.stdout?.pipe(logStream)
-  child.stderr?.pipe(logStream)
+  serverProcess.stdout?.pipe(logStream)
+  serverProcess.stderr?.pipe(logStream)
 
-  child.unref()
-  console.log(`ScriptDB server started in daemon mode (PID: ${child.pid})`)
+  serverProcess.unref()
+  
+  console.log(`ScriptDB server started in daemon mode (PID: ${serverProcess.pid})`)
   console.log(`Logs: ${LOG_FILE}`)
 }
 
@@ -390,7 +430,7 @@ Examples:
 }
 
 function printVersion() {
-  const version = '1.0.6'
+  const version = '1.0.7'
   console.log(`ScriptDB Server v${version}`)
 }
 
