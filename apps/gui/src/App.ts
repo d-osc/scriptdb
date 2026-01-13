@@ -989,7 +989,7 @@ function App() {
       div({ class: 'header-left' },
         DatabaseIcon(24),
         h1('ScriptDB'),
-        span({ class: 'version-badge' }, 'v1.0.5')
+        span({ class: 'version-badge' }, 'v1.0.6')
       ),
       div({ class: 'header-center' },
         reactive(connected, (conn) => conn ? span({ class: 'connection-info' }, `${host.value}:${port.value}`) : span())

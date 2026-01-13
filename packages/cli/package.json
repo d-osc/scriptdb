@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/cli",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "CLI tool to start and manage ScriptDB server",
   "type": "module",
   "bin": {
@@ -39,7 +39,6 @@
   },
   "dependencies": {
     "@scriptdb/server": "workspace:*",
-    "@scriptdb/client": "workspace:*",
-    "ps-list": "^9.0.0"
+    "@scriptdb/client": "workspace:*"
   }
 }

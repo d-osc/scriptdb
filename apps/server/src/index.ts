@@ -8,7 +8,79 @@ import { spawn, execSync } from 'child_process'
 import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
-import psList from 'ps-list'
+
+// Cross-platform process list helper
+async function getProcessList(): Promise<Array<{ pid: number; cpu?: number; memory?: number; }>> {
+  try {
+    if (process.platform === 'win32') {
+      // Windows: use WMIC
+      const output = execSync('wmic process get ProcessId,WorkingSetSize /format:csv', {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'ignore']
+      })
+      
+      const lines = output.split('\n').slice(1) // Skip header
+      const processes: Array<{ pid: number; memory: number }> = []
+      
+      for (const line of lines) {
+        const parts = line.split(',').map(p => p.trim())
+        if (parts.length >= 2 && parts[0] && parts[1]) {
+          const pid = parseInt(parts[0], 10)
+          const memory = parseInt(parts[1], 10)
+          if (!isNaN(pid) && !isNaN(memory)) {
+            processes.push({ pid, memory })
+          }
+        }
+      }
+      return processes
+    } else if (process.platform === 'darwin') {
+      // macOS: use ps
+      const output = execSync('ps -eo pid,pcpu,rss', {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'ignore']
+      })
+      
+      const lines = output.split('\n').slice(1)
+      const processes: Array<{ pid: number; cpu: number; memory: number }> = []
+      
+      for (const line of lines) {
+        const match = line.trim().match(/\s*(\d+)\s+([\d.]+)\s+(\d+)/)
+        if (match) {
+          processes.push({
+            pid: parseInt(match[1], 10),
+            cpu: parseFloat(match[2]),
+            memory: parseInt(match[3], 10) * 1024 // Convert KB to bytes
+          })
+        }
+      }
+      return processes
+    } else {
+      // Linux: use ps
+      const output = execSync('ps -eo pid,pcpu,rss', {
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'ignore']
+      })
+      
+      const lines = output.split('\n').slice(1)
+      const processes: Array<{ pid: number; cpu: number; memory: number }> = []
+      
+      for (const line of lines) {
+        const match = line.trim().match(/\s*(\d+)\s+([\d.]+)\s+(\d+)/)
+        if (match) {
+          processes.push({
+            pid: parseInt(match[1], 10),
+            cpu: parseFloat(match[2]),
+            memory: parseInt(match[3], 10) * 1024 // Convert KB to bytes
+          })
+        }
+      }
+      return processes
+    }
+  } catch (error) {
+    console.error('Failed to get process list:', error)
+    return []
+  }
+}
 
 const SCRIPTDB_DIR = join(homedir(), '.scriptdb')
 const PID_FILE = join(SCRIPTDB_DIR, 'scriptdb.pid')
@@ -158,7 +230,7 @@ function ensureScriptDBDir() {
   if (!existsSync(PACKAGE_JSON)) {
     const packageJsonContent = {
       "name": "scriptdb-workspace",
-      "version": "1.0.5",
+      "version": "1.0.6",
       "description": "ScriptDB workspace for custom scripts, services, and databases",
       "private": true,
       "devDependencies": {
@@ -244,7 +316,7 @@ async function checkStatus() {
   }
 
   const pid = parseInt(readFileSync(PID_FILE, 'utf-8'))
-  const processes = await psList()
+  const processes = await getProcessList()
   const running = processes.some(p => p.pid === pid)
 
   if (running) {
@@ -318,7 +390,7 @@ Examples:
 }
 
 function printVersion() {
-  const version = '1.0.5'
+  const version = '1.0.6'
   console.log(`ScriptDB Server v${version}`)
 }
 
