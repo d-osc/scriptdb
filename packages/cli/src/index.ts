@@ -131,16 +131,16 @@ async function startDaemonWithPM2() {
   return new Promise<void>((resolve, reject) => {
     pm2.start(ecosystemPath, (err: any) => {
       if (err) {
-        console.error('Failed to start server with PM2:', err)
+        console.error('Failed to start server:', err)
         pm2.disconnect(() => process.exit(1))
         return reject(err)
       }
 
-      console.log('✓ ScriptDB server started with PM2')
+      console.log('✓ ScriptDB server started in daemon mode')
       console.log(`Config: ${ecosystemPath}`)
       console.log('Run "scriptdb status" to check status')
-      console.log('Run "pm2 logs scriptdb" to view logs')
-      console.log('Run "pm2 monit" to monitor performance')
+      console.log('Run "scriptdb logs" to view logs')
+      console.log('Run "scriptdb monit" to monitor performance')
 
       // Disconnect from PM2 daemon
       pm2.disconnect(() => {
@@ -166,7 +166,7 @@ async function stopCommand() {
       }
 
       // Stop with PM2
-      console.log('Stopping ScriptDB server (PM2)...')
+      console.log('Stopping ScriptDB server...')
       pm2.stop('scriptdb', (err: any) => {
         if (err) {
           console.error('Failed to stop server:', err)
@@ -234,25 +234,41 @@ async function statusCommand() {
 }
 
 async function logsCommand() {
-  if (!pm2) {
-    console.error('PM2 is not available')
-    process.exit(1)
+  // Show log file location and use tail to stream logs
+  const logFile = join(SCRIPTDB_DIR, 'pm2-combined.log')
+
+  if (!existsSync(logFile)) {
+    console.log('No log file found. The server might not have started yet.')
+    console.log('Start the server first with: scriptdb start -d')
+    return
   }
 
-  return new Promise<void>(() => {
-    // Stream logs using PM2 API
-    pm2.logs('scriptdb', (err: any) => {
-      if (err) {
-        console.error('Failed to get logs:', err)
-        pm2.disconnect(() => process.exit(1))
-        return
-      }
+  console.log('Showing logs for ScriptDB server (Ctrl+C to exit)...')
+  console.log(`Log file: ${logFile}`)
+  console.log('')
 
-      // PM2 will stream logs to stdout
-      console.log('Showing logs for ScriptDB server (Ctrl+C to exit)...')
-      console.log('Or check the log file: ~/.scriptdb/pm2-combined.log')
+  try {
+    // Use tail to follow the log file
+    const { spawn } = require('child_process')
+    const tail = spawn('tail', ['-f', logFile], { stdio: 'inherit' })
+
+    // Handle Ctrl+C
+    process.on('SIGINT', () => {
+      tail.kill()
+      process.exit(0)
     })
-  })
+
+    tail.on('error', () => {
+      // If tail fails (e.g., on Windows without Git Bash), just show the file content
+      console.log('Note: Install Git Bash or use a terminal that supports "tail" command for live log streaming')
+      console.log('You can manually view the log file at:', logFile)
+      const logContent = readFileSync(logFile, 'utf-8')
+      console.log(logContent)
+    })
+  } catch (err) {
+    console.error('Failed to stream logs:', err)
+    console.log(`You can manually view the log file at: ${logFile}`)
+  }
 }
 
 async function monitCommand() {
@@ -530,7 +546,7 @@ Commands:
   version         Show version information
 
 Examples:
-  scriptdb start -d           Start server in background (PM2)
+  scriptdb start -d           Start server in background
   scriptdb status             Check if server is running
   scriptdb logs               View real-time logs
   scriptdb monit              Monitor performance
