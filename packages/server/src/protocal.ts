@@ -138,8 +138,8 @@ try {
   if (fs.existsSync(configPath)) {
     const configContent = fs.readFileSync(configPath, 'utf8');
     fileConfig = JSON.parse(configContent);
-    console.log('Loaded config from:', configPath);
-    console.log('Config users:', fileConfig.users);
+    // console.log('Loaded config from:', configPath);
+    // console.log('Config users:', fileConfig.users);
   } else {
     console.log('No config file found at:', configPath, '- using defaults');
   }

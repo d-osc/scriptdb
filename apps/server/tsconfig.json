@@ -7,7 +7,7 @@
     "allowSyntheticDefaultImports": true,
     "esModuleInterop": true,
     "allowJs": true,
-    "strict": true,
+    "strict": false,
     "noEmit": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
@@ -15,11 +15,16 @@
     "isolatedModules": true,
     "types": ["node", "bun-types"],
     "paths": {
-      "@scriptdb/server": ["../../packages/server/src/index.ts"]
+      "@scriptdb/server": ["../../packages/server/src/index"],
+      "@scriptdb/client": ["../../packages/client/src/index"],
+      "@scriptdb/cli": ["../../packages/cli/src/index"]
     }
   },
   "include": [
-    "src/**/*"
+    "src/**/*",
+    "../../packages/server/src/**/*",
+    "../../packages/client/src/**/*",
+    "../../packages/cli/src/**/*"
   ],
   "exclude": [
     "dist",

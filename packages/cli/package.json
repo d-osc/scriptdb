@@ -38,7 +38,13 @@
     "typescript": "^5.0.0"
   },
   "dependencies": {
+    "@scriptdb/client": "workspace:*",
     "@scriptdb/server": "workspace:*",
-    "@scriptdb/client": "workspace:*"
+    "bcryptjs": "^3.0.3",
+    "bottleneck": "^2.19.5",
+    "jsonwebtoken": "^9.0.3",
+    "lru-cache": "^11.2.4",
+    "pm2": "^5.4.0",
+    "simple-git": "^3.30.0"
   }
 }

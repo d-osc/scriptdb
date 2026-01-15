@@ -1,0 +1,7 @@
+[build]
+# Disable TypeScript declaration generation
+noEmit = true
+
+[loader]
+# Map workspace packages to their source paths
+".ts" = "ts"

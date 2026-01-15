@@ -1,5 +1,5 @@
 import { createInterface } from 'readline'
-import Client from '@scriptdb/client'
+import Client from '../../client/src/index'
 
 interface ShellOptions {
   host: string

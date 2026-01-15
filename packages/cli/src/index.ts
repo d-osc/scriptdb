@@ -1,103 +1,33 @@
 #!/usr/bin/env node
 
-import { server } from '@scriptdb/server'
-import { spawn, execSync } from 'child_process'
-import { existsSync, readFileSync, writeFileSync, unlinkSync, mkdirSync } from 'fs'
+import { server } from '../../server/src/index'
+import { execSync } from 'child_process'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { join } from 'path'
 import { homedir } from 'os'
 import { startShell } from './shell'
 
-// Cross-platform process list helper
-async function getProcessList(): Promise<Array<{ pid: number; cpu?: number; memory?: number; }>> {
-  try {
-    if (process.platform === 'win32') {
-      // Windows: use PowerShell (more reliable than WMIC)
-      const output = execSync(
-        'powershell -NoProfile -Command "Get-Process | Select-Object Id,WorkingSet | ConvertTo-CSV"',
-        {
-          encoding: 'utf8',
-          stdio: ['pipe', 'pipe', 'ignore'],
-          windowsHide: true
-        }
-      )
-      
-      const lines = output.split('\n')
-      const processes: Array<{ pid: number; memory: number }> = []
-      
-      for (const line of lines) {
-        const parts = line.split(',').map(p => p.trim().replace(/"/g, ''))
-        // Skip header and empty lines
-        if (parts.length < 2 || parts[0] === 'Id' || !parts[0] || !parts[1]) continue
-        
-        const pid = parseInt(parts[0], 10)
-        const memory = parseInt(parts[1], 10)
-        if (!isNaN(pid) && !isNaN(memory)) {
-          processes.push({ pid, memory })
-        }
-      }
-      return processes
-    } else if (process.platform === 'darwin') {
-      // macOS: use ps
-      const output = execSync('ps -eo pid,pcpu,rss', {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'ignore']
-      })
-      
-      const lines = output.split('\n').slice(1)
-      const processes: Array<{ pid: number; cpu: number; memory: number }> = []
-      
-      for (const line of lines) {
-        const match = line.trim().match(/\s*(\d+)\s+([\d.]+)\s+(\d+)/)
-        if (match) {
-          processes.push({
-            pid: parseInt(match[1], 10),
-            cpu: parseFloat(match[2]),
-            memory: parseInt(match[3], 10) * 1024 // Convert KB to bytes
-          })
-        }
-      }
-      return processes
-    } else {
-      // Linux: use ps
-      const output = execSync('ps -eo pid,pcpu,rss', {
-        encoding: 'utf8',
-        stdio: ['pipe', 'pipe', 'ignore']
-      })
-      
-      const lines = output.split('\n').slice(1)
-      const processes: Array<{ pid: number; cpu: number; memory: number }> = []
-      
-      for (const line of lines) {
-        const match = line.trim().match(/\s*(\d+)\s+([\d.]+)\s+(\d+)/)
-        if (match) {
-          processes.push({
-            pid: parseInt(match[1], 10),
-            cpu: parseFloat(match[2]),
-            memory: parseInt(match[3], 10) * 1024 // Convert KB to bytes
-          })
-        }
-      }
-      return processes
-    }
-  } catch (error) {
-    console.error('Failed to get process list:', error)
-    return []
-  }
+// PM2 API import
+let pm2: any = null
+try {
+  pm2 = require('pm2')
+} catch {
+  // PM2 not installed, will install automatically
 }
 
 const SCRIPTDB_DIR = join(homedir(), '.scriptdb')
-const PID_FILE = join(SCRIPTDB_DIR, 'scriptdb.pid')
-const LOG_FILE = join(SCRIPTDB_DIR, 'scriptdb.log')
 const CONFIG_FILE = join(SCRIPTDB_DIR, 'config.json')
 const PACKAGE_JSON = join(SCRIPTDB_DIR, 'package.json')
+const ECOSYSTEM_FILE = join(SCRIPTDB_DIR, 'ecosystem.config.js')
 
 async function main() {
   const args = process.argv.slice(2)
   const command = args[0]
   const isDaemon = args.includes('-d') || args.includes('--daemon')
+  const isForce = args.includes('--force')
 
   if (!command || command === 'start') {
-    await startCommand(isDaemon)
+    await startCommand(isDaemon, isForce)
   } else if (command === 'stop') {
     await stopCommand()
   } else if (command === 'restart') {
@@ -105,7 +35,9 @@ async function main() {
   } else if (command === 'status') {
     await statusCommand()
   } else if (command === 'logs') {
-    showLogs()
+    await logsCommand()
+  } else if (command === 'monit') {
+    await monitCommand()
   } else if (command === 'shell') {
     await shellCommand()
   } else if (command === 'add') {
@@ -123,19 +55,21 @@ async function main() {
   }
 }
 
-async function startCommand(daemon: boolean) {
-  // Check if already running
-  const running = await isServerRunning()
-  if (running) {
-    console.error('ScriptDB server is already running')
-    console.log('Run "scriptdb status" to check status')
-    console.log('Run "scriptdb stop" to stop the server')
-    process.exit(1)
+async function startCommand(daemon: boolean, force: boolean = false) {
+  // Check if already running (skip if --force flag is set)
+  if (!force) {
+    const running = await isServerRunning()
+    if (running) {
+      console.error('ScriptDB server is already running')
+      console.log('Run "scriptdb status" to check status')
+      console.log('Run "scriptdb stop" to stop the server')
+      process.exit(1)
+    }
   }
 
   if (daemon) {
     console.log('Starting ScriptDB server in daemon mode...')
-    startDaemon()
+    await startDaemonWithPM2()
   } else {
     console.log('Starting ScriptDB server...')
     try {
@@ -147,121 +81,217 @@ async function startCommand(daemon: boolean) {
   }
 }
 
-function startDaemon() {
-  // When running as compiled binary, use bun to spawn the server
-  const execPath = process.versions.bun ? process.execPath : 'bun'
-  
-  const child = spawn(execPath, [process.argv[1], '_run_server'], {
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe'],
+async function isServerRunning(): Promise<boolean> {
+  if (!pm2) return false
+
+  return new Promise((resolve) => {
+    pm2.describe('scriptdb', (err: any, processDescription: any) => {
+      if (err || !processDescription || processDescription.length === 0) {
+        resolve(false)
+      } else {
+        const isOnline = processDescription[0]?.pm2_env?.status === 'online'
+        resolve(isOnline)
+      }
+    })
   })
-
-  // Write logs
-  const logStream = require('fs').createWriteStream(LOG_FILE, { flags: 'a' })
-  child.stdout?.pipe(logStream)
-  child.stderr?.pipe(logStream)
-
-  // Save PID
-  writeFileSync(PID_FILE, String(child.pid))
-
-  child.unref()
-  console.log(`ScriptDB server started with PID: ${child.pid}`)
-  console.log(`Logs: ${LOG_FILE}`)
-  console.log('Run "scriptdb status" to check status')
-  process.exit(0)
 }
 
-async function stopCommand() {
-  const running = await isServerRunning()
-  if (!running) {
-    console.log('ScriptDB server is not running')
-    return
-  }
+async function startDaemonWithPM2() {
+  if (!pm2) {
+    console.error('PM2 is not installed. Installing PM2...')
+    try {
+      execSync('npm install -g pm2', { stdio: 'inherit' })
+      console.log('✓ PM2 installed successfully')
 
-  const pid = getPid()
-  if (!pid) {
-    console.error('Could not read PID file')
-    return
-  }
-
-  try {
-    process.kill(pid, 'SIGTERM')
-    console.log(`Stopping ScriptDB server (PID: ${pid})...`)
-
-    // Wait for process to stop
-    let attempts = 0
-    while (attempts < 30) {
-      await new Promise(resolve => setTimeout(resolve, 100))
+      // Clear require cache and try loading PM2 again
+      delete require.cache[require.resolve('pm2')]
       try {
-        process.kill(pid, 0)
-        attempts++
+        pm2 = require('pm2')
       } catch {
-        // Process stopped
-        break
+        // If still fails, the user may need to restart their terminal
+        console.error('Failed to load PM2 after installation')
+        console.log('Please restart your terminal and run again, or run:')
+        console.log('  npm install -g pm2')
+        process.exit(1)
       }
-    }
-
-    if (existsSync(PID_FILE)) {
-      unlinkSync(PID_FILE)
-    }
-    console.log('ScriptDB server stopped')
-  } catch (err: any) {
-    if (err.code === 'ESRCH') {
-      console.log('ScriptDB server is not running')
-      if (existsSync(PID_FILE)) {
-        unlinkSync(PID_FILE)
-      }
-    } else {
-      console.error('Failed to stop server:', err)
+    } catch (err) {
+      console.error('Failed to install PM2:', err)
+      console.log('Please install PM2 manually: npm install -g pm2')
       process.exit(1)
     }
   }
+
+  // Ensure ecosystem config exists in ~/.scriptdb/
+  ensureEcosystemConfig()
+
+  // Use ecosystem config from ~/.scriptdb/
+  const ecosystemPath = ECOSYSTEM_FILE
+
+  // Use PM2 API to start
+  return new Promise<void>((resolve, reject) => {
+    pm2.start(ecosystemPath, (err: any) => {
+      if (err) {
+        console.error('Failed to start server with PM2:', err)
+        pm2.disconnect(() => process.exit(1))
+        return reject(err)
+      }
+
+      console.log('✓ ScriptDB server started with PM2')
+      console.log(`Config: ${ecosystemPath}`)
+      console.log('Run "scriptdb status" to check status')
+      console.log('Run "pm2 logs scriptdb" to view logs')
+      console.log('Run "pm2 monit" to monitor performance')
+
+      // Disconnect from PM2 daemon
+      pm2.disconnect(() => {
+        resolve()
+      })
+    })
+  })
+}
+
+async function stopCommand() {
+  if (!pm2) {
+    console.error('PM2 is not available')
+    process.exit(1)
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    // Use PM2 API to stop
+    pm2.describe('scriptdb', (err: any, processDescription: any) => {
+      if (err || !processDescription || processDescription.length === 0) {
+        console.log('ScriptDB server is not running')
+        pm2.disconnect(() => resolve())
+        return
+      }
+
+      // Stop with PM2
+      console.log('Stopping ScriptDB server (PM2)...')
+      pm2.stop('scriptdb', (err: any) => {
+        if (err) {
+          console.error('Failed to stop server:', err)
+          pm2.disconnect(() => process.exit(1))
+          return reject(err)
+        }
+
+        // Delete from PM2
+        pm2.delete('scriptdb', (err: any) => {
+          if (err) {
+            console.error('Failed to delete process:', err)
+          } else {
+            console.log('✓ ScriptDB server stopped')
+          }
+          pm2.disconnect(() => resolve())
+        })
+      })
+    })
+  })
 }
 
 async function restartCommand(daemon: boolean) {
   console.log('Restarting ScriptDB server...')
   await stopCommand()
   await new Promise(resolve => setTimeout(resolve, 1000))
-  await startCommand(daemon)
+  await startCommand(daemon, daemon) // force=true when restarting as daemon
 }
 
 async function statusCommand() {
-  const running = await isServerRunning()
-  const pid = getPid()
-
-  if (running && pid) {
-    console.log('✓ ScriptDB server is running')
-    console.log(`  PID: ${pid}`)
-    console.log(`  Logs: ${LOG_FILE}`)
-
-    // Get process info
-    try {
-      const processes = await getProcessList()
-      const proc = processes.find((p: any) => p.pid === pid)
-      if (proc) {
-        if (proc.cpu !== undefined) {
-          console.log(`  CPU: ${proc.cpu.toFixed(1)}%`)
-        }
-        if (proc.memory !== undefined) {
-          console.log(`  Memory: ${(proc.memory / 1024 / 1024).toFixed(1)} MB`)
-        }
-      }
-    } catch {
-      // Ignore if can't get process info
-    }
-  } else {
-    console.log('✗ ScriptDB server is not running')
+  if (!pm2) {
+    console.error('PM2 is not available')
+    process.exit(1)
   }
+
+  return new Promise<void>((resolve) => {
+    // Use PM2 API to get status
+    pm2.list((err: any, list: any) => {
+      if (err) {
+        console.error('Failed to get status:', err)
+        pm2.disconnect(() => resolve())
+        return
+      }
+
+      const scriptdbProcess = list.find((p: any) => p.name === 'scriptdb')
+
+      if (scriptdbProcess && scriptdbProcess.pm2_env.status === 'online') {
+        console.log('✓ ScriptDB server is running')
+        console.log(`  PID: ${scriptdbProcess.pid}`)
+        console.log(`  Memory: ${(scriptdbProcess.monit.memory / 1024 / 1024).toFixed(1)} MB`)
+        console.log(`  CPU: ${scriptdbProcess.monit.cpu.toFixed(1)}%`)
+        console.log(`  Uptime: ${Math.floor(scriptdbProcess.pm2_env.uptime / 1000)}s`)
+        console.log(`  Restarts: ${scriptdbProcess.pm2_env.restart_time}`)
+        console.log('\nAdditional Commands:')
+        console.log('  scriptdb logs         - View real-time logs')
+        console.log('  scriptdb monit        - Monitor performance')
+        console.log('  scriptdb restart     - Restart server')
+        console.log('  scriptdb stop        - Stop server')
+      } else {
+        console.log('✗ ScriptDB server is not running')
+      }
+
+      pm2.disconnect(() => resolve())
+    })
+  })
 }
 
-function showLogs() {
-  if (!existsSync(LOG_FILE)) {
-    console.log('No logs found')
-    return
+async function logsCommand() {
+  if (!pm2) {
+    console.error('PM2 is not available')
+    process.exit(1)
   }
 
-  const logs = readFileSync(LOG_FILE, 'utf-8')
-  console.log(logs)
+  return new Promise<void>(() => {
+    // Stream logs using PM2 API
+    pm2.logs('scriptdb', (err: any) => {
+      if (err) {
+        console.error('Failed to get logs:', err)
+        pm2.disconnect(() => process.exit(1))
+        return
+      }
+
+      // PM2 will stream logs to stdout
+      console.log('Showing logs for ScriptDB server (Ctrl+C to exit)...')
+      console.log('Or check the log file: ~/.scriptdb/pm2-combined.log')
+    })
+  })
+}
+
+async function monitCommand() {
+  if (!pm2) {
+    console.error('PM2 is not available')
+    process.exit(1)
+  }
+
+  return new Promise<void>((resolve) => {
+    // Use PM2 API to get detailed monitoring info
+    pm2.list((err: any, list: any) => {
+      if (err) {
+        console.error('Failed to get status:', err)
+        pm2.disconnect(() => resolve())
+        return
+      }
+
+      const scriptdbProcess = list.find((p: any) => p.name === 'scriptdb')
+
+      if (scriptdbProcess && scriptdbProcess.pm2_env.status === 'online') {
+        console.log('ScriptDB Server Monitoring')
+        console.log('=======================')
+        console.log(`Status: ${scriptdbProcess.pm2_env.status}`)
+        console.log(`PID: ${scriptdbProcess.pid}`)
+        console.log(`Memory: ${(scriptdbProcess.monit.memory / 1024 / 1024).toFixed(1)} MB`)
+        console.log(`CPU: ${scriptdbProcess.monit.cpu.toFixed(1)}%`)
+        console.log(`Uptime: ${Math.floor(scriptdbProcess.pm2_env.uptime / 1000)}s`)
+        console.log(`Restarts: ${scriptdbProcess.pm2_env.restart_time}`)
+        console.log(`Restart Time: ${new Date(scriptdbProcess.pm2_env.created_at).toISOString()}`)
+        console.log(`Mode: ${scriptdbProcess.pm2_env.exec_mode === 'fork' ? 'fork' : 'cluster'}`)
+        console.log(`Watching: ${scriptdbProcess.pm2_env.watch ? 'Yes' : 'No'}`)
+        console.log(`Script: ${scriptdbProcess.pm2_env.script || scriptdbProcess.pm2_env.pm_cwd}`)
+      } else {
+        console.log('✗ ScriptDB server is not running')
+      }
+
+      pm2.disconnect(() => resolve())
+    })
+  })
 }
 
 async function shellCommand() {
@@ -430,41 +460,49 @@ function ensureScriptDBDir() {
   }
 }
 
-async function isServerRunning(): Promise<boolean> {
-  const pid = getPid()
-  if (!pid) return false
+// Create or update ecosystem config in ~/.scriptdb/
+function ensureEcosystemConfig() {
+  ensureScriptDBDir()
 
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
+  // Create bin directory if it doesn't exist
+  const binDir = join(SCRIPTDB_DIR, 'bin')
+  if (!existsSync(binDir)) {
+    mkdirSync(binDir, { recursive: true })
+  }
+
+  if (!existsSync(ECOSYSTEM_FILE)) {
+    const exePath = join(binDir, 'scriptdb.exe')
+    const template = `module.exports = {
+  apps: [{
+    name: 'scriptdb',
+    script: '${exePath}',
+    args: 'start --force',
+    cwd: '${SCRIPTDB_DIR}',
+    instances: 1,
+    autorestart: true,
+    watch: false,
+    max_memory_restart: '1G',
+    env: {
+      NODE_ENV: 'production'
+    },
+    error_file: '${join(SCRIPTDB_DIR, 'pm2-error.log')}',
+    out_file: '${join(SCRIPTDB_DIR, 'pm2-out.log')}',
+    log_file: '${join(SCRIPTDB_DIR, 'pm2-combined.log')}',
+    time: true,
+    log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+    merge_logs: true
+  }]
+};`
+
+    writeFileSync(ECOSYSTEM_FILE, template)
+    console.log(`Created ecosystem config: ${ECOSYSTEM_FILE}`)
   }
 }
 
-function getPid(): number | null {
-  if (!existsSync(PID_FILE)) return null
-  try {
-    const pid = parseInt(readFileSync(PID_FILE, 'utf-8').trim())
-    return isNaN(pid) ? null : pid
-  } catch {
-    return null
-  }
-}
-
-// Internal command to run server (called by daemon)
-if (process.argv[2] === '_run_server') {
-  server().catch((err) => {
-    console.error('Server error:', err)
-    process.exit(1)
-  })
-  // Don't call main() when running server
-} else {
-  main().catch((err) => {
-    console.error('Unexpected error:', err)
-    process.exit(1)
-  })
-}
+main().catch((err: Error) => {
+  console.error('Unexpected error:', err)
+  process.exit(1)
+})
 
 function printHelp() {
   console.log(`
@@ -475,25 +513,30 @@ Usage:
 
 Commands:
   start           Start the ScriptDB server
-    -d, --daemon  Run in background (daemon mode)
+    -d, --daemon  Run in background (PM2 daemon mode)
+    --force       Skip duplicate check (used internally by PM2)
   stop            Stop the running server
   restart         Restart the server
     -d, --daemon  Run in background after restart
   status          Check server status
-  logs            Show server logs
+  logs            View real-time logs
+  monit           Monitor performance (CPU, memory, etc.)
   shell           Start interactive shell (requires server running)
   add             Install packages to ~/.scriptdb/packages
+    --local, -l   Install to current directory instead of ~/.scriptdb
   remove, rm      Remove packages from ~/.scriptdb/packages
+    --local, -l   Remove from current directory instead of ~/.scriptdb
   help            Show this help message
   version         Show version information
 
 Examples:
-  scriptdb start -d           Start server in background
+  scriptdb start -d           Start server in background (PM2)
   scriptdb status             Check if server is running
+  scriptdb logs               View real-time logs
+  scriptdb monit              Monitor performance
   scriptdb shell              Start interactive shell
   scriptdb stop               Stop the server
   scriptdb restart -d         Restart in background
-  scriptdb logs               View server logs
   scriptdb add lodash         Install package to ScriptDB
   scriptdb add axios express  Install multiple packages
   scriptdb add --local lodash Install to current directory
@@ -518,18 +561,14 @@ Configuration:
   }
 
 Process Management:
-  - PID file: ~/.scriptdb/scriptdb.pid
-  - Log file: ~/.scriptdb/scriptdb.log
+  - PM2 ecosystem file: ~/.scriptdb/ecosystem.config.js
+  - PM2 logs: ~/.scriptdb/pm2-*.log
 `)
 }
 
 function printVersion() {
   // Read version from package.json
-  const version = '1.0.0'
+  const packageJson = readFileSync(join(__dirname, '../package.json'), 'utf-8')
+  const { version } = JSON.parse(packageJson)
   console.log(`ScriptDB CLI v${version}`)
 }
-
-main().catch((err) => {
-  console.error('Unexpected error:', err)
-  process.exit(1)
-})

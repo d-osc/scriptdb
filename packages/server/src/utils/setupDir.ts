@@ -55,6 +55,32 @@ const dotGitignoreData: string = `
 node_modules/
 `;
 
+const ecosystemData: string = `
+module.exports = {
+  apps: [{
+    name: 'scriptdb',
+    script: process.platform === 'win32'
+      ? require('path').join(require('os').homedir(), '.scriptdb', 'bin', 'scriptdb.exe')
+      : 'scriptdb',
+    args: 'start --force',
+    cwd: require('path').join(require('os').homedir(), '.scriptdb'),
+    instances: 1,
+    autorestart: true,
+    watch: false,
+    max_memory_restart: '1G',
+    env: {
+      NODE_ENV: 'production'
+    },
+    error_file: require('path').join(require('os').homedir(), '.scriptdb', 'pm2-error.log'),
+    out_file: require('path').join(require('os').homedir(), '.scriptdb', 'pm2-out.log'),
+    log_file: require('path').join(require('os').homedir(), '.scriptdb', 'pm2-combined.log'),
+    time: true,
+    log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+    merge_logs: true
+  }]
+};
+`;
+
 const configDefault = {
     PORT: 3800,
     HOST: "127.0.0.1",
@@ -163,20 +189,24 @@ export async function setupDir() {
     const databasesDir = path.join(scriptdbDir, "databases");
     const servicesDir = path.join(scriptdbDir, "services");
     const clientsDir = path.join(scriptdbDir, "clients");
+    const binDir = path.join(scriptdbDir, "bin");
     const configFile = path.join(scriptdbDir, "config.json");
     const gitignoreFile = path.join(scriptdbDir, ".gitignore");
     const packageJsonFile = path.join(scriptdbDir, "package.json");
     const tsconfigFile = path.join(scriptdbDir, "tsconfig.json");
+    const ecosystemFile = path.join(scriptdbDir, "ecosystem.config.js");
 
     // Check if all required files and directories exist
     const isFullySetup = fs.existsSync(scriptdbDir) &&
         fs.existsSync(databasesDir) &&
         fs.existsSync(servicesDir) &&
         fs.existsSync(clientsDir) &&
+        fs.existsSync(binDir) &&
         fs.existsSync(configFile) &&
         fs.existsSync(gitignoreFile) &&
         fs.existsSync(packageJsonFile) &&
-        fs.existsSync(tsconfigFile);
+        fs.existsSync(tsconfigFile) &&
+        fs.existsSync(ecosystemFile);
 
     if (isFullySetup) {
         console.log("ScriptDB directory already fully configured:", scriptdbDir);
@@ -190,10 +220,12 @@ export async function setupDir() {
         fs.mkdirSync(databasesDir, { recursive: true });
         fs.mkdirSync(servicesDir, { recursive: true });
         fs.mkdirSync(clientsDir, { recursive: true });
+        fs.mkdirSync(binDir, { recursive: true });
         fs.writeFileSync(configFile, JSON.stringify(configDefault, null, 2), "utf8");
         fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
         fs.writeFileSync(packageJsonFile, pkgData, "utf8");
         fs.writeFileSync(tsconfigFile, tsconfigData, "utf8");
+        fs.writeFileSync(ecosystemFile, ecosystemData, "utf8");
         console.log("Created:", scriptdbDir);
         await installPackage(scriptdbDir);
         await setupStorage(scriptdbDir);
@@ -211,6 +243,10 @@ export async function setupDir() {
             fs.mkdirSync(clientsDir, { recursive: true });
         }
 
+        if (!fs.existsSync(binDir)) {
+            fs.mkdirSync(binDir, { recursive: true });
+        }
+
         // Ensure all required files exist
         if (!fs.existsSync(configFile)) {
             fs.writeFileSync(configFile, JSON.stringify(configDefault, null, 2), "utf8");
@@ -226,6 +262,10 @@ export async function setupDir() {
 
         if (!fs.existsSync(tsconfigFile)) {
             fs.writeFileSync(tsconfigFile, tsconfigData, "utf8");
+        }
+
+        if (!fs.existsSync(ecosystemFile)) {
+            fs.writeFileSync(ecosystemFile, ecosystemData, "utf8");
         }
 
         // Check if node_modules exists, if not run install
