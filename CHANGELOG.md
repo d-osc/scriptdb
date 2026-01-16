@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed TypeScript type mismatch in server package (users config normalization)
 - Fixed TypeScript "used before assigned" error for storage variable
 - Fixed TypeScript "possibly null" errors for client socket
+- Fixed TypeScript module resolution errors in CLI package by adding workspace paths mappings
 - Improved error handling for missing log files
 - Better Windows compatibility with fallback for missing `tail` command
 

@@ -12,8 +12,15 @@
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,
-    "strict": false
+    "strict": false,
+    "paths": {
+      "@scriptdb/dmr": ["../dmr/src/index.ts"],
+      "@scriptdb/pmr": ["../pmr/src/index.ts"],
+      "@scriptdb/vm": ["../vm/src/index.ts"],
+      "@scriptdb/storage": ["../storage/src/index.ts"],
+      "@scriptdb/system-modules": ["../system-modules/src/index.ts"]
+    }
   },
-  "include": ["src/**/*", "src/types/**/*"],
+  "include": ["src/**/*", "src/types/**/*", "../server/src/**/*", "../dmr/src/**/*", "../pmr/src/**/*", "../vm/src/**/*", "../storage/src/**/*", "../system-modules/src/**/*"],
   "exclude": ["node_modules", "dist"]
 }
