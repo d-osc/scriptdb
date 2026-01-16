@@ -44,7 +44,7 @@
     "bottleneck": "^2.19.5",
     "jsonwebtoken": "^9.0.3",
     "lru-cache": "^11.2.4",
-    "pm2": "^5.4.0",
+    "pm2": "^6.0.14",
     "simple-git": "^3.30.0"
   }
 }
