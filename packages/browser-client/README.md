@@ -193,6 +193,54 @@ const client = new ScriptDBClient('scriptdb://localhost:1234', options);
 await client.connect();
 ```
 
+## CLI Tool
+
+ScriptDB also provides a CLI tool for server management:
+
+```bash
+# Install CLI globally
+npm install -g @scriptdb/cli
+
+# Start server
+scriptdb start
+
+# Start server in background (daemon mode with PM2)
+scriptdb start -d
+
+# Check server status
+scriptdb status
+
+# View real-time logs
+scriptdb logs
+
+# Monitor performance
+scriptdb monit
+
+# Stop server
+scriptdb stop
+
+# Restart server
+scriptdb restart -d
+
+# Start interactive shell
+scriptdb shell
+```
+
+## Changelog
+
+### 1.0.8 (2025-01-16)
+
+**Added**
+- Native `scriptdb logs` command to view real-time logs
+- Native `scriptdb monit` command to monitor performance
+- Native `scriptdb restart` command to restart the server
+- Native `scriptdb stop` command to stop the server
+- ESLint configuration for TypeScript linting
+
+**Fixed**
+- Fixed TypeScript module resolution errors
+- Improved error handling and Windows compatibility
+
 ## License
 
 MIT

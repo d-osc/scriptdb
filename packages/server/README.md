@@ -394,13 +394,94 @@ npm run typecheck
 npm run lint
 ```
 
-## Security Considerations
+## CLI Tool
 
-1. **Use TLS in production**: Always enable secure connections
-2. **Strong passwords**: Use bcrypt hashes for stored passwords
-3. **Network security**: Configure firewalls and limit access
-4. **Regular updates**: Keep dependencies updated
-5. **Monitor logs**: Regularly check for suspicious activity
+ScriptDB provides a CLI tool for easy server management:
+
+```bash
+# Install CLI globally
+npm install -g @scriptdb/cli
+
+# Start server in foreground
+scriptdb start
+
+# Start server in background (daemon mode with PM2)
+scriptdb start -d
+
+# Check server status
+scriptdb status
+
+# View real-time logs
+scriptdb logs
+
+# Monitor performance
+scriptdb monit
+
+# Stop server
+scriptdb stop
+
+# Restart server
+scriptdb restart -d
+
+# Start interactive shell
+scriptdb shell
+
+# Install packages to ScriptDB
+scriptdb add lodash
+
+# Install packages locally
+scriptdb add --local lodash
+```
+
+### CLI Configuration
+
+The CLI reads configuration from `~/.scriptdb/config.json`:
+
+```json
+{
+  "host": "localhost",
+  "port": 1234,
+  "users": [
+    {
+      "username": "admin",
+      "password": "your-password",
+      "hash": false
+    }
+  ],
+  "folder": "databases",
+  "secure": false
+}
+```
+
+### Process Management
+
+The CLI uses PM2 for daemon mode, providing:
+
+- Automatic restart on failure
+- Log management
+- Performance monitoring
+- Cluster mode support
+
+PM2 files are stored in `~/.scriptdb/`:
+- `ecosystem.config.js` - PM2 configuration
+- `pm2-*.log` - Log files
+
+## Changelog
+
+### 1.0.8 (2025-01-16)
+
+**Added**
+- Native `scriptdb logs` command to view real-time logs
+- Native `scriptdb monit` command to monitor performance
+- Native `scriptdb restart` command to restart the server
+- Native `scriptdb stop` command to stop the server
+- ESLint configuration for TypeScript linting
+
+**Fixed**
+- Fixed TypeScript type mismatch in users config normalization
+- Fixed TypeScript "used before assigned" error for storage variable
+- Fixed TypeScript module resolution errors
+- Improved error handling and Windows compatibility
 
 ## License
 

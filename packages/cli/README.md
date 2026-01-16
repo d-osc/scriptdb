@@ -4,31 +4,20 @@ Command-line interface for ScriptDB - Database management with TypeScript script
 
 ## Installation
 
-### From Binary (Info Only)
-
-Pre-built binaries are available for download:
-
-- **Linux x64**: `scriptdb-linux-x64`
-- **Linux ARM64**: `scriptdb-linux-arm64`
-- **Linux x64 (musl)**: `scriptdb-linux-x64-musl`
-- **Linux ARM64 (musl)**: `scriptdb-linux-arm64-musl`
-- **macOS x64 (Intel)**: `scriptdb-darwin-x64`
-- **macOS ARM64 (Apple Silicon)**: `scriptdb-darwin-arm64`
-- **Windows x64**: `scriptdb-windows-x64.exe`
-
-**Note**: These binaries are standalone info-only builds. They show help/version but don't include server functionality. For full functionality, install from source.
-
-Make it executable (Linux/macOS):
+Install from npm:
 ```bash
-chmod +x scriptdb-*
-sudo mv scriptdb-* /usr/local/bin/scriptdb
+npm install -g @scriptdb/cli
+# or
+bun add -g @scriptdb/cli
 ```
 
-### From Source (Recommended for Full Functionality)
-
+Install from source:
 ```bash
+git clone <repo>
+cd scriptdb
 bun install
-bun run build:all
+bun run build
+npm link
 ```
 
 ## Usage
@@ -109,6 +98,55 @@ Example:
 }
 ```
 
+### Package Management
+
+Install packages to ScriptDB:
+```bash
+# Install to ~/.scriptdb/packages
+scriptdb add lodash
+scriptdb add axios express
+
+# Install to current directory
+scriptdb add --local lodash
+```
+
+Remove packages:
+```bash
+# Remove from ~/.scriptdb/packages
+scriptdb remove lodash
+
+# Remove from current directory
+scriptdb remove --local lodash
+```
+
+### Monitoring
+
+View real-time logs:
+```bash
+scriptdb logs
+```
+
+Monitor performance (CPU, memory, uptime):
+```bash
+scriptdb monit
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `scriptdb start [-d]` | Start server (`-d` for daemon/PM2 mode) |
+| `scriptdb stop` | Stop the running server |
+| `scriptdb restart [-d]` | Restart the server |
+| `scriptdb status` | Check server status and view metrics |
+| `scriptdb logs` | View real-time logs |
+| `scriptdb monit` | Monitor performance (CPU, memory, uptime) |
+| `scriptdb shell` | Start interactive shell |
+| `scriptdb add <pkg>` | Install packages to ~/.scriptdb |
+| `scriptdb add --local <pkg>` | Install packages to current directory |
+| `scriptdb remove <pkg>` | Remove packages from ~/.scriptdb |
+| `scriptdb remove --local <pkg>` | Remove packages from current directory |
+
 ## Building
 
 ### Build for all platforms (local)
@@ -145,10 +183,28 @@ bun run dev
 
 ## Files
 
-- PID file: `~/.scriptdb/scriptdb.pid`
-- Log file: `~/.scriptdb/scriptdb.log`
 - Config file: `~/.scriptdb/config.json`
+- Ecosystem config: `~/.scriptdb/ecosystem.config.js` (PM2)
+- PM2 logs: `~/.scriptdb/pm2-*.log`
 - Databases: `~/.scriptdb/databases/`
+- Packages: `~/.scriptdb/packages/`
+
+## Changelog
+
+### 1.0.8 (2025-01-16)
+
+**Added**
+- Native `scriptdb logs` command to view real-time logs
+- Native `scriptdb monit` command to monitor performance
+- Native `scriptdb restart` command to restart the server
+- Native `scriptdb stop` command to stop the server
+- Dynamic version reading from package.json
+- ESLint configuration for TypeScript linting
+
+**Fixed**
+- Fixed TypeScript module resolution errors
+- Fixed test command to continue gracefully when packages have no tests
+- Improved error handling and Windows compatibility
 
 ## License
 

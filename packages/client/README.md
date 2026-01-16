@@ -302,6 +302,91 @@ npm run typecheck
 npm run lint
 ```
 
+## CLI Tool
+
+ScriptDB also provides a CLI tool for server management:
+
+```bash
+# Install CLI globally
+npm install -g @scriptdb/cli
+
+# Start server in foreground
+scriptdb start
+
+# Start server in background (daemon mode with PM2)
+scriptdb start -d
+
+# Check server status
+scriptdb status
+
+# View real-time logs
+scriptdb logs
+
+# Monitor performance
+scriptdb monit
+
+# Stop server
+scriptdb stop
+
+# Restart server
+scriptdb restart -d
+
+# Install packages to ScriptDB
+scriptdb add lodash
+scriptdb add axios express
+
+# Install packages locally
+scriptdb add --local lodash
+```
+
+### CLI Commands
+
+- `scriptdb start [-d]` - Start the ScriptDB server (`-d` for daemon mode)
+- `scriptdb stop` - Stop the running server
+- `scriptdb restart [-d]` - Restart the server
+- `scriptdb status` - Check server status and view metrics
+- `scriptdb logs` - View real-time logs
+- `scriptdb monit` - Monitor performance (CPU, memory, uptime)
+- `scriptdb shell` - Start interactive shell
+- `scriptdb add <package> [--local]` - Install packages
+- `scriptdb remove <package> [--local]` - Remove packages
+
+### Configuration
+
+The CLI reads configuration from `~/.scriptdb/config.json`:
+
+```json
+{
+  "host": "localhost",
+  "port": 1234,
+  "users": [
+    {
+      "username": "admin",
+      "password": "your-password",
+      "hash": false
+    }
+  ],
+  "folder": "databases",
+  "secure": false
+}
+```
+
+## Changelog
+
+### 1.0.8 (2025-01-16)
+
+**Added**
+- Native `scriptdb logs` command to view real-time logs
+- Native `scriptdb monit` command to monitor performance
+- Native `scriptdb restart` command to restart the server
+- Native `scriptdb stop` command to stop the server
+- Dynamic version reading from package.json
+
+**Fixed**
+- Fixed TypeScript module resolution errors
+- Fixed test command to continue gracefully when packages have no tests
+- Improved error handling and Windows compatibility
+
 ## License
 
 MIT
