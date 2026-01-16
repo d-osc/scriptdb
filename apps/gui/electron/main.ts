@@ -8,10 +8,12 @@ const url = require('url')
 
 let mainWindow: BrowserWindowType | null = null
 
-const isDevelopment = process.env.NODE_ENV !== 'production'
+// Check if running in development or production
+// electron-builder sets process.env.NODE_ENV='production' during build
+const isDevelopment = process.defaultApp || /[\\/]electron/.test(process.execPath || '')
 
 function createWindow() {
-  mainWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 800,
@@ -19,30 +21,51 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js')
+      preload: path.join(__dirname, 'preload.js'),
+      webSecurity: true
     },
-    icon: path.join(__dirname, '../assets/icon.png'),
+    icon: path.join(__dirname, '../assets/icon.png'), // This will be resolved during build
     title: 'ScriptDB',
     backgroundColor: '#1e1e1e',
     autoHideMenuBar: true
   })
 
+  mainWindow = window
+
+  // ตั้งค่า CSP
+  window.webContents.session.webRequest.onHeadersReceived((details: any, callback: (options: any) => void) => {
+    callback({
+      responseHeaders: {
+        ...details.responseHeaders,
+        'Content-Security-Policy': [
+          "default-src 'self'; " +
+          "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; " +
+          "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " +
+          "connect-src 'self' ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* https://cdnjs.cloudflare.com; " +
+          "img-src 'self' data: https:; " +
+          "font-src 'self' data: https://cdnjs.cloudflare.com; " +
+          "worker-src 'self' blob:;"
+        ]
+      }
+    });
+  });
+
   if (isDevelopment) {
     // Development mode: load from dev server
-    mainWindow.loadURL('http://localhost:5173')
-    mainWindow.webContents.openDevTools()
+    window.loadURL('http://localhost:3000')
+    window.webContents.openDevTools()
   } else {
     // Production mode: load from built files
-    mainWindow.loadURL(
+    window.loadURL(
       url.format({
-        pathname: path.join(__dirname, '../dist/index.html'),
+        pathname: path.join(__dirname, '../index.html'),
         protocol: 'file:',
         slashes: true
       })
     )
   }
 
-  mainWindow.on('closed', () => {
+  window.on('closed', () => {
     mainWindow = null
   })
 }

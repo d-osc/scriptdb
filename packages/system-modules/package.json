@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/system-modules",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "System module resolver for script database",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

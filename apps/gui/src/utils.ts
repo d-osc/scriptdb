@@ -9,17 +9,88 @@ export function sanitizeDatabaseName(name: string): string {
 }
 
 /**
- * Check if a database name needs sanitization and confirm with user
+ * Show prompt dialog using custom dialog or native prompt as fallback
  */
-export function confirmSanitizedName(original: string, sanitized: string): boolean {
-  if (sanitized === original) return true
+export function showPrompt(
+  message: string,
+  defaultValue: string,
+  onConfirm: (value: string) => void,
+  dialogCallbacks?: DialogCallbacks
+): void {
+  if (dialogCallbacks) {
+    dialogCallbacks.showInput({
+      title: 'Input',
+      message,
+      value: defaultValue,
+      onConfirm
+    })
+  } else {
+    // Fallback to native prompt
+    const result = prompt(message, defaultValue)
+    if (result !== null) {
+      onConfirm(result)
+    }
+  }
+}
 
-  return confirm(
+/**
+ * Dialog callbacks for showing confirmation and input dialogs
+ */
+export interface DialogCallbacks {
+  showConfirm: (params: {
+    title: string
+    message: string
+    onConfirm: () => void
+    onCancel?: () => void
+  }) => void
+  showInput: (params: {
+    title: string
+    message: string
+    value: string
+    placeholder?: string
+    onConfirm: (value: string) => void
+    onCancel?: () => void
+  }) => void
+}
+
+/**
+ * Check if a database name needs sanitization and confirm with user
+ * Returns true if sanitized name matches original, otherwise shows dialog
+ * Returns false if dialog was shown (caller should wait for callback)
+ */
+export function confirmSanitizedName(
+  original: string,
+  sanitized: string,
+  onConfirm: () => void,
+  onCancel?: () => void,
+  dialogCallbacks?: DialogCallbacks
+): boolean {
+  if (sanitized === original) {
+    onConfirm()
+    return true
+  }
+
+  if (dialogCallbacks) {
+    dialogCallbacks.showConfirm({
+      title: 'Sanitize Database Name?',
+      message: `Database names can only contain letters, numbers, hyphens, and underscores.\n\nOriginal: "${original}"\nSanitized: "${sanitized}"\n\nContinue with sanitized name?`,
+      onConfirm,
+      onCancel
+    })
+    return false // Dialog was shown, don't proceed yet
+  }
+
+  // Fallback to native confirm if no dialog callbacks provided
+  const confirmed = confirm(
     `Database names can only contain letters, numbers, hyphens, and underscores.\n\n` +
     `Original: "${original}"\n` +
     `Sanitized: "${sanitized}"\n\n` +
     `Continue with sanitized name?`
   )
+  if (confirmed) {
+    onConfirm()
+  }
+  return confirmed
 }
 
 /**

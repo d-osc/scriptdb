@@ -455,7 +455,7 @@ function ensureScriptDBDir() {
   if (!existsSync(PACKAGE_JSON)) {
     const packageJsonContent = {
       "name": "scriptdb-workspace",
-      "version": "1.0.8",
+      "version": "1.0.9",
       "description": "ScriptDB workspace for custom scripts, services, and databases",
       "private": true,
       "devDependencies": {

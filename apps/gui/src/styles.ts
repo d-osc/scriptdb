@@ -3,6 +3,93 @@ import { CreateStyle } from 'elit/style'
 // Application styles
 const css = new CreateStyle()
 
+// Global styles
+css.add({
+  // Root variables
+  ':root': {
+    fontFamily: 'Inter, system-ui, Avenir, Helvetica, Arial, sans-serif',
+    lineHeight: 1.5,
+    fontWeight: 400,
+    color: 'rgba(255, 255, 255, 0.87)',
+    backgroundColor: '#242424',
+    fontSynthesis: 'none',
+    textRendering: 'optimizeLegibility',
+    WebkitFontSmoothing: 'antialiased',
+    MozOsxFontSmoothing: 'grayscale'
+  },
+
+  // Global reset
+  '*': {
+    margin: 0,
+    padding: 0,
+    boxSizing: 'border-box'
+  },
+
+  // HTML & Body
+  'html, body': {
+    margin: 0,
+    padding: 0,
+    width: '100%',
+    height: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#242424',
+    color: 'rgba(255, 255, 255, 0.87)'
+  },
+
+  'body': {
+    display: 'flex',
+    minWidth: '320px',
+    minHeight: '100vh'
+  },
+
+  // Root container
+  '#root': {
+    width: '100%',
+    height: '100vh',
+    overflow: 'hidden',
+    backgroundColor: '#242424',
+    display: 'flex',
+    flexDirection: 'column'
+  },
+
+  // Default button styles
+  'button': {
+    borderRadius: '8px',
+    border: '1px solid transparent',
+    padding: '0.6em 1.2em',
+    fontSize: '1em',
+    fontWeight: 500,
+    fontFamily: 'inherit',
+    backgroundColor: '#1a1a1a',
+    cursor: 'pointer',
+    transition: 'border-color 0.25s'
+  },
+
+  'button:hover': {
+    borderColor: '#646cff'
+  },
+
+  'button:focus, button:focus-visible': {
+    outline: '4px auto -webkit-focus-ring-color'
+  },
+
+  // Default input styles
+  'input, textarea': {
+    backgroundColor: '#1a1a1a',
+    border: '1px solid #333',
+    borderRadius: '4px',
+    padding: '0.5em',
+    color: 'rgba(255, 255, 255, 0.87)',
+    fontFamily: 'inherit',
+    fontSize: '1em'
+  },
+
+  'input:focus, textarea:focus': {
+    outline: 'none',
+    borderColor: '#646cff'
+  }
+})
+
 css.add({
   '.app': {
     display: 'flex',
@@ -25,139 +112,133 @@ css.add({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0, 0, 0, 0.8)',
+    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 1000,
-    backdropFilter: 'blur(4px)'
+    zIndex: 1000
   },
 
   '.connection-modal': {
-    backgroundColor: '#1e1e1e',
-    borderRadius: '12px',
-    padding: '2.5rem',
-    maxWidth: '600px',
+    backgroundColor: '#252526',
+    borderRadius: '8px',
+    padding: '2rem',
+    maxWidth: '480px',
     width: '90%',
-    boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
-    border: '1px solid #333'
+    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
+    border: '1px solid #3c3c3c'
   },
 
   '.modal-header': {
     textAlign: 'center',
-    marginBottom: '2rem'
-  },
-
-  '.modal-header svg': {
-    color: '#4caf50',
-    marginBottom: '1rem'
+    marginBottom: '1.5rem'
   },
 
   '.modal-header h1': {
-    fontSize: '2rem',
+    fontSize: '1.5rem',
     marginBottom: '0.5rem',
-    fontWeight: 600
+    fontWeight: 500,
+    color: '#ffffff'
   },
 
   '.modal-header p': {
     color: 'rgba(255, 255, 255, 0.6)',
-    fontSize: '0.95rem'
+    fontSize: '0.875rem',
+    margin: 0
   },
 
   '.connection-form': {
     display: 'flex',
     flexDirection: 'column',
-    gap: '1.5rem'
+    gap: '1rem'
   },
 
   '.form-section': {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem'
+    gap: '0.375rem'
   },
 
   '.form-section label': {
-    fontWeight: 500,
-    fontSize: '0.9rem',
-    color: 'rgba(255, 255, 255, 0.8)'
+    fontWeight: 400,
+    fontSize: '0.813rem',
+    color: 'rgba(255, 255, 255, 0.7)'
   },
 
-  '.form-section input': {
-    padding: '0.75rem 1rem',
-    fontSize: '1rem',
-    borderRadius: '6px'
+  '.form-section input[type="text"], .form-section input[type="password"], .form-section input[type="number"]': {
+    padding: '0.5rem 0.75rem',
+    fontSize: '0.875rem',
+    borderRadius: '4px',
+    backgroundColor: '#3c3c3c',
+    border: '1px solid #3c3c3c',
+    color: '#ffffff',
+    outline: 'none',
+    transition: 'border-color 0.15s'
   },
 
-  '.connection-string': {
+  '.form-section input[type="text"]:focus, .form-section input[type="password"]:focus, .form-section input[type="number"]:focus': {
+    borderColor: '#007acc'
+  },
+
+  '.form-section input[type="text"]::placeholder, .form-section input[type="password"]::placeholder, .form-section input[type="number"]::placeholder': {
+    color: 'rgba(255, 255, 255, 0.4)'
+  },
+
+  '.form-section .checkbox-label': {
     display: 'flex',
     alignItems: 'center',
-    backgroundColor: '#2a2a2a',
-    border: '1px solid #333',
-    borderRadius: '6px',
-    overflow: 'hidden'
+    gap: '0.5rem',
+    cursor: 'pointer',
+    fontWeight: 400,
+    fontSize: '0.875rem',
+    color: 'rgba(255, 255, 255, 0.85)',
+    userSelect: 'none'
   },
 
-  '.connection-string .protocol': {
-    padding: '0.75rem 1rem',
-    backgroundColor: '#1a1a1a',
-    borderRight: '1px solid #333',
-    color: '#4caf50',
-    fontFamily: "'Courier New', monospace",
-    fontWeight: 600
-  },
-
-  '.connection-string input': {
-    flex: 1,
-    border: 'none',
-    background: 'transparent',
-    padding: '0.75rem 1rem',
-    outline: 'none'
+  '.form-section .checkbox-label input[type="checkbox"]': {
+    width: '16px',
+    height: '16px',
+    cursor: 'pointer',
+    accentColor: '#007acc'
   },
 
   '.form-row': {
     display: 'grid',
-    gridTemplateColumns: '2fr 1fr',
-    gap: '1rem'
+    gridTemplateColumns: '1fr 100px',
+    gap: '0.75rem'
   },
 
-  '.auth-toggle': {
+  '.auth-fields': {
     display: 'flex',
-    alignItems: 'center',
-    gap: '0.5rem',
-    padding: '0.5rem 0'
-  },
-
-  '.auth-toggle input[type="checkbox"]': {
-    width: 'auto',
-    margin: 0
+    flexDirection: 'column',
+    gap: '1rem',
+    marginTop: '0.25rem'
   },
 
   '.form-actions': {
-    marginTop: '1rem',
-    display: 'flex',
-    gap: '1rem'
+    marginTop: '0.5rem'
   },
 
   '.btn-primary': {
-    flex: 1,
-    padding: '0.875rem 1.5rem',
-    backgroundColor: '#4caf50',
-    color: 'white',
+    width: '100%',
+    padding: '0.625rem 1rem',
+    backgroundColor: '#0e639c',
+    color: '#ffffff',
     border: 'none',
-    borderRadius: '6px',
-    fontSize: '1rem',
-    fontWeight: 600,
+    borderRadius: '4px',
+    fontSize: '0.875rem',
+    fontWeight: 500,
     cursor: 'pointer',
-    transition: 'background-color 0.2s'
+    transition: 'background-color 0.15s'
   },
 
   '.btn-primary:hover:not(:disabled)': {
-    backgroundColor: '#45a049'
+    backgroundColor: '#1177bb'
   },
 
   '.btn-primary:disabled': {
-    backgroundColor: '#2a2a2a',
-    color: 'rgba(255, 255, 255, 0.4)',
+    backgroundColor: '#3c3c3c',
+    color: 'rgba(255, 255, 255, 0.5)',
     cursor: 'not-allowed'
   },
 
@@ -281,6 +362,29 @@ css.add({
     color: '#66bb6a'
   },
 
+  '.sidebar-search': {
+    padding: '0.5rem 1rem'
+  },
+
+  '.search-input': {
+    width: '100%',
+    padding: '0.5rem',
+    backgroundColor: '#1a1a1a',
+    border: '1px solid #333',
+    borderRadius: '4px',
+    color: 'rgba(255, 255, 255, 0.87)',
+    fontSize: '0.875rem'
+  },
+
+  '.search-input:focus': {
+    outline: 'none',
+    borderColor: '#646cff'
+  },
+
+  '.search-input::placeholder': {
+    color: 'rgba(255, 255, 255, 0.4)'
+  },
+
   '.database-tree': {
     padding: '0.5rem',
     overflowY: 'auto',
@@ -379,6 +483,11 @@ css.add({
   '.db-name': {
     flex: 1,
     fontSize: '0.9rem'
+  },
+
+  '.highlight': {
+    color: '#4fc3f7',
+    fontWeight: 600
   },
 
   '.db-actions': {
@@ -642,6 +751,101 @@ css.add({
     overflow: 'hidden'
   },
 
+  // Editor Groups (Split View)
+  '.editor-groups': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden'
+  },
+
+  '.editor-groups.layout-horizontal': {
+    flexDirection: 'row',
+    gap: '1px'
+  },
+
+  '.editor-groups.layout-vertical': {
+    flexDirection: 'column',
+    gap: '1px'
+  },
+
+  '.editor-group': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    backgroundColor: '#1e1e1e',
+    position: 'relative'
+  },
+
+  '.editor-group-wrapper': {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100%',
+    width: '100%',
+    position: 'relative'
+  },
+
+  '.split-overlay': {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    pointerEvents: 'none',
+    zIndex: 1000
+  },
+
+  '.split-zone': {
+    position: 'absolute',
+    backgroundColor: 'rgba(0, 120, 212, 0.1)',
+    border: '2px dashed rgba(0, 120, 212, 0.5)',
+    pointerEvents: 'all',
+    transition: 'background-color 0.15s ease, border-color 0.15s ease'
+  },
+
+  '.split-zone:hover': {
+    backgroundColor: 'rgba(0, 120, 212, 0.2)',
+    borderColor: 'rgba(0, 120, 212, 0.8)'
+  },
+
+  '.split-left': {
+    top: 0,
+    left: 0,
+    bottom: 0,
+    width: '20%'
+  },
+
+  '.split-right': {
+    top: 0,
+    right: 0,
+    bottom: 0,
+    width: '20%'
+  },
+
+  '.split-top': {
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '20%'
+  },
+
+  '.split-bottom': {
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: '20%'
+  },
+
+  '.split-center': {
+    top: '20%',
+    left: '20%',
+    right: '20%',
+    bottom: '20%',
+    border: '2px dashed rgba(0, 120, 212, 0.3)',
+    backgroundColor: 'rgba(0, 120, 212, 0.05)'
+  },
+
   // Bottom Bar
   '.bottom-bar': {
     position: 'fixed',
@@ -742,10 +946,14 @@ css.add({
 
   // Output Panel
   '.output-panel': {
-    position: 'relative',
+    position: 'fixed',
+    bottom: 0,
+    left: 0,
+    right: 0,
     borderTop: '1px solid #333',
     display: 'flex',
-    flexDirection: 'column'
+    flexDirection: 'column',
+    zIndex: 50
   },
 
   '.resize-bar': {
@@ -1159,13 +1367,6 @@ css.add({
 
   '.shell-input:focus': {
     borderColor: '#4caf50'
-  },
-
-  // Auth fields
-  '.auth-fields': {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '1rem'
   },
 
   // Empty state

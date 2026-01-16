@@ -1990,16 +1990,12 @@ export class Protocal {
         if (this.users && Array.isArray(this.users) && this.users.length > 0) {
           const u: User = this.users[0] || { username: "" };
           const uname = u.username || null;
-          // Show password if available (plain text only)
-          const pwd =
-            typeof u.password === "string" && u.password
-              ? u.password
-              : null;
-          if (uname && pwd) {
+          // Mask password with asterisks for security
+          if (uname && typeof u.password === "string" && u.password) {
             cred =
               encodeURIComponent(String(uname)) +
               ":" +
-              encodeURIComponent(String(pwd)) +
+              "*****" +
               "@";
           } else if (uname) {
             cred = encodeURIComponent(String(uname)) + "@";

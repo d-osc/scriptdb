@@ -1,26 +1,29 @@
 {
   "name": "@scriptdb/gui",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "ScriptDB GUI Application",
-  "main": "electron/main.js",
+  "author": "ScriptDB",
+  "main": "dist/electron/main.js",
   "scripts": {
     "dev": "elit dev",
     "build": "tsc && elit build",
-    "build:electron": "bun run build && bun run build:electron:main",
-    "build:electron:main": "tsc -p tsconfig.electron.json",
-    "electron": "cross-env NODE_ENV=development electron .",
-    "electron:dev": "concurrently \"bun run dev\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=development electron .\"",
-    "pack": "electron-builder --dir",
-    "dist": "bun run build:electron && electron-builder",
-    "dist:win": "bun run build:electron && electron-builder --win",
-    "dist:mac": "bun run build:electron && electron-builder --mac",
-    "dist:linux": "bun run build:electron && electron-builder --linux",
+    "build:web": "elit build",
+    "build:electron": "bun run build:web && bun run build:electron:main",
+    "build:electron:main": "cross-env NODE_ENV=production tsc -p tsconfig.electron.json",
+    "electron": "cross-env NODE_ENV=production electron .",
+    "electron:dev": "concurrently \"bun run dev\" \"wait-on http://localhost:5173 && cross-env NODE_ENV=production electron .\"",
+    "pack": "cross-env NODE_ENV=production electron-builder --dir",
+    "dist": "bun run build:electron && cross-env NODE_ENV=production electron-builder",
+    "dist:win": "bun run build:electron && cross-env NODE_ENV=production electron-builder --win",
+    "dist:mac": "bun run build:electron && cross-env NODE_ENV=production electron-builder --mac",
+    "dist:linux": "bun run build:electron && cross-env NODE_ENV=production electron-builder --linux",
     "preview": "elit preview",
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@scriptdb/browser-client": "workspace:*",
     "@scriptdb/client": "workspace:*",
-    "elit": "^3.0.6",
+    "elit": "^3.1.5",
     "events": "^3.3.0",
     "monaco-editor": "^0.52.0"
   },
@@ -42,6 +45,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "assets/**/*",
       "package.json"
     ],
     "win": {
@@ -49,7 +53,9 @@
         "nsis",
         "portable"
       ],
-      "icon": "assets/icon.ico"
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false,
+      "signDlls": false
     },
     "mac": {
       "target": [

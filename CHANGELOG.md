@@ -5,6 +5,54 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2025-01-17
+
+### Added
+- **Custom Dialog System** - Replaced all native `alert()`, `confirm()`, and `prompt()` dialogs with custom components
+  - `Dialog` component for confirmations and alerts with 4 types: error, warning, info, success
+  - `InputDialog` component for user input with keyboard support (Enter to confirm)
+  - Smooth animations with bounce effects, backdrop blur, and slide transitions
+  - Button hover/click animations with lift effect and dynamic shadows
+  - Input field focus animations with glow effects in InputDialog
+- **Monaco Editor Minimap** - Enabled minimap for better code navigation
+- **Enhanced Dialog Animations**
+  - Overlay fade-in/out with backdrop blur effect (0-4px)
+  - Container scale animation (0.85→1) with spring easing
+  - Slide-up animation (20px→0) for smooth entrance
+  - Button lift effect on hover (-1px translateY)
+  - Dynamic box shadows on button hover/click
+  - Input focus ring with 3px glow and background color change
+- **Dialog Callback System** - Created `DialogCallbacks` interface for showing dialogs from utility functions
+- **Helper Functions** - Added `showPrompt()`, `confirmSanitizedName()`, and dialog state helpers
+
+### Changed
+- **Password Security** - Masked passwords in connection URIs using regex replacement
+- **Tab Close Confirmation** - Replaced native confirm with custom dialog for unsaved changes
+- **Database Name Sanitization** - All confirmation dialogs now use custom dialogs
+- **Enter Key Support** - Added Enter key to trigger Connect button in connection modal
+- **Context Menu Behavior** - Fixed "Save to Database" menu item to properly close menu after clicking
+
+### Fixed
+- Fixed dialog overlay not disappearing after closing (CSS-based show/hide instead of conditional rendering)
+- Fixed type import errors by using `import type { State } from 'elit'`
+- Fixed context menu persistence when clicking "Save to Database"
+
+## [1.0.9] - 2025-01-17
+
+### Changed
+- Reverted split editor feature in GUI, returning to simple single-editor design
+- Simplified editor architecture by removing EditorGroup component
+- Removed `EditorGroup` and `EditorLayout` types from types.ts
+- Updated EditorContainer to use simple tabs instead of editor groups
+
+### Fixed
+- Fixed type mismatches caused by partial split editor revert
+- Cleaned up unused imports and variables across components
+- Fixed bcrypt worker ModuleNotFound error by copying worker files from server package to CLI dist directory during build
+- Added copy-workers.cjs script to handle worker file copying across platforms
+- Updated CLI build script to automatically include worker files in bundled output
+- Masked passwords in connection URIs displayed in server console and GUI header for security
+
 ## [1.0.8] - 2025-01-16
 
 ### Added
