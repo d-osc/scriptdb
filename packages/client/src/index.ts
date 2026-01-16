@@ -244,8 +244,8 @@ export class ScriptDBClient {
             parsed.password = "";
             this.uri = parsed.toString();
         } catch (e) {
-            // fallback to normalized
-            this.uri = normalized;
+            // fallback to original uri
+            this.uri = uri;
         }
         this.host = parsed.hostname || "localhost";
         this.port = parsed.port ? parseInt(parsed.port, 10) : 1234;
@@ -388,6 +388,14 @@ export class ScriptDBClient {
                 return reject(error);
             }
 
+            // Guard against client not being set (shouldn't happen, but TypeScript needs it)
+            if (!this.client) {
+                const error = new Error("Failed to create client socket");
+                this.logger?.error?.("Connection failed", error.message);
+                this._connecting = null;
+                return reject(error);
+            }
+
             // attach top-level handlers for errors/close to trigger reconnect logic
             const onError = (err: Error) => {
                 this.logger?.error?.(
@@ -404,7 +412,7 @@ export class ScriptDBClient {
             this.client.on("error", onError);
             this.client.on("close", onClose);
             // socket timeouts
-            if (this.socketTimeout > 0) {
+            if (this.socketTimeout > 0 && this.client) {
                 this.client.setTimeout(this.socketTimeout);
                 this.client.on("timeout", () => {
                     this.logger?.warn?.("Socket timeout, destroying connection");

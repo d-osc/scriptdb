@@ -78,7 +78,27 @@ export async function server(): Promise<void> {
         const allowed: Partial<Config> = {};
         if (typeof parsedConfig.host === 'string') allowed.host = parsedConfig.host;
         if (parsedConfig.port !== undefined) allowed.port = parsedConfig.port;
-        if (parsedConfig.users !== undefined) allowed.users = parsedConfig.users;
+        if (parsedConfig.users !== undefined) {
+          // Normalize users to User[] format
+          if (Array.isArray(parsedConfig.users)) {
+            if (parsedConfig.users.length === 0) {
+              allowed.users = [];
+            } else if (typeof parsedConfig.users[0] === 'string') {
+              // string[] format: convert to User[] with hash=false
+              allowed.users = (parsedConfig.users as string[]).map((username: string) => ({
+                username,
+                password: '',
+                hash: false
+              }));
+            } else {
+              // Already User[] format
+              allowed.users = parsedConfig.users as User[];
+            }
+          } else {
+            // Single User object, wrap in array
+            allowed.users = [parsedConfig.users as User];
+          }
+        }
         if (typeof parsedConfig.folder === 'string') allowed.folder = parsedConfig.folder;
         if (typeof parsedConfig.secure === 'boolean') allowed.secure = parsedConfig.secure;
         config = { ...config, ...allowed };
@@ -152,13 +172,18 @@ export async function server(): Promise<void> {
   }
 
   // Initialize Storage with git at basePath (not baseDir)
-  let storage: Storage;
+  let storage: Storage | null = null;
   try {
     storage = new Storage(baseDir, basePath); // Pass basePath as gitRoot
     await storage.initialize();
     console.log(`Storage initialized at ${baseDir} (git at ${basePath})`);
   } catch (err) {
     exitWithError("Failed to initialize Storage", err);
+  }
+
+  // Ensure storage was initialized
+  if (!storage) {
+    exitWithError("Storage was not initialized");
   }
 
   let scriptDBServer: any;
