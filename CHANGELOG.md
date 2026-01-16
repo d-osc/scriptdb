@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Native `scriptdb restart` command to restart the server (replaces `pm2 restart scriptdb`)
 - Native `scriptdb stop` command to stop the server (replaces `pm2 stop scriptdb`)
 - Dynamic version reading from package.json (no longer hardcoded)
+- ESLint configuration for TypeScript linting across all packages
 
 ### Changed
 - Improved log streaming with `tail -f` for real-time log viewing
