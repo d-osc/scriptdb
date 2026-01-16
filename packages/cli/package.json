@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/cli",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "CLI tool to start and manage ScriptDB server",
   "type": "module",
   "bin": {

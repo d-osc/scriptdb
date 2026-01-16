@@ -1,6 +1,6 @@
 {
   "name": "script-db",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "A monorepo for script database management",
   "private": true,
   "workspaces": [

@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/browser-client",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "Client module resolver for script database",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

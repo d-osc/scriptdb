@@ -6,7 +6,7 @@ import Storage from "@scriptdb/storage";
 
 const pkgData: string = `{
   "name": "scriptdb-workspace",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "ScriptDB workspace for custom scripts, services, and databases",
   "private": true,
   "devDependencies": {
@@ -53,6 +53,7 @@ const tsconfigData: string = `
 const dotGitignoreData: string = `
 # Ignore all files in this directory
 node_modules/
+bin/
 `;
 
 const ecosystemData: string = `
