@@ -299,6 +299,13 @@ export class WebSocketProxy {
           result = await client.execute({ action: 'get-info' });
           break;
 
+        case 'get-db':
+          result = await client.execute({
+            action: 'get-db',
+            data: { databaseName: payload.databaseName }
+          });
+          break;
+
         case 'shell-command':
           // Execute shell command on server
           result = await this.executeShellCommand(payload.command);

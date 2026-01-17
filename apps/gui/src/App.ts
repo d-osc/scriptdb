@@ -23,6 +23,7 @@ import {
 } from './database'
 import {
   createNewTab as createNewTabFn,
+  createTabForDatabase,
   closeTab as closeTabFn,
   switchTab as switchTabFn,
   renameTab as renameTabFn,
@@ -433,7 +434,7 @@ function App() {
   }
 
   const switchTab = (tabId: string) => {
-    switchTabFn(tabId, tabs, activeTabId, selectedDb, editorInstance)
+    switchTabFn(tabId, tabs, activeTabId, selectedDb, editorInstance, client.value)
   }
 
   const renameTab = async (tabId: string) => {
@@ -726,52 +727,7 @@ function App() {
         return
       }
 
-      const existingTab = tabs.value.find(t => t.database === dbName)
-      if (existingTab) {
-        switchTab(existingTab.id)
-        return
-      }
-
-      const readScript = `console.log(read('${dbName}'))`
-
-      let content = `// Database: ${dbName}\n// Write your script here\n// Example: await db.get('key')\n`
-
-      try {
-        const result = await c.run(readScript, dbName)
-
-        if (typeof result === 'string') {
-          content = result
-        } else if (result && typeof result === 'object') {
-          if (result.logs && Array.isArray(result.logs) && result.logs.length > 0) {
-            const logEntry = result.logs[0]
-            if (logEntry && typeof logEntry === 'object' && logEntry.args && Array.isArray(logEntry.args) && logEntry.args.length > 0) {
-              content = logEntry.args[0]
-            } else if (typeof logEntry === 'string') {
-              content = logEntry
-            }
-          }
-          else if (result.namespace && typeof result.namespace === 'object') {
-            const keys = Object.keys(result.namespace)
-            if (keys.length > 0) {
-              content = result.namespace[keys[0]]
-            }
-          }
-        }
-      } catch (error) {
-        console.error('Failed to load database content:', error)
-      }
-
-      const newId = `tab-${Date.now()}`
-      const newTab: EditorTab = {
-        id: newId,
-        label: dbName,
-        content,
-        database: dbName,
-        isDirty: false
-      }
-
-      tabs.value = [...tabs.value, newTab]
-      switchTab(newId)
+      await createTabForDatabase(tabs, selectedDb, activeTabId, editorInstance, c, dbName)
     } catch (error) {
       console.error('Error loading database in new tab:', error)
     }

@@ -1931,6 +1931,66 @@ export class Protocal {
               }
               break;
               
+            case "get-db":
+              console.log("get-db command", object);
+              try {
+                // Verify token first
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+
+                // Verify token
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
+                if (!decoded) throw new Error("Invalid token");
+
+                // Get database name
+                const databaseName = object.data?.databaseName;
+                if (!databaseName || typeof databaseName !== 'string') {
+                  throw new Error("Missing or invalid databaseName");
+                }
+
+                // Get database file content using storage
+                if (!this.storage) {
+                  throw new Error("Storage not available");
+                }
+
+                console.log(`Getting database: ${databaseName}`);
+
+                const result = await this.storage.getFile(`${databaseName}.ts`);
+
+                console.log('Storage getFile result:', result);
+
+                if (!result.success) {
+                  throw new Error(result.message);
+                }
+
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "SUCCESS",
+                  data: {
+                    success: true,
+                    databaseName,
+                    content: result.content || '',
+                    path: result.path
+                  },
+                });
+              } catch (err) {
+                console.error("get-db ERROR:", err);
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {
+                  console.error("Failed to send error response:", e);
+                }
+              }
+              break;
+
             case "save-db":
             case "update-db":
             case "get-info":

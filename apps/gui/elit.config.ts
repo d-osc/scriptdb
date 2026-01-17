@@ -1,6 +1,11 @@
 import { client } from './src/index';
 
 export default {
+  resolve: {
+    alias: {
+      '@scriptdb/browser-client': '../../packages/browser-client/dist/index.mjs',
+    },
+  },
   dev: {
      port: 3000,
     host: 'localhost',

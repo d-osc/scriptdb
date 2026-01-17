@@ -37,7 +37,7 @@ export function Header({ connected, uri, onDisconnect }: HeaderProps) {
     div({ class: 'header-left' },
       DatabaseIcon(24),
       h1('ScriptDB'),
-      span({ class: 'version-badge' }, 'v1.1.0')
+      span({ class: 'version-badge' }, 'v1.1.1')
     ),
     div({ class: 'header-center' },
       reactive(displayText, (text) => text ? span({ class: 'connection-info' }, text) : span())

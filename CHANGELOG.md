@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2025-01-17
+
+### Added
+- **Database Content Loading** - Added `get-db` action to retrieve database content
+  - `getDatabase()` method in browser-client for fetching database data
+  - Helper functions in GUI for loading and rendering database content
+  - `get-db` command handler in server protocol and WebSocket proxy
+
+### Changed
+- **Migrated Build System to tsup** - Replaced bun build + tsc with tsup for all packages
+  - Unified build process across all packages (browser-client, client, server, storage, system-modules, vm, cli)
+  - All packages now generate .js (CJS), .mjs (ESM), .d.ts (CJS types), .d.mts (ESM types) files
+  - Disabled incremental and composite compilation in tsconfig to work with tsup
+  - Added shebang fix script for CLI package to remove duplicate shebang lines
+
+### Fixed
+- Fixed duplicate shebang issue in CLI build by adding post-build script
+- Fixed missing `get-db` action type in client package
+- Fixed missing `get-db` case handler in WebSocket proxy
+- Fixed GUI dev server to use dist files instead of source files via alias config
+
 ## [1.1.0] - 2025-01-17
 
 ### Added

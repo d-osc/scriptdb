@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/browser-client",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Browser WebSocket client for ScriptDB",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
@@ -17,10 +17,7 @@
   ],
   "scripts": {
     "dev": "bun --watch src/index.ts",
-    "build": "bun build src/index.ts --outdir dist --target browser --format esm --splitting",
-    "build:cjs": "bun build src/index.ts --outdir dist --target browser --format cjs --outfile dist/index.js",
-    "build:types": "tsc --emitDeclarationOnly",
-    "build:all": "bun run build && bun run build:cjs && bun run build:types",
+    "build": "tsup",
     "typecheck": "tsc --noEmit",
     "clean": "rm -rf dist"
   },

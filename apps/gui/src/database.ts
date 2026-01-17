@@ -133,3 +133,19 @@ export async function loadDatabases(
     databases.value = []
   }
 }
+
+export async function loadDatabaseContent(
+  client: BrowserClient,
+  databaseName: string
+): Promise<string> {
+  try {
+    const result = await client.getDatabase(databaseName)
+    if (result?.success && result.content) {
+      return result.content
+    }
+    return `// Database: ${databaseName}\n// Not found or empty\nexport const ${databaseName} = {};`
+  } catch (error: any) {
+    console.error('Failed to load database content:', error)
+    return `// Database: ${databaseName}\n// Error loading: ${error.message}\nexport const ${databaseName} = {};`
+  }
+}

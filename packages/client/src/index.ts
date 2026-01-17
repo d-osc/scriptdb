@@ -3,7 +3,7 @@ import * as tls from "tls";
 import { URL } from "url";
 import * as crypto from "crypto";
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'shell-command' | 'string';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'string';
 
 interface DataOptions {
     code?: string | any;

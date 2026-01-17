@@ -19,8 +19,8 @@
     "forceConsistentCasingInFileNames": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "incremental": true,
-    "composite": true,
+    "incremental": false,
+    "composite": false,
     "types": ["node"]
   },
   "include": [

@@ -8,6 +8,52 @@ import type { EditorTab } from './types'
 import type { State } from 'elit'
 import { sanitizeDatabaseName, confirmSanitizedName, showPrompt, type DialogCallbacks } from './utils'
 import BrowserClient from '@scriptdb/browser-client'
+import { loadDatabaseContent } from './database'
+
+export async function createTabForDatabase(
+  tabs: State<EditorTab[]>,
+  _selectedDb: State<string>,
+  activeTabId: State<string>,
+  editorInstance: Monaco.editor.IStandaloneCodeEditor | null,
+  client: BrowserClient | null,
+  databaseName: string
+) {
+  // Check if tab for this database already exists
+  const existingTab = tabs.value.find(t => t.database === databaseName)
+  if (existingTab) {
+    // Switch to existing tab
+    activeTabId.value = existingTab.id
+    if (editorInstance) {
+      editorInstance.setValue(existingTab.content)
+    }
+    return
+  }
+
+  // Create new tab and load content
+  const newId = `tab-${Date.now()}`
+  let content = '// Write your script here\n'
+
+  if (client) {
+    try {
+      content = await loadDatabaseContent(client, databaseName)
+    } catch (error) {
+      console.error('Failed to load database content:', error)
+    }
+  }
+
+  const newTab: EditorTab = {
+    id: newId,
+    label: databaseName,
+    content,
+    database: databaseName,
+    isDirty: false
+  }
+  tabs.value = [...tabs.value, newTab]
+  activeTabId.value = newId
+  if (editorInstance) {
+    editorInstance.setValue(content)
+  }
+}
 
 export function createNewTab(
   tabs: State<EditorTab[]>,
@@ -69,12 +115,13 @@ export function canCloseTab(tabId: string, tabs: State<EditorTab[]>): boolean {
   return !tab?.isDirty // Can close if not dirty
 }
 
-export function switchTab(
+export async function switchTab(
   tabId: string,
   tabs: State<EditorTab[]>,
   activeTabId: State<string>,
   selectedDb: State<string>,
-  editorInstance: Monaco.editor.IStandaloneCodeEditor | null
+  editorInstance: Monaco.editor.IStandaloneCodeEditor | null,
+  client: BrowserClient | null
 ) {
   if (activeTabId.value === tabId) return
 
@@ -96,6 +143,14 @@ export function switchTab(
 
     // Update editor content
     if (newTab && editorInstance) {
+      // If this tab is associated with a database, load latest content
+      if (newTab.database && client) {
+        try {
+          newTab.content = await loadDatabaseContent(client, newTab.database)
+        } catch (error) {
+          console.error('Failed to load database content:', error)
+        }
+      }
       editorInstance.setValue(newTab.content)
     }
   } catch (error) {
