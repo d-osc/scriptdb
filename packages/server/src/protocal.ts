@@ -49,6 +49,10 @@ interface FileConfig {
   connectionTimeoutMs?: number;
   tlsOptions?: tls.TlsOptions;
   payloadSchema?: Record<string, string>;
+  ipFailWindowMs?: number;
+  maxLoginAttempts?: number;
+  lockDurationMs?: number;
+  enableIpLockout?: boolean;
 }
 
 interface LoginAttemptRecord {
@@ -90,6 +94,7 @@ interface ProtocalOptions {
   ipFailWindowMs?: number;
   maxLoginAttempts?: number;
   lockDurationMs?: number;
+  enableIpLockout?: boolean;
   maxMessageBytes?: number;
   maxMessagesPerConnection?: number;
   connectionTimeoutMs?: number;
@@ -165,6 +170,7 @@ export class Protocal {
   IP_FAIL_WINDOW_MS: number;
   MAX_LOGIN_ATTEMPTS: number;
   LOCK_DURATION_MS: number;
+  ENABLE_IP_LOCKOUT: boolean;
   MAX_MESSAGE_BYTES: number;
   MAX_MESSAGES_PER_CONNECTION: number;
   CONNECTION_TIMEOUT_MS: number;
@@ -339,9 +345,10 @@ export class Protocal {
     this.loginAttemptCache = new Map(); // username -> { attempts, lockedUntil, expiresAt }
     // per-IP attempts tracking to detect abusive IPs
     this.ipAttemptCache = new Map(); // ip -> { attempts, lockedUntil, expiresAt }
-    this.IP_FAIL_WINDOW_MS = options.ipFailWindowMs || 15 * 60 * 1000; // 15 minutes sliding window
-    this.MAX_LOGIN_ATTEMPTS = options.maxLoginAttempts || 5;
-    this.LOCK_DURATION_MS = options.lockDurationMs || 15 * 60 * 1000; // 15 minutes lockout
+    this.IP_FAIL_WINDOW_MS = options.ipFailWindowMs || fileConfig.ipFailWindowMs || 15 * 60 * 1000; // 15 minutes sliding window
+    this.MAX_LOGIN_ATTEMPTS = options.maxLoginAttempts || fileConfig.maxLoginAttempts || 5;
+    this.LOCK_DURATION_MS = options.lockDurationMs || fileConfig.lockDurationMs || 15 * 60 * 1000; // 15 minutes lockout
+    this.ENABLE_IP_LOCKOUT = options.enableIpLockout !== undefined ? options.enableIpLockout : (fileConfig.enableIpLockout !== undefined ? fileConfig.enableIpLockout : true);
     this.MAX_MESSAGE_BYTES = options.maxMessageBytes || 64 * 1024; // 64 KB per NDJSON message
     this.MAX_MESSAGES_PER_CONNECTION = options.maxMessagesPerConnection || 1000;
     
@@ -933,34 +940,36 @@ export class Protocal {
                 });
               }
 
-              // bump per-IP counter
-              const nowTs = Date.now();
-              const ipRec = this.ipAttemptCache.get(remoteIP) || {
-                attempts: 0,
-                lockedUntil: 0,
-                expiresAt: nowTs + this._attemptCacheTTL,
-              };
-              ipRec.attempts = (ipRec.attempts || 0) + 1;
-              ipRec.expiresAt = nowTs + this._attemptCacheTTL;
-              // if IP exceeds attempts threshold, lock it
-              if (ipRec.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-                ipRec.lockedUntil = nowTs + this.LOCK_DURATION_MS;
-                this.audit("ip.lockout", {
-                  ip: remoteIP,
-                  attempts: ipRec.attempts,
-                });
-              }
-              this.ipAttemptCache.set(remoteIP, ipRec);
-              if (ipRec.lockedUntil && ipRec.lockedUntil > nowTs) {
-                this.audit("ip.locked", { ip: remoteIP });
-                try {
-                  sendWithBackpressure({
-                    command: "login",
-                    message: "LOCKED_IP",
-                    data: null,
+              // bump per-IP counter (only if IP lockout is enabled)
+              if (this.ENABLE_IP_LOCKOUT) {
+                const nowTs = Date.now();
+                const ipRec = this.ipAttemptCache.get(remoteIP) || {
+                  attempts: 0,
+                  lockedUntil: 0,
+                  expiresAt: nowTs + this._attemptCacheTTL,
+                };
+                ipRec.attempts = (ipRec.attempts || 0) + 1;
+                ipRec.expiresAt = nowTs + this._attemptCacheTTL;
+                // if IP exceeds attempts threshold, lock it
+                if (ipRec.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+                  ipRec.lockedUntil = nowTs + this.LOCK_DURATION_MS;
+                  this.audit("ip.lockout", {
+                    ip: remoteIP,
+                    attempts: ipRec.attempts,
                   });
-                } catch (e) {}
-                break;
+                }
+                this.ipAttemptCache.set(remoteIP, ipRec);
+                if (ipRec.lockedUntil && ipRec.lockedUntil > nowTs) {
+                  this.audit("ip.locked", { ip: remoteIP });
+                  try {
+                    sendWithBackpressure({
+                      command: "login",
+                      message: "LOCKED_IP",
+                      data: null,
+                    });
+                  } catch (e) {}
+                  break;
+                }
               }
 
               // simple account lockout

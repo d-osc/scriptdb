@@ -6,7 +6,7 @@ import Storage from "@scriptdb/storage";
 
 const pkgData: string = `{
   "name": "scriptdb-workspace",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "description": "ScriptDB workspace for custom scripts, services, and databases",
   "private": true,
   "devDependencies": {
@@ -96,6 +96,10 @@ const configDefault = {
     GITHUB_URL: "",
     GITHUB_TOKEN: "",
     GITHUB_BRANCH: "main",
+    enableIpLockout: true,
+    ipFailWindowMs: 900000,
+    maxLoginAttempts: 5,
+    lockDurationMs: 900000,
     users: [
         {
             username: "admin",

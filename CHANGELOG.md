@@ -5,6 +5,20 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2025-01-17
+
+### Added
+- **IP Lockout Configuration** - Added configurable IP lockout system for failed login attempts
+  - `enableIpLockout` - Toggle IP lockout on/off (default: true)
+  - `ipFailWindowMs` - Time window for tracking failed attempts (default: 900000ms = 15 minutes)
+  - `maxLoginAttempts` - Maximum failed attempts before lockout (default: 5)
+  - `lockDurationMs` - How long to lock the IP/user (default: 900000ms = 15 minutes)
+- **Configurable Login Security** - All IP lockout settings can be configured in `~/.scriptdb/config.json`
+- **Default Config** - Added IP lockout settings to default config template
+
+### Changed
+- Bumped version to 1.1.0 across all packages
+
 ## [1.0.10] - 2025-01-17
 
 ### Added

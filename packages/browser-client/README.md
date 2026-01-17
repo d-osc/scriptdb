@@ -228,7 +228,7 @@ scriptdb shell
 
 ## Changelog
 
-### 1.0.9 (2025-01-16)
+### 1.1.0 (2025-01-16)
 
 **Added**
 - Native `scriptdb logs` command to view real-time logs
