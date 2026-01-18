@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2025-01-18
+
+### Added
+- **`execute()` method in BrowserClient** - Added low-level `execute()` method to browser-client
+  - Provides consistent API with ScriptDBClient for executing commands
+  - Supports concurrent requests via request ID mapping
+  - Public `sendRequest()` helper now delegates to `execute()`
+  - Internal `_sendRequest()` method handles the actual WebSocket communication
+
+### Changed
+- Refactored browser-client request handling to align with ScriptDBClient architecture
+  - `execute(message)` - Main public API for command execution
+  - `sendRequest(action, data)` - Convenience wrapper that calls `execute()`
+  - `_sendRequest(action, data)` - Private implementation
+
 ## [1.1.1] - 2025-01-17
 
 ### Added

@@ -38,10 +38,10 @@ interface Message {
 }
 
 const noopLogger: Logger = {
-  debug: () => {},
-  info: () => {},
-  warn: () => {},
-  error: () => {},
+  debug: () => { },
+  info: () => { },
+  warn: () => { },
+  error: () => { },
 };
 
 export class BrowserClient {
@@ -101,8 +101,8 @@ export class BrowserClient {
         // Always send login request (even with empty credentials for anonymous access)
         try {
           console.log('Sending login request with credentials:', { username: this.username || '', hasPassword: !!this.password, secure: this.secure });
-          await this.sendRequest('login', { 
-            username: this.username || '', 
+          await this.sendRequest('login', {
+            username: this.username || '',
             password: this.password || '',
             secure: this.secure
           });
@@ -197,9 +197,9 @@ export class BrowserClient {
   }
 
   /**
-   * Send request to proxy
+   * Send request to proxy (internal helper)
    */
-  private async sendRequest(action: Action, data: any = {}): Promise<any> {
+  private async _sendRequest(action: Action, data: any = {}): Promise<any> {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       throw new Error('Not connected');
     }
@@ -238,7 +238,7 @@ export class BrowserClient {
       if (pending.timer) clearTimeout(pending.timer);
       try {
         pending.reject(new Error("Disconnected"));
-      } catch (e) {}
+      } catch (e) { }
     });
     this._pending.clear();
   }
@@ -250,7 +250,7 @@ export class BrowserClient {
     if (this.ws) {
       try {
         this.ws.close();
-      } catch (e) {}
+      } catch (e) { }
       this.ws = null;
     }
     this._cleanup();
@@ -261,6 +261,24 @@ export class BrowserClient {
    */
   async disconnect(): Promise<void> {
     this.close();
+  }
+
+  /**
+   * Send request helper (for public API methods)
+   */
+  async sendRequest(action: Action, data: any = {}): Promise<any> {
+    return this.execute({ action, data });
+  }
+
+  /**
+   * Execute a command. Supports concurrent requests via request id mapping.
+   * Returns a Promise resolved with response.data or rejected on ERROR/timeout.
+   */
+  async execute(message: Message): Promise<any> {
+    if (!message.action) {
+      throw new Error('Action is required');
+    }
+    return this._sendRequest(message.action, message.data);
   }
 
   // ========== Public API Methods ==========
@@ -310,8 +328,44 @@ export class BrowserClient {
   /**
    * Execute code in a database
    */
-  async run(code: string, databaseName: string): Promise<any> {
-    return this.sendRequest('script-code', { code, databaseName });
+  async run(code: string | Function, databaseName: string): Promise<any> {
+    let stringCode: string;
+    if (typeof code === 'function') {
+      const funcStr = code.toString();
+      // ตัด arrow function หรือ function keyword และ opening brace ออก
+      const arrowMatch = funcStr.match(/^[\s]*\(?\s*\)?\s*=>\s*{?/);
+      const functionMatch = funcStr.match(/^[\s]*function\s*\(?[\w\s]*\)?\s*{/);
+      const match = arrowMatch || functionMatch;
+      const start = match ? match[0].length : 0;
+      const end = funcStr.lastIndexOf('}');
+      stringCode = funcStr.substring(start, end);
+      // Trim leading newline, spaces, and trailing
+      stringCode = stringCode.replace(/^[\s\r\n]+/, '').replace(/[\s\r\n]+$/, '');
+
+      // Transform import(aa).from("module") to import aa from "module"
+      stringCode = stringCode.replace(
+        /import\s*\(\s*([^)]+?)\s*\)\s*\.from\s*\(\s*(['"])([^'"]+)\2\s*\)/g,
+        (_, importArg, quote, modulePath) => {
+          // Check if importArg is wrapped in braces (destructuring)
+          const trimmed = importArg.trim();
+          if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+            // Destructuring: import({bb}) -> import { bb }
+            const inner = trimmed.slice(1, -1).trim();
+            return `import { ${inner} } from ${quote}${modulePath}${quote}`;
+          } else {
+            // Default: import(aa) -> import aa
+            return `import ${trimmed} from ${quote}${modulePath}${quote}`;
+          }
+        }
+      );
+
+      // Trim leading whitespace from each line
+      stringCode = stringCode.split('\n').map(line => line.trim()).join('\n').trim();
+    } else {
+      stringCode = code;
+    }
+
+    return this.sendRequest('script-code', { code: stringCode, databaseName });
   }
 
   /**

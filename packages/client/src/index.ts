@@ -314,7 +314,7 @@ export class ScriptDBClient {
             const rejectFn = this._rejectReadyFn;
             this._resolveReadyFn = null;
             this._rejectReadyFn = null;
-            
+
             process.nextTick(() => {
                 try {
                     rejectFn(err);
@@ -438,7 +438,7 @@ export class ScriptDBClient {
         this.buffer = Buffer.alloc(0);
 
         console.log("ScriptDBClient _setupListeners: frame mode:", this.frame);
-        
+
         // Parser depends on framing
         if (this.frame === "length-prefix") {
             // length-prefixed framing: [uint32BE length][payload]
@@ -641,7 +641,7 @@ export class ScriptDBClient {
     _handleMessage(msg: Message) {
         console.log('ScriptDBClient _handleMessage:', JSON.stringify(msg));
         console.log('ScriptDBClient _handleMessage msg.id:', msg.id, 'msg.action:', msg.action, 'msg.command:', (msg as any).command, 'msg.message:', msg.message);
-        
+
         // message with id for request/response mapping (check this FIRST)
         if (msg && typeof msg.id !== "undefined") {
             console.log('Handling message with id:', msg.id, 'action:', msg.action, 'message:', msg.message);
@@ -672,7 +672,7 @@ export class ScriptDBClient {
                     // Close the connection after receiving AUTH FAIL
                     try {
                         this.client?.end();
-                    } catch (e) {}
+                    } catch (e) { }
                     return reject(new Error(typeof errorMsg === 'string' ? errorMsg : "Authentication failed"));
                 }
             }
@@ -681,20 +681,20 @@ export class ScriptDBClient {
                 return resolve(msg.data);
             if ((msg.action === "script-code" || msg.command === "script-code") && msg.message === "ERROR")
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Server returned ERROR"));
-            
+
             // Handle create-db responses
             if (msg.action === "create-db" && msg.message === "SUCCESS")
                 return resolve(msg.data);
             if (msg.action === "create-db" && msg.message === "ERROR")
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Failed to create database"));
-            
+
             // Default: resolve for OK/SUCCESS, reject for ERROR
             if (msg.message === "OK" || msg.message === "SUCCESS") {
                 return resolve(msg.data);
             } else if (msg.message === "ERROR") {
                 return reject(new Error(typeof msg.data === 'string' ? msg.data : "Request failed"));
             }
-            
+
             return reject(new Error("Invalid response from server"));
         }
 
@@ -710,7 +710,7 @@ export class ScriptDBClient {
 
         return new Promise((resolve, reject) => {
             const id = this._nextId++;
-            const payload:Message = {
+            const payload: Message = {
                 id,
                 action: "login",
                 data: { username: this.username, password: this.password },
@@ -844,7 +844,7 @@ export class ScriptDBClient {
      * Execute a command. Supports concurrent requests via request id mapping.
      * Returns a Promise resolved with response.data or rejected on ERROR/timeout.
      */
-    async execute(payload:Message) {
+    async execute(payload: Message) {
         // wait until authenticated
         try {
             await this.ready;
@@ -963,28 +963,28 @@ export class ScriptDBClient {
         if (!this._connected && !this._authenticating) {
             return;
         }
-        
+
         // Check if we're disconnecting during authentication - likely an AUTH FAIL
         const wasAuthenticating = this._authenticating;
-        
+
         // cleanup pending requests
         this._pending.forEach((pending, id) => {
             if (pending.timer) clearTimeout(pending.timer);
-            
+
             // Defer rejection to next tick to allow outer promise chain to catch it
-            const errorMsg = wasAuthenticating 
+            const errorMsg = wasAuthenticating
                 ? "Authentication failed - credentials may be required"
                 : (err && err.message ? err.message : "Disconnected");
-            
+
             process.nextTick(() => {
                 try {
                     // Create Error here to avoid Bun logging it immediately
                     pending.reject(new Error(errorMsg));
-                } catch (e: any) { 
+                } catch (e: any) {
                     // Ignore - rejection already handled
                 }
             });
-            
+
             this._pending.delete(id);
         });
 
@@ -1111,8 +1111,43 @@ export class ScriptDBClient {
     /**
      * Execute code in a database
      */
-    async run(code: string, databaseName: string): Promise<any> {
-        return this.sendRequest('script-code', { code, databaseName });
+    async run(code: string|Function, databaseName: string): Promise<any> {
+        let stringCode: string;
+        if (typeof code === 'function') {
+            const funcStr = code.toString();
+            // ตัด arrow function หรือ function keyword และ opening brace ออก
+            const arrowMatch = funcStr.match(/^[\s]*\(?\s*\)?\s*=>\s*{?/);
+            const functionMatch = funcStr.match(/^[\s]*function\s*\(?[\w\s]*\)?\s*{/);
+            const match = arrowMatch || functionMatch;
+            const start = match ? match[0].length : 0;
+            const end = funcStr.lastIndexOf('}');
+            stringCode = funcStr.substring(start, end);
+            // Trim leading newline, spaces, and trailing
+            stringCode = stringCode.replace(/^[\s\r\n]+/, '').replace(/[\s\r\n]+$/, '');
+
+            // Transform import(aa).from("module") to import aa from "module"
+            stringCode = stringCode.replace(
+                /import\s*\(\s*([^)]+?)\s*\)\s*\.from\s*\(\s*(['"])([^'"]+)\2\s*\)/g,
+                (_, importArg, quote, modulePath) => {
+                    // Check if importArg is wrapped in braces (destructuring)
+                    const trimmed = importArg.trim();
+                    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+                        // Destructuring: import({bb}) -> import { bb }
+                        const inner = trimmed.slice(1, -1).trim();
+                        return `import { ${inner} } from ${quote}${modulePath}${quote}`;
+                    } else {
+                        // Default: import(aa) -> import aa
+                        return `import ${trimmed} from ${quote}${modulePath}${quote}`;
+                    }
+                }
+            );
+
+            // Trim leading whitespace from each line
+            stringCode = stringCode.split('\n').map(line => line.trim()).join('\n').trim();
+        } else {
+            stringCode = code;
+        }
+        return this.sendRequest('script-code', { code: stringCode, databaseName });
     }
 
     /**

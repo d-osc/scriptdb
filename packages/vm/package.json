@@ -1,6 +1,6 @@
 {
   "name": "@scriptdb/vm",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Virtual machine package for script database",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
