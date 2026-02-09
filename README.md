@@ -1,6 +1,9 @@
-# ScriptDB Monorepo
+# ScriptDB
 
-A powerful script database management system with a monorepo architecture using Bun as the package manager. ScriptDB provides a comprehensive solution for storing, managing, and executing TypeScript/JavaScript code snippets in a secure sandboxed environment.
+A powerful script database management system with a monorepo architecture. ScriptDB provides a comprehensive solution for storing, managing, and executing TypeScript/JavaScript code snippets in a secure sandboxed environment.
+
+[![Version](https://img.shields.io/badge/version-1.1.2-blue)](https://github.com/your-username/scriptdb)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ## Overview
 
@@ -9,20 +12,23 @@ ScriptDB is a modular system that allows you to create, store, update, and execu
 - **Secure Code Execution**: TypeScript/JavaScript code execution in a sandboxed VM
 - **Version Control**: Git-based storage with full version control capabilities
 - **Module System**: Dynamic module loading and resolution
-- **API Server**: RESTful API for managing scripts and databases
+- **WebSocket Server**: Real-time communication with bidirectional messaging
+- **GUI Application**: Browser-based code editor with Monaco Editor
+- **CLI Tools**: Command-line interface for server management
 - **Type Safety**: Full TypeScript support with type definitions
 
 ## Architecture
 
 ```
-script-db/
+scriptdb/
 ├── apps/                    # Applications
-│   └── api/                 # API server application
+│   ├── gui/                 # Browser-based GUI application
+│   ├── server/              # WebSocket server application
+│   └── cli/                 # Command-line interface
 ├── packages/                # Shared packages
-│   ├── client/              # Client library for ScriptDB API
-│   ├── dmr/                 # Database Module Resolver
-│   ├── pmr/                 # Plugin Module Resolver
-│   ├── server/              # API server implementation
+│   ├── browser-client/      # WebSocket client for browser
+│   ├── client/              # Node.js client library
+│   ├── server/              # Server protocol implementation
 │   ├── storage/             # Git-based storage module
 │   ├── system-modules/      # Built-in system modules
 │   └── vm/                  # Virtual Machine for code execution
@@ -32,255 +38,244 @@ script-db/
 └── README.md                # This file
 ```
 
-## Packages
+## Features
 
-### @scriptdb/client
+### Core Features
+- **Secure VM**: Sandboxed execution environment for TypeScript/JavaScript
+- **Git Storage**: Version-controlled database storage
+- **Module Resolution**: Dynamic module loading with `@db/` imports
+- **Type Definitions**: Auto-generated TypeScript definitions for databases
 
-Client library for interacting with the ScriptDB API. Provides a simple interface for managing scripts and databases.
+### Server Features
+- **WebSocket Protocol**: Real-time bidirectional communication
+- **Authentication**: Secure username/password authentication
+- **IP Lockout**: Configurable failed login attempt protection
+- **Database Management**: Create, read, update, delete, rename operations
+- **Code Execution**: Run code with context injection
 
-### @scriptdb/server
+### GUI Features
+- **Monaco Editor**: Full-featured TypeScript editor with IntelliSense
+- **Tab Management**: Multiple editor tabs with dirty state tracking
+- **Database Browser**: Sidebar with database list and content loading
+- **Output Panel**: Console output with expandable objects
+- **Context Menu**: Right-click menu for common operations
+- **Custom Dialogs**: Beautiful animated dialogs for confirmations and input
 
-Implementation of the ScriptDB API server. Provides RESTful endpoints for managing scripts and databases.
+## Installation
 
-### @scriptdb/vm
+### From NPM
 
-Virtual Machine for executing TypeScript/JavaScript code in a secure sandboxed environment.
+```bash
+npm install -g @scriptdb/cli
+```
 
-### @scriptdb/storage
-
-Git-based storage module that provides version control for scripts and databases.
-
-### @scriptdb/dmr
-
-Database Module Resolver that enables dynamic loading of modules from directories.
-
-### @scriptdb/pmr
-
-Plugin Module Resolver that enables dynamic loading of plugins from directories.
-
-### @scriptdb/system-modules
-
-Built-in system modules for creating, updating, removing, and saving code snippets.
-
-## Getting Started
-
-### Prerequisites
-
-- [Bun](https://bun.sh/) installed on your machine
-- [Git](https://git-scm.com/) for version control
-
-### Installation
+### From Source
 
 ```bash
 # Clone the repository
-git clone https://github.com/your-username/script-db.git
-cd script-db
+git clone https://github.com/your-username/scriptdb.git
+cd scriptdb
 
 # Install dependencies
 bun install
 
 # Build all packages
 bun run build
-```
 
-### Available Scripts
-
-```bash
-# Development
-bun dev                  # Start development servers for all packages/apps
-
-# Building
-bun build                # Build all packages/apps
-bun run build:client     # Build only the client package
-bun run build:server     # Build only the server package
-bun run build:storage    # Build only the storage package
-bun run build:vm         # Build only the VM package
-
-# Testing
-bun test                 # Run tests for all packages/apps
-bun run test:client      # Test only the client package
-bun run test:server      # Test only the server package
-
-# Linting
-bun lint                 # Run linting for all packages/apps
-bun run lint:fix         # Fix linting issues
-
-# Type Checking
-bun typecheck            # Run type checking for all packages/apps
-
-# Cleaning
-bun clean                # Clean build outputs for all packages/apps
-```
-
-### Working with Workspaces
-
-To run commands in a specific package:
-
-```bash
-bun run --filter <package-name> <command>
-```
-
-Example:
-```bash
-bun run --filter @scriptdb/client dev
-bun run --filter @scriptdb/server test
+# Link CLI globally
+bun link
 ```
 
 ## Quick Start
 
-### 1. Start the API Server
+### Using the CLI
 
 ```bash
-# Start the server in development mode
-bun run --filter @scriptdb/server dev
+# Start the server
+scriptdb start
 
-# Or build and start in production mode
-bun run build:server
-bun run --filter @scriptdb/server start
+# View server status
+scriptdb status
+
+# View logs
+scriptdb logs
+
+# Stop the server
+scriptdb stop
+
+# Restart the server
+scriptdb restart
 ```
 
-### 2. Use the Client Library
+### Using the GUI
+
+```bash
+# Start the GUI development server
+cd apps/gui
+bun run dev
+
+# Open http://localhost:5173
+```
+
+### Using the Browser Client
+
+```typescript
+import BrowserClient from '@scriptdb/browser-client';
+
+// Initialize the client
+const client = new BrowserClient({
+  host: 'localhost',
+  port: 1234,
+  username: 'admin',
+  password: 'admin123'
+});
+
+// Connect to the server
+await client.connect();
+
+// List databases
+const result = await client.listDatabases();
+console.log(result.databases);
+
+// Run code
+const output = await client.run('console.log("Hello, World!")', 'my-db');
+```
+
+### Using the Node.js Client
 
 ```typescript
 import { ScriptDBClient } from '@scriptdb/client';
 
 // Initialize the client
 const client = new ScriptDBClient({
-  baseUrl: 'http://localhost:3000',
-  apiKey: 'your-api-key'
+  host: 'localhost',
+  port: 1234,
+  username: 'admin',
+  password: 'admin123'
 });
 
-// Create a new database
-const database = await client.createDatabase('my-scripts');
+// Connect to the server
+await client.connect();
 
-// Add a script
-const script = await database.addScript('greeting', `
-  function greet(name: string) {
-    return \`Hello, \${name}!\`;
-  }
-`);
+// Create a database
+await client.createDatabase('my-scripts');
 
-// Execute the script
-const result = await client.executeScript(script.id, { name: 'World' });
-console.log(result); // "Hello, World!"
+// Run code
+const result = await client.run('return 1 + 1', 'my-scripts');
 ```
 
-### 3. Use the VM Directly
+## Database URI Format
 
-```typescript
-import { VM } from '@scriptdb/vm';
+ScriptDB uses a URI format for connections:
 
-// Create a VM instance
-const vm = new VM();
-
-// Register a module
-vm.register({
-  greet: (name: string) => `Hello, ${name}!`
-});
-
-// Execute code
-const result = await vm.run('greet("World")');
-console.log(result); // "Hello, World!"
+```
+scriptdb://[username:password@]host:port/
 ```
 
-## Examples
+Examples:
+- `scriptdb://localhost:1234/` - Anonymous connection
+- `scriptdb://admin:admin123@localhost:1234/` - Authenticated connection
 
-### Creating a Simple Script Database
+## Configuration
 
-```typescript
-import { Storage } from '@scriptdb/storage';
-import { VM } from '@scriptdb/vm';
+Configuration is stored in `~/.scriptdb/config.json`:
 
-// Initialize storage
-const storage = new Storage('./my-scripts');
-await storage.initialize();
-
-// Add a script
-await storage.addFile('math.ts', `
-  export const add = (a: number, b: number) => a + b;
-  export const subtract = (a: number, b: number) => a - b;
-`);
-
-// Commit changes
-await storage.commit('Add math functions');
-
-// Create a VM and load the module
-const vm = new VM();
-const math = await import('./my-scripts/math.ts');
-
-// Register the module
-vm.register(math);
-
-// Execute code
-const result = await vm.run('add(5, 3)');
-console.log(result); // 8
+```json
+{
+  "port": 1234,
+  "host": "0.0.0.0",
+  "storage": "~/.scriptdb/storage",
+  "enableIpLockout": true,
+  "ipFailWindowMs": 900000,
+  "maxLoginAttempts": 5,
+  "lockDurationMs": 900000
+}
 ```
 
-### Using System Modules
+## System Modules
 
+ScriptDB provides built-in system modules:
+
+- `create(name, code)` - Create a new database
+- `update(name, code)` - Update an existing database
+- `remove(name)` - Delete a database
+- `save(name, code)` - Alias for update
+- `read(name)` - Read database content
+
+Example:
 ```typescript
-import { SystemModuleResolver } from '@scriptdb/system-modules';
-
-// Get system modules
-const context = await SystemModuleResolver();
-
-// Create a new module
-context.create('utils', `
-  export const formatDate = (date: Date): string => {
-    return date.toISOString().split('T')[0];
-  }
-  
-  export const capitalize = (str: string): string => {
-    return str.charAt(0).toUpperCase() + str.slice(1);
-  }
+// Using system modules in your code
+const db = create('my-db', `
+  export const greet = (name: string) => `Hello, ${name}!`;
 `);
 
-// Update an existing module
-context.update('utils', 'formatDate', (date: Date) => {
-  return date.toLocaleDateString();
-});
+// Update the database
+update('my-db', `
+  export const greet = (name: string) => `Hi, ${name}!`;
+  export const farewell = (name: string) => `Goodbye, ${name}!`;
+`);
+
+// Read content
+const content = read('my-db');
+
+// Delete
+remove('my-db');
 ```
 
 ## Development
 
-### Adding New Packages
-
-1. Create a new directory in `packages/` or `apps/`
-2. Add a `package.json` with the package name
-3. Run `bun install` to update the workspace
-
-### Testing
+### Available Scripts
 
 ```bash
-# Run all tests
-bun test
+# Development
+bun dev                  # Start development servers
 
-# Run tests for a specific package
-bun run --filter @scriptdb/client test
+# Building
+bun build                # Build all packages
+bun run build:cli        # Build CLI
+bun run build:gui        # Build GUI
+bun run build:server     # Build server
 
-# Run tests in watch mode
-bun run test:client --watch
+# Testing
+bun test                 # Run all tests
+bun run test:vm          # Test VM package
+
+# Type Checking
+bun typecheck            # Run type checking
+
+# Linting
+bun lint                 # Run ESLint
 ```
 
-### Building
+### GUI Development
 
 ```bash
-# Build all packages
-bun build
-
-# Build a specific package
-bun run --filter @scriptdb/client build
+cd apps/gui
+bun run dev              # Start dev server
+bun run build            # Build for production
+bun run preview          # Preview production build
 ```
 
-## Contributing
+### Server Development
 
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests for your changes
-5. Ensure all tests pass
-6. Submit a pull request
+```bash
+cd apps/server
+bun run dev              # Start dev server with hot reload
+bun run start            # Start production server
+```
+
+## Version History
+
+See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
+
+### Recent Versions
+- **1.1.2** - Added `execute()` method to browser-client
+- **1.1.1** - Added database content loading (`get-db`)
+- **1.1.0** - Added IP lockout configuration
+- **1.0.10** - Added custom dialog system
+- **1.0.9** - Reverted split editor feature
+- **1.0.8** - Added native scriptdb commands
 
 ## License
 
-MIT
+MIT License - see LICENSE file for details
