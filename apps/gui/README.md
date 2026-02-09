@@ -1,12 +1,51 @@
 # ScriptDB GUI
 
-Desktop application for ScriptDB built with Electron and Elit.
+Browser-based GUI application for ScriptDB built with Electron and the Elit framework.
+
+## Version
+
+**Current Version:** 1.1.2
 
 ## Features
 
-- Monaco Editor integration for code editing
-- Cross-platform desktop application (Windows, macOS, Linux)
-- Native system integration via Electron
+### Code Editor
+- **Monaco Editor Integration**: Full-featured TypeScript/JavaScript editor
+- **Type Definitions**: Auto-generated types for `@db/` imports
+- **Syntax Highlighting**: TypeScript syntax with proper coloring
+- **Minimap**: Code overview for easy navigation
+- **IntelliSense**: Auto-completion for TypeScript code
+
+### Tab Management
+- **Multiple Tabs**: Create and manage multiple editor tabs
+- **Dirty State Tracking**: Visual indicator for unsaved changes
+- **Tab Reordering**: Drag and drop to reorder tabs
+- **Recently Closed**: Reopen recently closed tabs
+
+### Database Management
+- **Database Browser**: Sidebar with searchable database list
+- **Content Loading**: Load database content directly into editor tabs
+- **Create/Delete/Rename**: Full database management operations
+- **Name Sanitization**: Automatic sanitization with confirmation
+
+### Connection Management
+- **URI Format**: `scriptdb://[username:password@]host:port/`
+- **Host Field**: Quick input for `localhost:1234` format
+- **Auth Support**: Username/password authentication
+- **Anonymous Mode**: Connect without authentication
+- **Password Masking**: Secure password display in URI
+
+### User Interface
+- **Custom Dialogs**: Beautiful animated dialogs for confirmations and input
+- **Context Menu**: Right-click menu with common operations
+- **Output Panel**: Console output with expandable objects
+- **Keyboard Shortcuts**:
+  - `Ctrl+T` - New tab
+  - `Ctrl+W` - Close tab
+  - `Ctrl+Tab` - Next tab
+  - `Ctrl+Shift+Tab` - Previous tab
+  - `Ctrl+S` - Save to database
+  - `Ctrl+Enter` - Execute code
+  - `Ctrl+`` - Toggle output panel
 
 ## Development
 
@@ -34,6 +73,14 @@ This will:
 1. Start the Elit dev server on http://localhost:5173
 2. Wait for the server to be ready
 3. Launch Electron with the development build
+
+### Web Development (No Electron)
+
+```bash
+bun run dev              # Start dev server
+bun run build            # Build for production
+bun run preview          # Preview production build
+```
 
 ### Build for Production
 
@@ -96,15 +143,44 @@ apps/gui/
 ├── src/
 │   ├── main.ts          # Application entry point
 │   ├── App.ts           # Main app component
-│   └── browserClient.ts # Browser WebSocket client
+│   ├── components/      # React-like components
+│   │   ├── Dialog.ts           # Confirmation dialogs
+│   │   ├── InputDialog.ts      # Input dialogs
+│   │   ├── EditorContainer.ts  # Editor tabs and area
+│   │   ├── Header.ts           # App header
+│   │   ├── Sidebar.ts          # Database browser
+│   │   ├── OutputPanel.ts      # Console/output panel
+│   │   └── ContextMenu.ts      # Right-click menu
+│   ├── connection.ts     # Connection modal logic
+│   ├── database.ts       # Database operations
+│   ├── tabs.ts           # Tab management
+│   ├── console.ts        # Console output handling
+│   ├── contextMenu.ts    # Context menu handlers
+│   └── utils.ts          # Utility functions
 ├── dist/                # Built web assets
 ├── release/             # Packaged Electron apps
-├── elit.config.ts       # Elit build configuration
+├── assets/              # Icons and images
 ├── index.html           # HTML entry point
 └── package.json
 ```
 
-## Electron Configuration
+## Connection URI Format
+
+ScriptDB GUI uses a URI format for connections:
+
+```
+scriptdb://[username:password@]host:port/
+```
+
+Examples:
+- `scriptdb://localhost:1234/` - Anonymous connection
+- `scriptdb://admin:admin123@localhost:1234/` - Authenticated connection
+
+The GUI provides both:
+- **Host Field**: Quick input for `localhost:1234` format
+- **URI Field**: Full URI with optional authentication
+
+## Configuration
 
 The Electron configuration in `package.json` includes:
 
@@ -147,9 +223,14 @@ window.electronAPI.platform          // Current platform
 window.electronAPI.isElectron        // Check if running in Electron
 ```
 
-## Notes
+## Security
 
 - The app uses `contextIsolation: true` and `nodeIntegration: false` for security
 - IPC communication is handled through a secure preload script
+- Passwords are masked in URI display
 - Development mode uses the Elit dev server at http://localhost:5173
 - Production mode loads from built files in the `dist/` directory
+
+## License
+
+MIT
