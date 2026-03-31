@@ -20,7 +20,15 @@ import {
   resolveSecure,
   resolveUsers
 } from "./utils/protocalConfig";
-import { getScriptDbWorkspaceInfo } from "./utils/workspaceInfo";
+import {
+  createDatabaseCommand,
+  getDatabaseCommand,
+  getInfoCommand,
+  listDatabasesCommand,
+  removeDatabaseCommand,
+  renameDatabaseCommand,
+  saveDatabaseCommand
+} from "./utils/databaseInfoCommands";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
 // let getBasePath: (() => string) | undefined;
@@ -1589,56 +1597,18 @@ export class Protocal {
             case "create-db":
               console.log("create-db command", object);
               try {
-                // Verify token first
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-                
-                // Verify token
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-                
-                const username = decoded.username || decoded.role || 'anonymous';
-                
-                // Get database name
-                const databaseName = object.data?.databaseName;
-                if (!databaseName || typeof databaseName !== 'string') {
-                  throw new Error("Missing or invalid databaseName");
-                }
-                
-                // Validate database name
-                if (!/^[a-zA-Z0-9_-]+$/.test(databaseName)) {
-                  throw new Error("Invalid database name. Use only alphanumeric characters, hyphens, and underscores.");
-                }
-                
-                // Create database file using storage
-                if (!this.storage) {
-                  throw new Error("Storage not available");
-                }
-                
-                console.log(`Creating database: ${databaseName} for user: ${username}`);
-                
-                // Create initial database content
-                const initialContent = `// Database: ${databaseName}\n// Created: ${new Date().toISOString()}\n// Author: ${username}\n\nexport const ${databaseName} = {};\n`;
-                
-                const result = await this.storage.addFile(`${databaseName}.ts`, initialContent);
-                
-                console.log('Storage addFile result:', result);
-                
-                if (!result.success) {
-                  throw new Error(result.message);
-                }
-                
+                const data = await createDatabaseCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                });
+
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    success: true,
-                    databaseName,
-                    path: result.path,
-                    message: `Database '${databaseName}' created successfully`
-                  },
+                  data,
                 });
               } catch (err) {
                 try {
@@ -1656,42 +1626,19 @@ export class Protocal {
             case "list-dbs":
               console.log("list-dbs command", object);
               try {
-                // Verify token first
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-                
-                console.log("list-dbs: verifying token...");
-                // Verify token
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-                
-                console.log("list-dbs: token verified, listing files...");
-                // Get list of database files
-                if (!this.storage) {
-                  throw new Error("Storage not available");
-                }
-                
-                const files = await this.storage.listFiles();
-                console.log("list-dbs: found files:", files);
-                
-                // Filter only .ts files and remove extension
-                const databases = files
-                  .filter((file: string) => file.endsWith('.ts'))
-                  .map((file: string) => {
-                    const name = file.replace(/\.ts$/, '');
-                    return { name, path: file };
-                  });
-                
-                console.log("list-dbs: sending response with", databases.length, "databases");
+                const data = await listDatabasesCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                });
+
+                console.log("list-dbs: sending response with", data.count, "databases");
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    databases,
-                    count: databases.length
-                  },
+                  data,
                 });
               } catch (err) {
                 console.error("list-dbs ERROR:", err);
@@ -1712,47 +1659,18 @@ export class Protocal {
             case "remove-db":
               console.log("remove-db command", object);
               try {
-                // Verify token first
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-                
-                // Verify token
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-                
-                const username = decoded.username || decoded.role || 'anonymous';
-                
-                // Get database name
-                const databaseName = object.data?.databaseName;
-                if (!databaseName || typeof databaseName !== 'string') {
-                  throw new Error("Missing or invalid databaseName");
-                }
-                
-                // Delete database file using storage
-                if (!this.storage) {
-                  throw new Error("Storage not available");
-                }
-                
-                console.log(`Removing database: ${databaseName} by user: ${username}`);
-                
-                const result = await this.storage.deleteFile(`${databaseName}.ts`);
-                
-                console.log('Storage deleteFile result:', result);
-                
-                if (!result.success) {
-                  throw new Error(result.message);
-                }
-                
+                const data = await removeDatabaseCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                });
+
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    success: true,
-                    databaseName,
-                    message: `Database '${databaseName}' removed successfully`
-                  },
+                  data,
                 });
               } catch (err) {
                 console.error("remove-db ERROR:", err);
@@ -1773,78 +1691,18 @@ export class Protocal {
             case "rename-db":
               console.log("rename-db command", object);
               try {
-                // Verify token first
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-                
-                // Verify token
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-                
-                const username = decoded.username || decoded.role || 'anonymous';
-                
-                // Get database names
-                const databaseName = object.data?.databaseName;
-                const newName = object.data?.newName;
-                
-                if (!databaseName || typeof databaseName !== 'string') {
-                  throw new Error("Missing or invalid databaseName");
-                }
-                if (!newName || typeof newName !== 'string') {
-                  throw new Error("Missing or invalid newName");
-                }
-                
-                // Validate new database name
-                if (!/^[a-zA-Z0-9_-]+$/.test(newName)) {
-                  throw new Error("Invalid new database name. Use only alphanumeric characters, hyphens, and underscores.");
-                }
-                
-                // Rename database file using storage
-                if (!this.storage) {
-                  throw new Error("Storage not available");
-                }
-                
-                console.log(`Renaming database: ${databaseName} to ${newName} by user: ${username}`);
-                
-                // Read old file content
-                const getResult = await this.storage.getFile(`${databaseName}.ts`);
-                if (!getResult.success) {
-                  throw new Error(getResult.message || `Database '${databaseName}' not found`);
-                }
-                
-                // Update content with new name in comments and exports
-                let content = getResult.content || '';
-                content = content
-                  .replace(new RegExp(`// Database: ${databaseName}`, 'g'), `// Database: ${newName}`)
-                  .replace(new RegExp(`export const ${databaseName}`, 'g'), `export const ${newName}`);
-                
-                // Create new file
-                const addResult = await this.storage.addFile(`${newName}.ts`, content);
-                if (!addResult.success) {
-                  throw new Error(addResult.message);
-                }
-                
-                // Delete old file
-                const deleteResult = await this.storage.deleteFile(`${databaseName}.ts`);
-                if (!deleteResult.success) {
-                  // Rollback: delete the new file
-                  await this.storage.deleteFile(`${newName}.ts`);
-                  throw new Error(deleteResult.message);
-                }
-                
-                console.log('Database renamed successfully');
-                
+                const data = await renameDatabaseCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                });
+
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    success: true,
-                    oldName: databaseName,
-                    newName: newName,
-                    message: `Database '${databaseName}' renamed to '${newName}' successfully`
-                  },
+                  data,
                 });
               } catch (err) {
                 console.error("rename-db ERROR:", err);
@@ -1865,46 +1723,18 @@ export class Protocal {
             case "get-db":
               console.log("get-db command", object);
               try {
-                // Verify token first
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-
-                // Verify token
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-
-                // Get database name
-                const databaseName = object.data?.databaseName;
-                if (!databaseName || typeof databaseName !== 'string') {
-                  throw new Error("Missing or invalid databaseName");
-                }
-
-                // Get database file content using storage
-                if (!this.storage) {
-                  throw new Error("Storage not available");
-                }
-
-                console.log(`Getting database: ${databaseName}`);
-
-                const result = await this.storage.getFile(`${databaseName}.ts`);
-
-                console.log('Storage getFile result:', result);
-
-                if (!result.success) {
-                  throw new Error(result.message);
-                }
+                const data = await getDatabaseCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                });
 
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    success: true,
-                    databaseName,
-                    content: result.content || '',
-                    path: result.path
-                  },
+                  data,
                 });
               } catch (err) {
                 console.error("get-db ERROR:", err);
@@ -1926,58 +1756,19 @@ export class Protocal {
             case "update-db":
               console.log(`${commandOrAction} command`, object);
               try {
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-
-                const databaseName = object.data?.databaseName;
-                const code = object.data?.code ?? object.data?.content;
-
-                if (!databaseName || typeof databaseName !== 'string') {
-                  throw new Error("Missing or invalid databaseName");
-                }
-
-                if (!/^[a-zA-Z0-9_-]+$/.test(databaseName)) {
-                  throw new Error("Invalid database name. Use only alphanumeric characters, hyphens, and underscores.");
-                }
-
-                if (typeof code !== 'string') {
-                  throw new Error("Missing or invalid code");
-                }
-
-                if (!this.storage) {
-                  throw new Error("Storage not available");
-                }
-
-                const filePath = `${databaseName}.ts`;
-                let result: any;
-
-                if (commandOrAction === "update-db") {
-                  result = await this.storage.updateFile(filePath, code);
-                } else {
-                  const existing = await this.storage.getFile(filePath);
-                  result = existing.success
-                    ? await this.storage.updateFile(filePath, code)
-                    : await this.storage.addFile(filePath, code);
-                }
-
-                if (!result.success) {
-                  throw new Error(result.message);
-                }
+                const data = await saveDatabaseCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                  updateOnly: commandOrAction === "update-db",
+                });
 
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    success: true,
-                    databaseName,
-                    path: result.path,
-                    message: `Database '${databaseName}' saved successfully`
-                  },
+                  data,
                 });
               } catch (err) {
                 console.error(`${commandOrAction} ERROR:`, err);
@@ -1998,45 +1789,22 @@ export class Protocal {
             case "get-info":
               console.log("get-info command", object);
               try {
-                const token = object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-
-                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
-                if (!decoded) throw new Error("Invalid token");
-
-                const files = this.storage ? await this.storage.listFiles() : [];
-                const databaseCount = files.filter((file: string) => file.endsWith('.ts')).length;
-                const workspace = await getScriptDbWorkspaceInfo();
+                const data = await getInfoCommand({
+                  object,
+                  secret: this.getEffectiveSecret(),
+                  storage: this.storage,
+                  host: this.host,
+                  port: this.port,
+                  secure: this.secure,
+                  metrics: this.metrics,
+                });
 
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
                   message: "SUCCESS",
-                  data: {
-                    success: true,
-                    server: {
-                      host: this.host,
-                      port: this.port,
-                      secure: this.secure,
-                      authRequired: this.secure,
-                    },
-                    user: {
-                      username: decoded.username || decoded.role || 'anonymous',
-                    },
-                    databases: {
-                      count: databaseCount,
-                    },
-                    workspace,
-                    metrics: {
-                      activeConnections: this.metrics.activeConnections,
-                      bcryptPending: this.metrics.bcryptPending(),
-                      vmPending: this.metrics.vmPending(),
-                      validatorPending: this.metrics.validatorPending(),
-                      vmWorkers: this.metrics.vmWorkers(),
-                      validatorWorkers: this.metrics.validatorWorkers(),
-                    },
-                  },
+                  data,
                 });
               } catch (err) {
                 console.error("get-info ERROR:", err);

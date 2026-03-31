@@ -19,26 +19,10 @@ import { Dialog } from './components/Dialog'
 import { InputDialog } from './components/InputDialog'
 import { createDialogCallbacks, openDialog } from './dialog'
 import { createMonacoManager } from './monacoManager'
+import { createDatabaseController, createTabController } from './workspaceControllers'
 
 // Import extracted modules
 import type { ConsoleLog } from './console'
-import {
-  createDatabase as createDb,
-  deleteDatabase as deleteDb,
-  renameDatabase as renameDb
-} from './database'
-import {
-  createNewTab as createNewTabFn,
-  closeTab as closeTabFn,
-  switchTab as switchTabFn,
-  renameTab as renameTabFn,
-  reopenClosedTab as reopenClosedTabFn,
-  handleDragStart as handleDragStartFn,
-  handleDragOver as handleDragOverFn,
-  handleDrop as handleDropFn,
-  handleDragEnd as handleDragEndFn,
-  canCloseTab
-} from './tabs'
 import {
   executeActiveTab,
   promptSaveActiveTab,
@@ -236,79 +220,41 @@ function App() {
 
   // ===== DATABASE FUNCTIONS =====
   const dialogCallbacks = createDialogCallbacks(dialogState, inputDialogState)
-
-  const createDatabase = async () => {
-    if (!client.value) return
-    await createDb(client.value, databases, output, async (c) => loadDatabases(c), dialogCallbacks)
-  }
-
-  const deleteDatabase = async (name: string) => {
-    if (!client.value) return
-    await deleteDb(client.value, name, databases, selectedDb, output, async (c) => loadDatabases(c), dialogCallbacks)
-  }
-
-  const renameDatabase = async (oldName: string) => {
-    if (!client.value) return
-    await renameDb(client.value, oldName, databases, selectedDb, output, tabs, async (c) => loadDatabases(c), dialogCallbacks)
-  }
-
-  // ===== TAB FUNCTIONS =====
-  const createNewTab = () => {
-    createNewTabFn(tabs, selectedDb, activeTabId, openTabInEditor)
-  }
-
-  const closeTab = (tabId: string, e?: Event) => {
-    if (e) e.stopPropagation()
-
-    // Check if tab can be closed without confirmation
-    if (canCloseTab(tabId, tabs)) {
-      closeTabFn(tabId, tabs, activeTabId, recentlyClosedTabs, openTabInEditor, disposeTabModel)
-      return
+  const { createDatabase, deleteDatabase, renameDatabase } = createDatabaseController({
+    client,
+    databases,
+    selectedDb,
+    output,
+    tabs,
+    loadDatabases,
+    dialogCallbacks
+  })
+  const {
+    createNewTab,
+    closeTab,
+    switchTab,
+    renameTab,
+    handleDragStart,
+    handleDragOver,
+    handleDrop,
+    handleDragEnd,
+    reopenClosedTab
+  } = createTabController({
+    tabs,
+    selectedDb,
+    activeTabId,
+    recentlyClosedTabs,
+    draggedTabId,
+    client,
+    output,
+    loadDatabases,
+    dialogCallbacks,
+    openTabInEditor,
+    disposeTabModel,
+    openDialog: (options) => {
+      openDialog(dialogState, options)
     }
-
-    // Tab has unsaved changes, show confirmation dialog
-    const tab = tabs.value.find(t => t.id === tabId)
-    if (!tab) return
-
-    openDialog(dialogState, {
-      title: 'Close Tab?',
-      message: `"${tab.label}" has unsaved changes. Close anyway?`,
-      type: 'warning',
-      confirmText: 'Close',
-      showCancel: true,
-      onConfirm: () => {
-        closeTabFn(tabId, tabs, activeTabId, recentlyClosedTabs, openTabInEditor, disposeTabModel)
-      }
-    })
-  }
-
-  const switchTab = (tabId: string) => {
-    switchTabFn(tabId, tabs, activeTabId, selectedDb, openTabInEditor)
-  }
-
-  const renameTab = async (tabId: string) => {
-    await renameTabFn(tabId, tabs, selectedDb, client.value, output, async (c) => loadDatabases(c), dialogCallbacks)
-  }
-
-  const handleDragStart = (tabId: string, e: DragEvent) => {
-    handleDragStartFn(draggedTabId, tabId, e)
-  }
-
-  const handleDragOver = (e: DragEvent) => {
-    handleDragOverFn(e)
-  }
-
-  const handleDrop = (targetTabId: string, e: DragEvent) => {
-    handleDropFn(draggedTabId, tabs, targetTabId, e)
-  }
-
-  const handleDragEnd = () => {
-    handleDragEndFn(draggedTabId)
-  }
-
-  const reopenClosedTab = (index: number) => {
-    reopenClosedTabFn(index, recentlyClosedTabs, tabs, switchTab)
-  }
+  })
 
   // ===== EXECUTION FUNCTIONS =====
   const executeCode = async () => {
