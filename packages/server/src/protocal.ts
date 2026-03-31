@@ -21,17 +21,8 @@ import {
   resolveUsers
 } from "./utils/protocalConfig";
 import {
-  createDatabaseCommand,
-  getDatabaseCommand,
-  getInfoCommand,
-  listDatabasesCommand,
-  removeDatabaseCommand,
-  renameDatabaseCommand,
-  saveDatabaseCommand
-} from "./utils/databaseInfoCommands";
-import {
-  executeCommandWithResponse,
-} from "./utils/commandResponse";
+  dispatchDatabaseInfoCommand,
+} from "./utils/databaseInfoDispatch";
 import {
   createSocketSenders,
   sendSocketError,
@@ -1330,127 +1321,23 @@ export class Protocal {
         }
         return false;
 
-      case "create-db":
-        console.log("create-db command", object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            createDatabaseCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-            }),
-        });
-        return false;
-
-      case "list-dbs":
-        console.log("list-dbs command", object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            listDatabasesCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-            }),
-          onSuccess: (data) => {
-            console.log("list-dbs: sending response with", data.count, "databases");
-          },
-          errorLogPrefix: "list-dbs ERROR:",
-        });
-        return false;
-
-      case "remove-db":
-        console.log("remove-db command", object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            removeDatabaseCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-            }),
-          errorLogPrefix: "remove-db ERROR:",
-        });
-        return false;
-
-      case "rename-db":
-        console.log("rename-db command", object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            renameDatabaseCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-            }),
-          errorLogPrefix: "rename-db ERROR:",
-        });
-        return false;
-
-      case "get-db":
-        console.log("get-db command", object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            getDatabaseCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-            }),
-          errorLogPrefix: "get-db ERROR:",
-        });
-        return false;
-
-      case "save-db":
-      case "update-db":
-        console.log(`${commandOrAction} command`, object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            saveDatabaseCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-              updateOnly: commandOrAction === "update-db",
-            }),
-          errorLogPrefix: `${commandOrAction} ERROR:`,
-        });
-        return false;
-
-      case "get-info":
-        console.log("get-info command", object);
-        await executeCommandWithResponse({
-          object,
-          command: commandOrAction,
-          sendWithBackpressure,
-          execute: () =>
-            getInfoCommand({
-              object,
-              secret: this.getEffectiveSecret(),
-              storage: this.storage,
-              host: this.host,
-              port: this.port,
-              secure: this.secure,
-              metrics: this.metrics,
-            }),
-          errorLogPrefix: "get-info ERROR:",
-        });
-        return false;
-
       default:
+        if (
+          await dispatchDatabaseInfoCommand({
+            object,
+            commandOrAction,
+            sendWithBackpressure,
+            secret: this.getEffectiveSecret(),
+            storage: this.storage,
+            host: this.host,
+            port: this.port,
+            secure: this.secure,
+            metrics: this.metrics,
+          })
+        ) {
+          return false;
+        }
+
         sendUnknownCommandAndClose(socket, commandOrAction, object);
         return true;
     }
