@@ -65,6 +65,9 @@ interface PendingRequest {
   start?: number;
 }
 
+type SocketCommandSender = (obj: any) => void;
+type CriticalSocketCommandSender = (obj: any) => Promise<void>;
+
 interface Metrics {
   bcryptPending: () => number;
   vmPending: () => number;
@@ -683,6 +686,752 @@ export class Protocal {
     } catch (e) {}
   }
 
+  private doBcryptCompare(password: string, hash: string): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
+        return resolve(false);
+
+      const id = Math.random().toString(36).slice(2);
+      const wIndex = this._bcryptNext++ % this._bcryptWorkers.length;
+      const start = Date.now();
+      const timer = setTimeout(() => {
+        const pendingRequest = this._bcryptPending.get(id);
+        if (pendingRequest) {
+          this._bcryptPending.delete(id);
+          pendingRequest.reject(new Error("bcrypt worker timeout"));
+        }
+        try {
+          this._bcryptWorkers[wIndex].terminate();
+        } catch (e) {}
+        const replacementWorker = new Worker(
+          path.join(__dirname, "workers", "bcrypt-worker.js")
+        );
+        this._bcryptWorkers[wIndex] = replacementWorker;
+      }, this.bcryptWorkerTimeoutMs);
+
+      this._bcryptPending.set(id, {
+        resolve,
+        reject,
+        timer,
+        start,
+      });
+
+      try {
+        this._bcryptWorkers[wIndex].postMessage({
+          id,
+          password,
+          hash,
+        });
+      } catch (e) {
+        clearTimeout(timer);
+        this._bcryptPending.delete(id);
+        return resolve(false);
+      }
+    });
+  }
+
+  private async verifyUserPassword(user: User, password: string): Promise<boolean> {
+    let matches = false;
+
+    if (!user.password) {
+      return false;
+    }
+
+    if (user.hash === true) {
+      console.log("Using password hashing with algorithm:", user.algorithm || "bcrypt");
+      const algorithm = user.algorithm || "bcrypt";
+
+      if (algorithm === "bcrypt") {
+        try {
+          matches = await this.doBcryptCompare(password, user.password);
+        } catch (e) {
+          matches = false;
+        }
+      } else if (algorithm === "sha256" || algorithm === "sha512") {
+        const hashedPassword = crypto
+          .createHash(algorithm)
+          .update(password)
+          .digest("hex");
+        matches = user.password === hashedPassword;
+      }
+    } else {
+      console.log("Using plain password authentication");
+      matches = user.password === password;
+    }
+
+    return matches;
+  }
+
+  private async handleLoginCommand(params: {
+    object: any;
+    socket: net.Socket | tls.TLSSocket;
+    sendWithBackpressure: SocketCommandSender;
+    sendCritical: CriticalSocketCommandSender;
+  }): Promise<boolean> {
+    const { object, socket, sendWithBackpressure, sendCritical } = params;
+    const username = object.data?.username || "";
+    const password = object.data?.password || "";
+
+    console.log("Login attempt:", {
+      username,
+      hasPassword: !!password,
+      objectId: object.id,
+      secure: this.secure,
+    });
+
+    if (!this.secure) {
+      console.log("Secure mode disabled - allowing anonymous access");
+      const secretToUse = this.getEffectiveSecret();
+      const token = jwt.sign(
+        { username: username || "", role: "anonymous" },
+        secretToUse,
+        { expiresIn: "24h" }
+      );
+
+      try {
+        sendWithBackpressure({
+          id: object.id,
+          action: "login",
+          command: "login",
+          message: "AUTH OK",
+          data: { token },
+        });
+        console.log("Anonymous AUTH OK sent (secure=false)");
+      } catch (e) {
+        console.error("Error sending AUTH OK:", e);
+      }
+      return false;
+    }
+
+    if (!username || !password) {
+      console.log("Secure mode enabled - credentials required but not provided");
+      try {
+        await sendCritical({
+          id: object.id,
+          action: "login",
+          command: "login",
+          message: "AUTH FAIL",
+          data: "Username and password are required in secure mode",
+        });
+        console.log("AUTH FAIL message sent and flushed, now closing socket...");
+        socket.end();
+        console.log("Socket closed after AUTH FAIL");
+      } catch (e) {
+        console.error("Error sending AUTH FAIL:", e);
+        socket.end();
+      }
+      return true;
+    }
+
+    const remoteIP =
+      (socket as any).remoteAddress || (socket as any).remoteAddress || "unknown";
+
+    try {
+      const ipLimiter = this.ipLimiterGroup.key(remoteIP);
+      await ipLimiter.schedule(() => Promise.resolve());
+    } catch (e) {
+      this.audit("limiter.schedule.error", {
+        ip: remoteIP,
+        err: ((e as Error) && (e as Error).message) || String(e),
+      });
+    }
+
+    if (this.ENABLE_IP_LOCKOUT) {
+      const nowTs = Date.now();
+      const ipRec = this.ipAttemptCache.get(remoteIP) || {
+        attempts: 0,
+        lockedUntil: 0,
+        expiresAt: nowTs + this._attemptCacheTTL,
+      };
+      ipRec.attempts = (ipRec.attempts || 0) + 1;
+      ipRec.expiresAt = nowTs + this._attemptCacheTTL;
+
+      if (ipRec.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+        ipRec.lockedUntil = nowTs + this.LOCK_DURATION_MS;
+        this.audit("ip.lockout", {
+          ip: remoteIP,
+          attempts: ipRec.attempts,
+        });
+      }
+
+      this.ipAttemptCache.set(remoteIP, ipRec);
+      if (ipRec.lockedUntil && ipRec.lockedUntil > nowTs) {
+        this.audit("ip.locked", { ip: remoteIP });
+        try {
+          sendWithBackpressure({
+            command: "login",
+            message: "LOCKED_IP",
+            data: null,
+          });
+        } catch (e) {}
+        return false;
+      }
+    }
+
+    const now = Date.now();
+    const record = this.loginAttemptCache.get(username) || {
+      attempts: 0,
+      lockedUntil: 0,
+      expiresAt: now + this._attemptCacheTTL,
+    };
+
+    if (record.lockedUntil && record.lockedUntil > now) {
+      try {
+        sendWithBackpressure({
+          command: "login",
+          message: "LOCKED",
+          data: null,
+        });
+      } catch (e) {}
+      return false;
+    }
+
+    const user = this.users.find((entry) => entry.username === username);
+    if (!user) {
+      record.attempts = (record.attempts || 0) + 1;
+      record.expiresAt = Date.now() + this._attemptCacheTTL;
+      if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+        record.lockedUntil = now + this.LOCK_DURATION_MS;
+        this.audit("login.lockout", { user: username, ip: remoteIP });
+      }
+      this.loginAttemptCache.set(username, record);
+      try {
+        sendWithBackpressure({
+          id: object.id,
+          action: "login",
+          command: "login",
+          message: "AUTH FAIL",
+          data: null,
+        });
+      } catch (e) {}
+      return false;
+    }
+
+    console.log("User found:", {
+      username: user.username,
+      hasPassword: !!user.password,
+      passwordValue: user.password,
+      hash: user.hash,
+      algorithm: user.algorithm,
+    });
+    console.log("Password received:", password);
+
+    const matches = await this.verifyUserPassword(user, password);
+    if (!matches) {
+      record.attempts = (record.attempts || 0) + 1;
+      record.expiresAt = Date.now() + this._attemptCacheTTL;
+      if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
+        record.lockedUntil = now + this.LOCK_DURATION_MS;
+        this.audit("login.lockout", { user: username, ip: remoteIP });
+      }
+      this.loginAttemptCache.set(username, record);
+      try {
+        sendWithBackpressure({
+          id: object.id,
+          action: "login",
+          command: "login",
+          message: "AUTH FAIL",
+          data: null,
+        });
+      } catch (e) {}
+      return false;
+    }
+
+    this.loginAttemptCache.delete(username);
+
+    try {
+      const token = jwt.sign(
+        { username: user.username },
+        this.getEffectiveSecret(),
+        { expiresIn: "1d" }
+      );
+      sendWithBackpressure({
+        id: object.id,
+        action: "login",
+        command: "login",
+        message: "AUTH OK",
+        data: { token },
+      });
+    } catch (e) {
+      try {
+        sendWithBackpressure({
+          id: object.id,
+          action: "login",
+          command: "login",
+          message: "ERROR",
+          data: { error: ((e as Error) && (e as Error).message) || String(e) },
+        });
+      } catch (sendError) {}
+    }
+
+    return false;
+  }
+
+  private async handleScriptCodeCommand(params: {
+    object: any;
+    sendWithBackpressure: SocketCommandSender;
+    sendCritical: CriticalSocketCommandSender;
+  }): Promise<boolean> {
+    const { object, sendWithBackpressure, sendCritical } = params;
+
+    console.log("script-code command", object);
+
+    try {
+      const token = object.token || (object.data && object.data.token);
+      if (!token) throw new Error("Missing token");
+
+      if (typeof token === "string" && Buffer.byteLength(token, "utf8") > 4096) {
+        throw new Error("Token too large");
+      }
+
+      const decodedUnverified = jwt.decode(token) as any;
+      if (!decodedUnverified) throw new Error("Invalid token payload");
+
+      const username =
+        decodedUnverified.username ||
+        (decodedUnverified.role === "anonymous" ? "" : null);
+      if (username === null) throw new Error("Invalid token payload");
+
+      const userRecord = this.users.find((user) => user.username === username);
+      if (!userRecord && !(username === "" && !this.secure)) {
+        throw new Error("Unknown user");
+      }
+
+      let decoded: any;
+      const cacheKey = `${token}:${this.serverSecret}`;
+      const cached = this._tokenVerifyCache.get(cacheKey);
+      if (cached) {
+        decoded = cached;
+      } else {
+        try {
+          decoded = jwt.verify(token, this.getEffectiveSecret());
+          this._tokenVerifyCache.set(cacheKey, decoded);
+        } catch (eServer) {
+          this.audit("jwt.verify.failed", {
+            user: username,
+          });
+          throw new Error("Invalid token after verify");
+        }
+      }
+      if (!decoded) throw new Error("Invalid token after verify");
+
+      console.log("script-code: token verified, checking VM...");
+
+      if (!this.vm || typeof this.vm.run !== "function") {
+        console.error("script-code: VM not available");
+        sendWithBackpressure({
+          command: "script-code",
+          message: "ERROR",
+          data: "VM_NOT_AVAILABLE",
+        });
+        return false;
+      }
+
+      console.log("script-code: VM available, preparing data...");
+
+      const data =
+        object.data && typeof object.data === "object"
+          ? object.data
+          : {};
+
+      const validateViaWorker = (payload: any): Promise<any> =>
+        new Promise((resolve, reject) => {
+          try {
+            if (!this._validatorWorkers || this._validatorWorkers.length === 0) {
+              return resolve(null);
+            }
+            if (Date.now() < (this._validatorTrippedUntil || 0)) {
+              return resolve(null);
+            }
+            const wIndex = this._validatorNext++ % this._validatorWorkers.length;
+            const worker = this._validatorWorkers[wIndex];
+            const id = Math.random().toString(36).slice(2);
+            const timer = setTimeout(() => {
+              const pendingRequest = this._validatorPending.get(id);
+              if (pendingRequest) {
+                this._validatorPending.delete(id);
+                pendingRequest.reject(new Error("validator worker timeout"));
+              }
+              try {
+                worker.terminate();
+              } catch (e) {}
+              this._validatorFailures.push(Date.now());
+              const recent = this._validatorFailures.filter(
+                (timestamp) => timestamp > Date.now() - this._validatorFailureWindowMs
+              );
+              if (recent.length >= this._validatorFailureThreshold) {
+                this._validatorTrippedUntil = Date.now() + this._validatorCircuitCooldownMs;
+              }
+            }, this._validatorTimeoutMs || 3000);
+            this._validatorPending.set(id, {
+              resolve,
+              reject,
+              timer,
+              start: Date.now(),
+            });
+            worker.postMessage({
+              id,
+              action: "validate",
+              payload,
+              options: {
+                schema: this.payloadSchema,
+                maxDepth: this._payloadMaxDepth,
+                maxNodes: this._payloadMaxNodes,
+              },
+            });
+          } catch (e) {
+            return resolve(null);
+          }
+        });
+
+      const sanitizeViaWorker = (payload: any): Promise<any> =>
+        new Promise((resolve, reject) => {
+          try {
+            if (!this._validatorWorkers || this._validatorWorkers.length === 0) {
+              return resolve(null);
+            }
+            if (Date.now() < (this._validatorTrippedUntil || 0)) {
+              return resolve(null);
+            }
+            const wIndex = this._validatorNext++ % this._validatorWorkers.length;
+            const worker = this._validatorWorkers[wIndex];
+            const id = Math.random().toString(36).slice(2);
+            const timer = setTimeout(() => {
+              const pendingRequest = this._validatorPending.get(id);
+              if (pendingRequest) {
+                this._validatorPending.delete(id);
+                pendingRequest.reject(new Error("validator worker timeout"));
+              }
+              try {
+                worker.terminate();
+              } catch (e) {}
+              this._validatorFailures.push(Date.now());
+              const recent = this._validatorFailures.filter(
+                (timestamp) => timestamp > Date.now() - this._validatorFailureWindowMs
+              );
+              if (recent.length >= this._validatorFailureThreshold) {
+                this._validatorTrippedUntil = Date.now() + this._validatorCircuitCooldownMs;
+              }
+            }, this._validatorTimeoutMs || 3000);
+            this._validatorPending.set(id, {
+              resolve,
+              reject,
+              timer,
+              start: Date.now(),
+            });
+            worker.postMessage({
+              id,
+              action: "sanitize",
+              payload,
+              options: {
+                allowedKeys: [
+                  "result",
+                  "value",
+                  "items",
+                  "length",
+                  "status",
+                  "message",
+                ],
+                maxNodes: this._sanitizeMaxNodes,
+                maxDepth: this._sanitizeMaxDepth,
+                maxString: this._sanitizeMaxString,
+              },
+            });
+          } catch (e) {
+            return resolve(null);
+          }
+        });
+
+      const localValidate = (payload: any) => {
+        const out: any = {};
+        let nodes = 0;
+        const checkDepth = (value: any, depth: number): boolean => {
+          if (depth > this._payloadMaxDepth) return false;
+          if (nodes++ > this._payloadMaxNodes) return false;
+          if (value && typeof value === "object") {
+            for (const key of Object.keys(value)) {
+              const expected = (this.payloadSchema || {})[key];
+              if (!expected) continue;
+              const currentValue = value[key];
+              if (expected === "string" && typeof currentValue === "string") {
+                out[key] = currentValue;
+              } else if (expected === "number" && typeof currentValue === "number") {
+                out[key] = currentValue;
+              } else if (
+                expected === "object" &&
+                currentValue &&
+                typeof currentValue === "object"
+              ) {
+                if (depth + 1 <= this._payloadMaxDepth) {
+                  out[key] = {};
+                  for (const nestedKey of Object.keys(currentValue)) {
+                    if ((this.payloadSchema || {})[nestedKey]) {
+                      out[key][nestedKey] = currentValue[nestedKey];
+                    }
+                  }
+                }
+              }
+            }
+            return true;
+          }
+          return false;
+        };
+        if (!checkDepth(payload, 0)) return {};
+        return out;
+      };
+
+      let allowed: any = {};
+      try {
+        if (this._validatorWorkers && this._validatorWorkers.length > 0) {
+          const result = await Promise.race([
+            validateViaWorker(data).catch(() => null),
+            new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+          ]);
+          if (result && typeof result === "object") {
+            allowed = result;
+          } else {
+            allowed = localValidate(data);
+          }
+        } else {
+          allowed = localValidate(data);
+        }
+      } catch (e) {
+        allowed = localValidate(data);
+      }
+
+      console.log("script-code: validation complete, allowed keys:", Object.keys(allowed));
+
+      if (Object.keys(allowed).length === 0) {
+        console.error("script-code: empty payload after validation");
+        try {
+          sendWithBackpressure({
+            id: object.id,
+            command: "script-code",
+            message: "ERROR",
+            data: "INVALID_PAYLOAD",
+          });
+        } catch (e) {}
+        return false;
+      }
+
+      const runInVmWorker = (payload: any): Promise<any> =>
+        new Promise((resolve, reject) => {
+          if (!this._vmWorkers || this._vmWorkers.length === 0) {
+            return resolve(null);
+          }
+          const wIndex = this._vmNext++ % this._vmWorkers.length;
+          const worker = this._vmWorkers[wIndex];
+          const id = Math.random().toString(36).slice(2);
+          const timer = setTimeout(() => {
+            const pendingRequest = this._vmPending.get(id);
+            if (pendingRequest) {
+              this._vmPending.delete(id);
+              pendingRequest.reject(new Error("vm worker timeout"));
+            }
+            try {
+              worker.terminate();
+            } catch (e) {}
+            const replacementWorker = new Worker(path.join(__dirname, "vm-worker.js"));
+            replacementWorker.on("message", (message) => {
+              const pending = this._vmPending.get(message.id);
+              if (pending) {
+                clearTimeout(pending.timer);
+                this._vmPending.delete(message.id);
+                if (message.error) pending.reject(new Error(message.error));
+                else pending.resolve(message.res);
+              }
+            });
+            this._vmWorkers[wIndex] = replacementWorker;
+          }, this.vmWorkerTimeoutMs);
+          this._vmPending.set(id, {
+            resolve,
+            reject,
+            timer,
+            start: Date.now(),
+          });
+          try {
+            worker.postMessage({ id, action: "run", payload });
+          } catch (e) {
+            clearTimeout(timer);
+            this._vmPending.delete(id);
+            return resolve(null);
+          }
+        });
+
+      const code = allowed.code;
+      const databaseName = allowed.databaseName;
+
+      if (!code || typeof code !== "string") {
+        console.error("script-code: invalid code type");
+        try {
+          sendWithBackpressure({
+            id: object.id,
+            command: "script-code",
+            message: "ERROR",
+            data: "Missing or invalid code",
+          });
+        } catch (e) {}
+        return false;
+      }
+
+      console.log("script-code: running code for database:", databaseName);
+
+      const runPromise =
+        this._vmWorkers && this._vmWorkers.length > 0
+          ? runInVmWorker(code)
+          : Promise.resolve(this.vm.run(code, databaseName));
+
+      console.log("script-code: calling VM...");
+
+      Promise.resolve(runPromise)
+        .then(async (result) => {
+          console.log("script-code: VM returned result:", typeof result);
+          try {
+            let output: any;
+            if (this._validatorWorkers && this._validatorWorkers.length > 0) {
+              try {
+                const workerResult = await Promise.race([
+                  sanitizeViaWorker(result).catch(() => null),
+                  new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+                ]);
+                output =
+                  workerResult && typeof workerResult === "object"
+                    ? workerResult
+                    : null;
+              } catch (e) {
+                output = null;
+              }
+            }
+            if (!output) {
+              const allowedKeys = [
+                "result",
+                "value",
+                "items",
+                "length",
+                "status",
+                "message",
+                "namespace",
+                "logs",
+                "type",
+                "args",
+                "name",
+                "id",
+                "data",
+                "properties",
+                "fields",
+                "records",
+                "rows",
+                "columns",
+                databaseName,
+              ];
+              let nodes = 0;
+              const rec = (
+                input: any,
+                depth = 0,
+                isTopLevel = false,
+                pathParts: string[] = []
+              ): any => {
+                if (nodes++ > this._sanitizeMaxNodes) return "[REDACTED_NODES]";
+                if (depth > this._sanitizeMaxDepth) return "[REDACTED_DEPTH]";
+                if (input === null || input === undefined) return input;
+                if (typeof input === "string") {
+                  if (input.length > this._sanitizeMaxString) {
+                    return input.slice(0, this._sanitizeMaxString) + "...[TRUNC]";
+                  }
+                  return input;
+                }
+                if (typeof input === "number" || typeof input === "boolean") {
+                  return input;
+                }
+                if (typeof input === "function") {
+                  const isInsideNamespace = pathParts.includes("namespace");
+                  if (isInsideNamespace) {
+                    return `[Function: ${input.name || "anonymous"}]`;
+                  }
+                  return "[REDACTED]";
+                }
+                if (Array.isArray(input)) {
+                  return input.map((value) => rec(value, depth + 1, false, pathParts));
+                }
+                if (typeof input === "object") {
+                  const objectOutput: any = {};
+                  const isInsideNamespace = pathParts.includes("namespace");
+                  const isInsideLogs = pathParts.includes("logs");
+                  for (const key of Object.keys(input)) {
+                    if (
+                      isTopLevel ||
+                      allowedKeys.includes(key) ||
+                      isInsideNamespace ||
+                      isInsideLogs
+                    ) {
+                      objectOutput[key] = rec(input[key], depth + 1, false, [
+                        ...pathParts,
+                        key,
+                      ]);
+                    } else {
+                      objectOutput[key] = "[REDACTED]";
+                    }
+                  }
+                  return objectOutput;
+                }
+                return "[REDACTED]";
+              };
+              output = rec(result, 0, true, []);
+            }
+            console.log("script-code: sanitized result:", typeof output, output);
+            try {
+              console.log("script-code: sending OK response with id:", object.id);
+              sendWithBackpressure({
+                id: object.id,
+                command: "script-code",
+                message: "OK",
+                data: output,
+              });
+            } catch (e) {
+              console.error("script-code: failed to send OK response:", e);
+            }
+          } catch (e) {
+            console.error("script-code: error during sanitize:", e);
+            try {
+              sendWithBackpressure({
+                id: object.id,
+                command: "script-code",
+                message: "ERROR",
+                data: ((e as Error) && (e as Error).message) || String(e),
+              });
+            } catch (sendError) {}
+          }
+        })
+        .catch((err) => {
+          console.error("script-code: VM error:", err);
+          try {
+            sendWithBackpressure({
+              id: object.id,
+              command: "script-code",
+              message: "ERROR",
+              data: ((err as Error) && (err as Error).message) || String(err),
+            });
+          } catch (e) {
+            console.error("script-code: failed to send ERROR response:", e);
+          }
+        });
+    } catch (err) {
+      try {
+        await sendCritical({
+          command: "script-code",
+          message: "AUTH FAIL",
+          data: ((err as Error) && (err as Error).message) || null,
+        });
+        console.log("Token verification AUTH FAIL sent and flushed - client will close");
+      } catch (e) {
+        console.error("Error sending token AUTH FAIL:", e);
+      }
+      return true;
+    }
+
+    return false;
+  }
+
   start() {
     const createListener = async (socket: net.Socket | tls.TLSSocket) => {
       // enforce connection limit
@@ -817,781 +1566,28 @@ export class Protocal {
 
           switch (commandOrAction) {
             case "login":
-              // Check secure mode
-              const username = object.data?.username || '';
-              const password = object.data?.password || '';
-              
-              console.log('Login attempt:', { username, hasPassword: !!password, objectId: object.id, secure: this.secure });
-              
-              // If secure mode is false, allow anonymous access automatically
-              if (!this.secure) {
-                console.log('Secure mode disabled - allowing anonymous access');
-                const secretToUse = this.getEffectiveSecret();
-                const token = jwt.sign(
-                  { username: username || '', role: 'anonymous' },
-                  secretToUse,
-                  { expiresIn: '24h' }
-                );
-                
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: "login",
-                    command: "login",
-                    message: "AUTH OK",
-                    data: { token },
-                  });
-                  console.log('Anonymous AUTH OK sent (secure=false)');
-                } catch (e) {
-                  console.error('Error sending AUTH OK:', e);
-                }
-                break;
-              }
-              
-              // Secure mode is true - username and password are REQUIRED
-              if (!username || !password) {
-                console.log('Secure mode enabled - credentials required but not provided');
-                try {
-                  await sendCritical({
-                    id: object.id,
-                    action: "login",
-                    command: "login",
-                    message: "AUTH FAIL",
-                    data: "Username and password are required in secure mode",
-                  });
-                  console.log('AUTH FAIL message sent and flushed, now closing socket...');
-                  // Close socket after message is sent
-                  socket.end();
-                  console.log('Socket closed after AUTH FAIL');
-                } catch (e) {
-                  console.error('Error sending AUTH FAIL:', e);
-                  socket.end();
-                }
+              if (
+                await this.handleLoginCommand({
+                  object,
+                  socket,
+                  sendWithBackpressure,
+                  sendCritical,
+                })
+              ) {
                 return;
               }
-
-              // rate-limit per-IP (enforced). Use a per-IP limiter and await schedule.
-              const remoteIP =
-                (socket as any).remoteAddress || (socket as any).remoteAddress || "unknown";
-              try {
-                const ipLimiter = this.ipLimiterGroup.key(remoteIP);
-                await ipLimiter.schedule(() => Promise.resolve());
-              } catch (e) {
-                // If limiter scheduling fails, audit and continue
-                this.audit("limiter.schedule.error", {
-                  ip: remoteIP,
-                  err: ((e as Error) && (e as Error).message) || String(e),
-                });
-              }
-
-              // bump per-IP counter (only if IP lockout is enabled)
-              if (this.ENABLE_IP_LOCKOUT) {
-                const nowTs = Date.now();
-                const ipRec = this.ipAttemptCache.get(remoteIP) || {
-                  attempts: 0,
-                  lockedUntil: 0,
-                  expiresAt: nowTs + this._attemptCacheTTL,
-                };
-                ipRec.attempts = (ipRec.attempts || 0) + 1;
-                ipRec.expiresAt = nowTs + this._attemptCacheTTL;
-                // if IP exceeds attempts threshold, lock it
-                if (ipRec.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-                  ipRec.lockedUntil = nowTs + this.LOCK_DURATION_MS;
-                  this.audit("ip.lockout", {
-                    ip: remoteIP,
-                    attempts: ipRec.attempts,
-                  });
-                }
-                this.ipAttemptCache.set(remoteIP, ipRec);
-                if (ipRec.lockedUntil && ipRec.lockedUntil > nowTs) {
-                  this.audit("ip.locked", { ip: remoteIP });
-                  try {
-                    sendWithBackpressure({
-                      command: "login",
-                      message: "LOCKED_IP",
-                      data: null,
-                    });
-                  } catch (e) {}
-                  break;
-                }
-              }
-
-              // simple account lockout
-              const now = Date.now();
-              const record = this.loginAttemptCache.get(username) || {
-                attempts: 0,
-                lockedUntil: 0,
-                expiresAt: now + this._attemptCacheTTL,
-              };
-              if (record.lockedUntil && record.lockedUntil > now) {
-                try {
-                  sendWithBackpressure({
-                    command: "login",
-                    message: "LOCKED",
-                    data: null,
-                  });
-                } catch (e) {}
-                break;
-              }
-
-              // find user record
-              const user = this.users.find((u) => u.username === username);
-              if (!user) {
-                // increment attempts and set expiry
-                record.attempts = (record.attempts || 0) + 1;
-                record.expiresAt = Date.now() + this._attemptCacheTTL;
-                if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-                  record.lockedUntil = now + this.LOCK_DURATION_MS;
-                  // observe failed auth
-                  this.audit("login.lockout", { user: username, ip: remoteIP });
-                }
-                this.loginAttemptCache.set(username, record);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: "login",
-                    command: "login",
-                    message: "AUTH FAIL",
-                    data: null,
-                  });
-                } catch (e) {}
-                break;
-              }
-
-              // Debug: log user found and password received
-              console.log('User found:', {
-                username: user.username,
-                hasPassword: !!user.password,
-                passwordValue: user.password,
-                hash: user.hash,
-                algorithm: user.algorithm
-              });
-              console.log('Password received:', password);
-
-              // Check if using plain password or hashed password
-              let matches = false;
-              const doBcryptCompare = (password: string, hash: string): Promise<boolean> =>
-                new Promise((resolve, reject) => {
-                  if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
-                    return resolve(false);
-
-                  const id = Math.random().toString(36).slice(2);
-                  const wIndex =
-                    this._bcryptNext++ % this._bcryptWorkers.length;
-                  const start = Date.now();
-                  const timer = setTimeout(() => {
-                    const p = this._bcryptPending.get(id);
-                    if (p) {
-                      this._bcryptPending.delete(id);
-                      p.reject(new Error("bcrypt worker timeout"));
-                    }
-                    try {
-                      this._bcryptWorkers[wIndex].terminate();
-                    } catch (e) {}
-                    const nw = new Worker(
-                      path.join(__dirname, "workers", "bcrypt-worker.js")
-                    );
-                    this._bcryptWorkers[wIndex] = nw;
-                  }, this.bcryptWorkerTimeoutMs);
-
-                  this._bcryptPending.set(id, {
-                    resolve,
-                    reject,
-                    timer,
-                    start,
-                  });
-
-                  try {
-                    this._bcryptWorkers[wIndex].postMessage({
-                      id,
-                      password,
-                      hash,
-                    });
-                  } catch (e) {
-                    clearTimeout(timer);
-                    this._bcryptPending.delete(id);
-                    return resolve(false);
-                  }
-                });
-
-              // Determine authentication method based on user config.
-              // Any user without hash=true is treated as using a plain password.
-              if (user.password) {
-                if (user.hash === true) {
-                  console.log('Using password hashing with algorithm:', user.algorithm || 'bcrypt');
-                  const algorithm = user.algorithm || 'bcrypt';
-
-                  if (algorithm === 'bcrypt') {
-                    try {
-                      matches = await doBcryptCompare(password, user.password);
-                    } catch (e) {
-                      matches = false;
-                    }
-                  } else if (algorithm === 'sha256' || algorithm === 'sha512') {
-                    const hashedPassword = crypto.createHash(algorithm).update(password).digest('hex');
-                    matches = user.password === hashedPassword;
-                  }
-                } else {
-                  console.log('Using plain password authentication');
-                  matches = user.password === password;
-                }
-              }
-              
-              if (!matches) {
-                record.attempts = (record.attempts || 0) + 1;
-                record.expiresAt = Date.now() + this._attemptCacheTTL;
-                if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-                  record.lockedUntil = now + this.LOCK_DURATION_MS;
-                  this.audit("login.lockout", { user: username, ip: remoteIP });
-                }
-                this.loginAttemptCache.set(username, record);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: "login",
-                    command: "login",
-                    message: "AUTH FAIL",
-                    data: null,
-                  });
-                } catch (e) {}
-                break;
-              }
-
-              // reset attempts on success
-              this.loginAttemptCache.delete(username);
-
-              // sign token using serverSecret (with fallback for dev mode)
-              let token: string;
-              try {
-                token = jwt.sign({ username: user.username }, this.getEffectiveSecret(), {
-                  expiresIn: "1d",
-                });
-              } catch (e) {
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: "login",
-                    command: "login",
-                    message: "ERROR",
-                    data: { error: ((e as Error) && (e as Error).message) || String(e) },
-                  });
-                } catch (e) {}
-                break;
-              }
-              
-              try {
-                sendWithBackpressure({
-                  id: object.id,
-                  action: "login",
-                  command: "login",
-                  message: "AUTH OK",
-                  data: { token },
-                });
-              } catch (e) {}
               break;
               
             case "script-code":
-              console.log("script-code command", object);
-              
-              try {
-                // accept token either at top-level or inside data
-                const token =
-                  object.token || (object.data && object.data.token);
-                if (!token) throw new Error("Missing token");
-
-                // guard: token size cap (avoid huge tokens)
-                if (
-                  typeof token === "string" &&
-                  Buffer.byteLength(token, "utf8") > 4096
-                )
-                  throw new Error("Token too large");
-                
-                const decodedUnverified = jwt.decode(token) as any;
-                if (!decodedUnverified)
-                  throw new Error("Invalid token payload");
-                
-                // For anonymous users, username might be empty but role should be "anonymous"
-                const username = decodedUnverified.username || (decodedUnverified.role === 'anonymous' ? '' : null);
-                if (username === null)
-                  throw new Error("Invalid token payload");
-
-                // Find user record, allow anonymous if secure is disabled
-                const userRecord = this.users.find(
-                  (u) => u.username === username
-                );
-                if (!userRecord) {
-                  // Allow anonymous access if secure mode is disabled
-                  if (username === '' && !this.secure) {
-                    // Continue with anonymous user
-                  } else {
-                    throw new Error("Unknown user");
-                  }
-                }
-
-                // Verify token using serverSecret
-                let decoded: any;
-                // check cache first
-                const cacheKey = `${token}:${this.serverSecret}`;
-                const cached = this._tokenVerifyCache.get(cacheKey);
-                if (cached) {
-                  decoded = cached;
-                } else {
-                  try {
-                    decoded = jwt.verify(token, this.getEffectiveSecret());
-                    this._tokenVerifyCache.set(cacheKey, decoded);
-                  } catch (eServer) {
-                    this.audit("jwt.verify.failed", {
-                      user: username,
-                    });
-                    throw new Error("Invalid token after verify");
-                  }
-                }
-                if (!decoded)
-                  throw new Error("Invalid token after verify");
-
-                console.log('script-code: token verified, checking VM...');
-                
-                // now run the vm command
-                if (!this.vm || typeof this.vm.run !== "function") {
-                  console.error('script-code: VM not available');
-                  sendWithBackpressure({
-                    command: "script-code",
-                    message: "ERROR",
-                    data: "VM_NOT_AVAILABLE",
-                  });
-                  break;
-                }
-                
-                console.log('script-code: VM available, preparing data...');
-                
-                // Validate and sanitize payload before passing to VM. Only allow a constrained shape.
-                const data =
-                  object.data && typeof object.data === "object"
-                    ? object.data
-                    : {};
-                
-                // offload heavy validation to validator worker when available to avoid blocking
-                const validateViaWorker = (payload: any): Promise<any> =>
-                  new Promise((resolve, reject) => {
-                    try {
-                      if (
-                        !this._validatorWorkers ||
-                        this._validatorWorkers.length === 0
-                      )
-                        return resolve(null);
-                      // circuit-breaker: if validator tripped, refuse
-                      if (Date.now() < (this._validatorTrippedUntil || 0))
-                        return resolve(null);
-                      const wIndex =
-                        this._validatorNext++ % this._validatorWorkers.length;
-                      const w = this._validatorWorkers[wIndex];
-                      const id = Math.random().toString(36).slice(2);
-                      const timer = setTimeout(
-                        () => {
-                          const p = this._validatorPending.get(id);
-                          if (p) {
-                            this._validatorPending.delete(id);
-                            p.reject(new Error("validator worker timeout"));
-                          }
-                          try {
-                            w.terminate();
-                          } catch (e) {}
-                          // mark failure
-                          this._validatorFailures.push(Date.now());
-                          // if failures exceed threshold in window, trip
-                          const recent = this._validatorFailures.filter(
-                            (t) =>
-                              t > Date.now() - this._validatorFailureWindowMs
-                          );
-                          if (recent.length >= this._validatorFailureThreshold)
-                            this._validatorTrippedUntil =
-                              Date.now() + this._validatorCircuitCooldownMs;
-                        },
-                        this._validatorTimeoutMs || 3000
-                      );
-                      this._validatorPending.set(id, {
-                        resolve,
-                        reject,
-                        timer,
-                        start: Date.now(),
-                      });
-                      w.postMessage({
-                        id,
-                        action: "validate",
-                        payload,
-                        options: {
-                          schema: this.payloadSchema,
-                          maxDepth: this._payloadMaxDepth,
-                          maxNodes: this._payloadMaxNodes,
-                        },
-                      });
-                    } catch (e) {
-                      return resolve(null);
-                    }
-                  });
-
-                const sanitizeViaWorker = (payload: any): Promise<any> =>
-                  new Promise((resolve, reject) => {
-                    try {
-                      if (
-                        !this._validatorWorkers ||
-                        this._validatorWorkers.length === 0
-                      )
-                        return resolve(null);
-                      if (Date.now() < (this._validatorTrippedUntil || 0))
-                        return resolve(null);
-                      const wIndex =
-                        this._validatorNext++ % this._validatorWorkers.length;
-                      const w = this._validatorWorkers[wIndex];
-                      const id = Math.random().toString(36).slice(2);
-                      const timer = setTimeout(
-                        () => {
-                          const p = this._validatorPending.get(id);
-                          if (p) {
-                            this._validatorPending.delete(id);
-                            p.reject(new Error("validator worker timeout"));
-                          }
-                          try {
-                            w.terminate();
-                          } catch (e) {}
-                          this._validatorFailures.push(Date.now());
-                          const recent = this._validatorFailures.filter(
-                            (t) =>
-                              t > Date.now() - this._validatorFailureWindowMs
-                          );
-                          if (recent.length >= this._validatorFailureThreshold)
-                            this._validatorTrippedUntil =
-                              Date.now() + this._validatorCircuitCooldownMs;
-                        },
-                        this._validatorTimeoutMs || 3000
-                      );
-                      this._validatorPending.set(id, {
-                        resolve,
-                        reject,
-                        timer,
-                        start: Date.now(),
-                      });
-                      w.postMessage({
-                        id,
-                        action: "sanitize",
-                        payload,
-                        options: {
-                          allowedKeys: [
-                            "result",
-                            "value",
-                            "items",
-                            "length",
-                            "status",
-                            "message",
-                          ],
-                          maxNodes: this._sanitizeMaxNodes,
-                          maxDepth: this._sanitizeMaxDepth,
-                          maxString: this._sanitizeMaxString,
-                        },
-                      });
-                    } catch (e) {
-                      return resolve(null);
-                    }
-                  });
-
-                const localValidate = (payload: any) => {
-                  const out: any = {};
-                  let nodes = 0;
-                  const checkDepth = (obj: any, depth: number): boolean => {
-                    if (depth > this._payloadMaxDepth) return false;
-                    if (nodes++ > this._payloadMaxNodes) return false;
-                    if (obj && typeof obj === "object") {
-                      for (const k of Object.keys(obj)) {
-                        const expected = (this.payloadSchema || {})[k];
-                        if (!expected) continue; // not allowed
-                        const val = obj[k];
-                        if (expected === "string" && typeof val === "string")
-                          out[k] = val;
-                        else if (
-                          expected === "number" &&
-                          typeof val === "number"
-                        )
-                          out[k] = val;
-                        else if (
-                          expected === "object" &&
-                          val &&
-                          typeof val === "object"
-                        ) {
-                          if (depth + 1 <= this._payloadMaxDepth) {
-                            out[k] = {};
-                            for (const nk of Object.keys(val)) {
-                              if ((this.payloadSchema || {})[nk])
-                                out[k][nk] = val[nk];
-                            }
-                          }
-                        }
-                      }
-                      return true;
-                    }
-                    return false;
-                  };
-                  if (!checkDepth(payload, 0)) return {};
-                  return out;
-                };
-
-                // Try validator worker first (if present), otherwise fallback to local validate
-                let allowed: any = {};
-                try {
-                  if (
-                    this._validatorWorkers &&
-                    this._validatorWorkers.length > 0
-                  ) {
-                    const res = await Promise.race([
-                      validateViaWorker(data).catch(() => null),
-                      new Promise((r) => setTimeout(() => r(null), 1500)),
-                    ]);
-                    if (res && typeof res === "object") allowed = res;
-                    else allowed = localValidate(data);
-                  } else {
-                    allowed = localValidate(data);
-                  }
-                } catch (e) {
-                  allowed = localValidate(data);
-                }
-                
-                console.log('script-code: validation complete, allowed keys:', Object.keys(allowed));
-                
-                // if no allowed fields and schema required, reject
-                if (Object.keys(allowed).length === 0) {
-                  console.error('script-code: empty payload after validation');
-                  try {
-                    sendWithBackpressure({
-                      id: object.id,
-                      command: "script-code",
-                      message: "ERROR",
-                      data: "INVALID_PAYLOAD",
-                    });
-                  } catch (e) {}
-                  break;
-                }
-
-                // Ensure the VM runs in a promise. If VM worker pool exists, dispatch to a worker.
-                const runInVmWorker = (payload: any): Promise<any> =>
-                  new Promise((resolve, reject) => {
-                    if (!this._vmWorkers || this._vmWorkers.length === 0)
-                      return resolve(null);
-                    const wIndex = this._vmNext++ % this._vmWorkers.length;
-                    const w = this._vmWorkers[wIndex];
-                    const id = Math.random().toString(36).slice(2);
-                    const timer = setTimeout(() => {
-                      const p = this._vmPending.get(id);
-                      if (p) {
-                        this._vmPending.delete(id);
-                        p.reject(new Error("vm worker timeout"));
-                      }
-                      try {
-                        w.terminate();
-                      } catch (e) {}
-                      // replace worker
-                      const nw = new Worker(
-                        path.join(__dirname, "vm-worker.js")
-                      );
-                      nw.on("message", (m) => {
-                        const p = this._vmPending.get(m.id);
-                        if (p) {
-                          clearTimeout(p.timer);
-                          this._vmPending.delete(m.id);
-                          if (m.error) p.reject(new Error(m.error));
-                          else p.resolve(m.res);
-                        }
-                      });
-                      this._vmWorkers[wIndex] = nw;
-                    }, this.vmWorkerTimeoutMs);
-                    this._vmPending.set(id, {
-                      resolve,
-                      reject,
-                      timer,
-                      start: Date.now(),
-                    });
-                    try {
-                      w.postMessage({ id, action: "run", payload });
-                    } catch (e) {
-                      clearTimeout(timer);
-                      this._vmPending.delete(id);
-                      return resolve(null);
-                    }
-                  });
-
-                // Extract code and databaseName from allowed object
-                const code = allowed.code;
-                const databaseName = allowed.databaseName;
-                
-                if (!code || typeof code !== 'string') {
-                  console.error('script-code: invalid code type');
-                  try {
-                    sendWithBackpressure({
-                      id: object.id,
-                      command: "script-code",
-                      message: "ERROR",
-                      data: "Missing or invalid code",
-                    });
-                  } catch (e) {}
-                  break;
-                }
-
-                console.log('script-code: running code for database:', databaseName);
-                
-                const runPromise =
-                  this._vmWorkers && this._vmWorkers.length > 0
-                    ? runInVmWorker(code)
-                    : Promise.resolve(this.vm.run(code, databaseName));
-
-                console.log('script-code: calling VM...');
-                
-                // handle runPromise resolution and sanitize via validator worker when possible
-                Promise.resolve(runPromise)
-                  .then(async (res) => {
-                    console.log('script-code: VM returned result:', typeof res);
-                    try {
-                      let out: any;
-                      if (
-                        this._validatorWorkers &&
-                        this._validatorWorkers.length > 0
-                      ) {
-                        try {
-                          const wres = await Promise.race([
-                            sanitizeViaWorker(res).catch(() => null),
-                            new Promise((r) => setTimeout(() => r(null), 1500)),
-                          ]);
-                          out = wres && typeof wres === "object" ? wres : null;
-                        } catch (e) {
-                          out = null;
-                        }
-                      }
-                      if (!out) {
-                        // fallback local sanitize
-                        const allowedKeys = [
-                          "result",
-                          "value",
-                          "items",
-                          "length",
-                          "status",
-                          "message",
-                          "namespace",
-                          "logs",
-                          // Log object properties
-                          "type",
-                          "args",
-                          // Database properties
-                          "name",
-                          "id",
-                          "data",
-                          "properties",
-                          "fields",
-                          "records",
-                          "rows",
-                          "columns",
-                          // Allow database name from request
-                          databaseName,
-                        ];
-                        let nodes = 0;
-                        const rec = (input: any, depth = 0, isTopLevel = false, path: string[] = []): any => {
-                          if (nodes++ > this._sanitizeMaxNodes)
-                            return "[REDACTED_NODES]";
-                          if (depth > this._sanitizeMaxDepth)
-                            return "[REDACTED_DEPTH]";
-                          if (input === null || input === undefined)
-                            return input;
-                          if (typeof input === "string") {
-                            if (input.length > this._sanitizeMaxString)
-                              return (
-                                input.slice(0, this._sanitizeMaxString) +
-                                "...[TRUNC]"
-                              );
-                            return input;
-                          }
-                          if (
-                            typeof input === "number" ||
-                            typeof input === "boolean"
-                          )
-                            return input;
-                          if (typeof input === "function") {
-                            // Allow functions inside namespace (user exports)
-                            const isInsideNamespace = path.includes('namespace');
-                            if (isInsideNamespace) {
-                              return `[Function: ${input.name || 'anonymous'}]`;
-                            }
-                            return "[REDACTED]";
-                          }
-                          if (Array.isArray(input))
-                            return input.map((v) => rec(v, depth + 1, false, path));
-                          if (typeof input === "object") {
-                            const out2: any = {};
-                            // Check if we're inside namespace or logs
-                            const isInsideNamespace = path.includes('namespace');
-                            const isInsideLogs = path.includes('logs');
-                            for (const k of Object.keys(input)) {
-                              // At top level, allow all keys for maximum flexibility
-                              // Also allow all keys inside 'namespace' and 'logs' objects
-                              if (isTopLevel || allowedKeys.includes(k) || isInsideNamespace || isInsideLogs) {
-                                out2[k] = rec(input[k], depth + 1, false, [...path, k]);
-                              } else {
-                                out2[k] = "[REDACTED]";
-                              }
-                            }
-                            return out2;
-                          }
-                          return "[REDACTED]";
-                        };
-                        out = rec(res, 0, true, []);
-                      }
-                      console.log('script-code: sanitized result:', typeof out, out);
-                      try {
-                        console.log('script-code: sending OK response with id:', object.id);
-                        sendWithBackpressure({
-                          id: object.id,
-                          command: "script-code",
-                          message: "OK",
-                          data: out,
-                        });
-                      } catch (e) {
-                        console.error('script-code: failed to send OK response:', e);
-                      }
-                    } catch (e) {
-                      console.error('script-code: error during sanitize:', e);
-                      try {
-                        sendWithBackpressure({
-                          id: object.id,
-                          command: "script-code",
-                          message: "ERROR",
-                          data: ((e as Error) && (e as Error).message) || String(e),
-                        });
-                      } catch (ee) {}
-                    }
-                  })
-                  .catch((err) => {
-                    console.error('script-code: VM error:', err);
-                    try {
-                      sendWithBackpressure({
-                        id: object.id,
-                        command: "script-code",
-                        message: "ERROR",
-                        data: ((err as Error) && (err as Error).message) || String(err),
-                      });
-                    } catch (e) {
-                      console.error('script-code: failed to send ERROR response:', e);
-                    }
-                  });
-              } catch (err) {
-                try {
-                  await sendCritical({
-                    command: "script-code",
-                    message: "AUTH FAIL",
-                    data: ((err as Error) && (err as Error).message) || null,
-                  });
-                  console.log('Token verification AUTH FAIL sent and flushed - client will close');
-                  // Don't close socket - let client handle it after receiving message
-                } catch (e) {
-                  console.error('Error sending token AUTH FAIL:', e);
-                }
+              if (
+                await this.handleScriptCodeCommand({
+                  object,
+                  sendWithBackpressure,
+                  sendCritical,
+                })
+              ) {
                 return;
               }
-              // Handle script-code command
               break;
               
             case "create-db":
