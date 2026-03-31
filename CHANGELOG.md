@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.3] - 2026-03-31
+
+### Added
+- **Monaco editor manager and generated type support in GUI**
+  - Added centralized Monaco model management for editor tabs
+  - Added generated type definitions for workspace databases and package dependencies
+  - Added focused GUI controller modules for connection, editor, console, dialog, and workspace flows
+- **Modular server protocol command utilities**
+  - Added dedicated handlers for login and script execution commands
+  - Added shared socket protocol, command response, workspace info, and config utilities
+  - Added extracted database/info command dispatch helpers to reduce protocol complexity
+
+### Changed
+- Refactored the GUI app into smaller modules to separate editor actions, workspace control, dialogs, and context menu behavior
+- Refactored the server protocol layer to use dedicated dispatch and utility modules instead of a single large implementation
+- Improved workspace dependency handling and generated typings so external packages from the ScriptDB workspace are easier to use in the GUI editor
+- Enhanced system module save/update flows to better preserve existing exports and declaration shapes when rewriting database files
+- Updated documentation for browser GUI usage, connection management, and system module behavior
+
+### Fixed
+- Fixed `save-db` WebSocket forwarding so edited code is included in the payload sent to the server
+- Fixed database save behavior for more code patterns, including files with existing exports and typed declarations
+- Fixed update behavior in system modules so declarations are replaced in place instead of corrupting source structure
+- Fixed Monaco/editor state issues that caused incorrect diagnostics, stale context, and missing type information across tabs
+
 ## [1.1.2] - 2025-01-18
 
 ### Added
