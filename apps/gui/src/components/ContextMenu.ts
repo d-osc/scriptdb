@@ -39,28 +39,28 @@ export function ContextMenu({
   onReplace,
   onFormatDocument
 }: ContextMenuProps) {
-  return reactive(showContextMenu, (show) => show ? reactive(contextMenuX, (x) => reactive(contextMenuY, (y) => div({
+  return reactive(showContextMenu, (show) => show ? div({
     class: 'context-menu',
     style: {
       position: 'fixed',
-      left: `${x}px`,
-      top: `${y}px`
+      left: `${contextMenuX.value}px`,
+      top: `${contextMenuY.value}px`
     },
     onclick: (e: Event) => e.stopPropagation()
   },
-    reactive(client, (c) => button({
+    button({
       class: 'context-menu-item',
-      disabled: !c,
+      disabled: !client.value,
       onclick: onExecuteFromMenu
     },
       PlayIcon(14),
       span('Execute')
-    )),
-    reactive(client, (c) => button({
+    ),
+    button({
       class: 'context-menu-item',
-      disabled: !c,
+      disabled: !client.value,
       onclick: onSaveToDatabase
-    }, span('Save to Database'))),
+    }, span('Save to Database')),
     div({ class: 'context-menu-separator' }),
     button({
       class: 'context-menu-item',
@@ -88,5 +88,5 @@ export function ContextMenu({
       class: 'context-menu-item',
       onclick: onFormatDocument
     }, span('Format Document'))
-  ))) : null)
+  ) : null)
 }

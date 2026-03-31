@@ -285,7 +285,10 @@ export class WebSocketProxy {
         case 'save-db':
           result = await client.execute({ 
             action: 'save-db', 
-            data: { databaseName: payload.databaseName } 
+            data: {
+              databaseName: payload.databaseName,
+              code: payload.code
+            }
           });
           break;
 

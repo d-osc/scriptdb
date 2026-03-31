@@ -1036,10 +1036,9 @@ function App() {
       }
     })
 
-    const editorDomNode = newEditor.getDomNode()
-    if (editorDomNode) {
-      editorDomNode.addEventListener('contextmenu', handleContextMenu)
-    }
+    newEditor.onContextMenu((event) => {
+      handleContextMenu(event.event.browserEvent as MouseEvent)
+    })
 
     // Store editor instance
     editorInstance = newEditor
