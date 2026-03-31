@@ -308,27 +308,8 @@ function App() {
 
     for (const db of dbList) {
       try {
-        const readScript = `console.log(read('${db.name}'))`
-        const result = await clientInstance.run(readScript, db.name)
-
-        let content = ''
-        if (typeof result === 'string') {
-          content = result
-        } else if (result && typeof result === 'object') {
-          if (result.logs && Array.isArray(result.logs) && result.logs.length > 0) {
-            const logEntry = result.logs[0]
-            if (logEntry && typeof logEntry === 'object' && logEntry.args && Array.isArray(logEntry.args) && logEntry.args.length > 0) {
-              content = logEntry.args[0]
-            } else if (typeof logEntry === 'string') {
-              content = logEntry
-            }
-          } else if (result.namespace && typeof result.namespace === 'object') {
-            const keys = Object.keys(result.namespace)
-            if (keys.length > 0) {
-              content = result.namespace[keys[0]]
-            }
-          }
-        }
+        const result = await clientInstance.getDatabase(db.name)
+        const content = typeof result?.content === 'string' ? result.content : ''
 
         // Create virtual file for the database module at @db/{dbname}
         const dbUri = monaco.Uri.parse(`file:///@db/${db.name}.ts`)
