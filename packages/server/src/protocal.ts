@@ -10,7 +10,7 @@ import * as os from "os";
 import { Worker } from "worker_threads";
 import { LRUCache } from "lru-cache";
 import getBasePath from "./utils/basePath";
-import { getHomeDir } from "./utils/homeDir";
+import { loadFileConfig, type FileConfig } from "./utils/fileConfig";
 import { getScriptDbWorkspaceInfo } from "./utils/workspaceInfo";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
@@ -38,22 +38,6 @@ interface User {
   password?: string;
   hash?: boolean;
   algorithm?: 'bcrypt' | 'sha256' | 'sha512';
-}
-
-interface FileConfig {
-  host?: string;
-  port?: number;
-  secure?: boolean;
-  users?: User[];
-  serverSecret?: string;
-  folder?: string;
-  connectionTimeoutMs?: number;
-  tlsOptions?: tls.TlsOptions;
-  payloadSchema?: Record<string, string>;
-  ipFailWindowMs?: number;
-  maxLoginAttempts?: number;
-  lockDurationMs?: number;
-  enableIpLockout?: boolean;
 }
 
 interface LoginAttemptRecord {
@@ -137,22 +121,7 @@ interface ProtocalOptions {
   storage?: any;
 }
 
-// Load optional file config safely (don't throw if missing)
-let fileConfig: FileConfig = {};
-try {
-  const configPath = path.join(getHomeDir(), ".scriptdb", "config.json");
-  if (fs.existsSync(configPath)) {
-    const configContent = fs.readFileSync(configPath, 'utf8');
-    fileConfig = JSON.parse(configContent);
-    // console.log('Loaded config from:', configPath);
-    // console.log('Config users:', fileConfig.users);
-  } else {
-    console.log('No config file found at:', configPath, '- using defaults');
-  }
-} catch (e) {
-  console.error('Failed to load config:', e);
-  fileConfig = {};
-}
+const fileConfig: FileConfig = loadFileConfig();
 
 export class Protocal {
   // Server configuration

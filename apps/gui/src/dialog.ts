@@ -5,6 +5,7 @@
 
 import { createState } from 'elit/state'
 import type { State } from 'elit'
+import type { DialogCallbacks } from './utils'
 
 export interface ConfirmOptions {
   title: string
@@ -25,6 +26,97 @@ export interface DialogState {
   showCancel: State<boolean>
   onConfirm: State<(() => void | Promise<void>) | null>
   onCancel: State<(() => void) | null>
+}
+
+export interface InputDialogState {
+  show: State<boolean>
+  title: State<string>
+  message: State<string>
+  value: State<string>
+  placeholder: State<string>
+  type: State<'error' | 'warning' | 'info' | 'success'>
+  confirmText: State<string>
+  showCancel: State<boolean>
+  onConfirm: State<((value: string) => void | Promise<void>) | null>
+  onCancel: State<(() => void) | null>
+}
+
+export interface OpenDialogOptions {
+  title: string
+  message: string
+  type?: 'error' | 'warning' | 'info' | 'success'
+  confirmText?: string
+  showCancel?: boolean
+  onConfirm?: (() => void | Promise<void>) | null
+  onCancel?: (() => void) | null
+}
+
+export interface OpenInputDialogOptions {
+  title: string
+  message: string
+  value: string
+  placeholder?: string
+  type?: 'error' | 'warning' | 'info' | 'success'
+  confirmText?: string
+  showCancel?: boolean
+  onConfirm?: ((value: string) => void | Promise<void>) | null
+  onCancel?: (() => void) | null
+}
+
+export function openDialog(dialog: DialogState, options: OpenDialogOptions) {
+  dialog.title.value = options.title
+  dialog.message.value = options.message
+  dialog.type.value = options.type || 'info'
+  dialog.confirmText.value = options.confirmText || 'OK'
+  dialog.showCancel.value = options.showCancel === true
+  dialog.onConfirm.value = options.onConfirm || null
+  dialog.onCancel.value = options.onCancel || null
+  dialog.show.value = true
+}
+
+export function openInputDialog(dialog: InputDialogState, options: OpenInputDialogOptions) {
+  dialog.title.value = options.title
+  dialog.message.value = options.message
+  dialog.value.value = options.value
+  dialog.placeholder.value = options.placeholder || ''
+  dialog.type.value = options.type || 'info'
+  dialog.confirmText.value = options.confirmText || 'OK'
+  dialog.showCancel.value = options.showCancel === true
+  dialog.onConfirm.value = options.onConfirm || null
+  dialog.onCancel.value = options.onCancel || null
+  dialog.show.value = true
+}
+
+export function createDialogCallbacks(
+  dialog: DialogState,
+  inputDialog: InputDialogState
+): DialogCallbacks {
+  return {
+    showConfirm: (params) => {
+      openDialog(dialog, {
+        title: params.title,
+        message: params.message,
+        type: 'warning',
+        confirmText: 'Continue',
+        showCancel: true,
+        onConfirm: params.onConfirm,
+        onCancel: params.onCancel
+      })
+    },
+    showInput: (params) => {
+      openInputDialog(inputDialog, {
+        title: params.title,
+        message: params.message,
+        value: params.value,
+        placeholder: params.placeholder,
+        type: 'info',
+        confirmText: 'OK',
+        showCancel: true,
+        onConfirm: params.onConfirm,
+        onCancel: params.onCancel
+      })
+    }
+  }
 }
 
 /**

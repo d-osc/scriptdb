@@ -13,6 +13,7 @@ import { OutputPanel } from './components/OutputPanel'
 import { ContextMenu } from './components/ContextMenu'
 import { Dialog } from './components/Dialog'
 import { InputDialog } from './components/InputDialog'
+import { createDialogCallbacks, openDialog } from './dialog'
 
 // Import extracted modules
 import type { ConsoleLog } from './console'
@@ -28,6 +29,10 @@ import {
   switchTab as switchTabFn,
   renameTab as renameTabFn,
   reopenClosedTab as reopenClosedTabFn,
+  handleDragStart as handleDragStartFn,
+  handleDragOver as handleDragOverFn,
+  handleDrop as handleDropFn,
+  handleDragEnd as handleDragEndFn,
   canCloseTab
 } from './tabs'
 import { showPrompt } from './utils'
@@ -102,6 +107,30 @@ function App() {
   const inputDialogShowCancel = createState(false)
   const inputDialogOnConfirm = createState<((value: string) => void | Promise<void>) | null>(null)
   const inputDialogOnCancel = createState<(() => void) | null>(null)
+
+  const dialogState = {
+    show: showDialog,
+    title: dialogTitle,
+    message: dialogMessage,
+    type: dialogType,
+    confirmText: dialogConfirmText,
+    showCancel: dialogShowCancel,
+    onConfirm: dialogOnConfirm,
+    onCancel: dialogOnCancel
+  }
+
+  const inputDialogState = {
+    show: showInputDialog,
+    title: inputDialogTitle,
+    message: inputDialogMessage,
+    value: inputDialogValue,
+    placeholder: inputDialogPlaceholder,
+    type: inputDialogType,
+    confirmText: inputDialogConfirmText,
+    showCancel: inputDialogShowCancel,
+    onConfirm: inputDialogOnConfirm,
+    onCancel: inputDialogOnCancel
+  }
 
   // Output Panel States
   const showOutputPanel = createState(true)
@@ -293,13 +322,11 @@ function App() {
       await updateWorkspacePackageTypeDefinitions(newClient)
     } catch (error: any) {
       output.value = `Connection failed: ${error.message}`
-      dialogTitle.value = 'Connection Failed'
-      dialogMessage.value = error.message
-      dialogType.value = 'error'
-      dialogConfirmText.value = 'OK'
-      dialogShowCancel.value = false
-      dialogOnConfirm.value = null
-      showDialog.value = true
+      openDialog(dialogState, {
+        title: 'Connection Failed',
+        message: error.message,
+        type: 'error'
+      })
     } finally {
       connecting.value = false
     }
@@ -377,43 +404,7 @@ function App() {
   }
 
   // ===== DATABASE FUNCTIONS =====
-  // Create dialog callbacks for database functions
-  const dialogCallbacks = {
-    showConfirm: (params: {
-      title: string
-      message: string
-      onConfirm: () => void
-      onCancel?: () => void
-    }) => {
-      dialogTitle.value = params.title
-      dialogMessage.value = params.message
-      dialogType.value = 'warning'
-      dialogConfirmText.value = 'Continue'
-      dialogShowCancel.value = true
-      dialogOnConfirm.value = params.onConfirm
-      dialogOnCancel.value = params.onCancel || (() => {})
-      showDialog.value = true
-    },
-    showInput: (params: {
-      title: string
-      message: string
-      value: string
-      placeholder?: string
-      onConfirm: (value: string) => void
-      onCancel?: () => void
-    }) => {
-      inputDialogTitle.value = params.title
-      inputDialogMessage.value = params.message
-      inputDialogValue.value = params.value
-      inputDialogPlaceholder.value = params.placeholder || ''
-      inputDialogType.value = 'info'
-      inputDialogConfirmText.value = 'OK'
-      inputDialogShowCancel.value = true
-      inputDialogOnConfirm.value = params.onConfirm
-      inputDialogOnCancel.value = params.onCancel || (() => {})
-      showInputDialog.value = true
-    }
-  }
+  const dialogCallbacks = createDialogCallbacks(dialogState, inputDialogState)
 
   const createDatabase = async () => {
     if (!client.value) return
@@ -448,18 +439,16 @@ function App() {
     const tab = tabs.value.find(t => t.id === tabId)
     if (!tab) return
 
-    dialogTitle.value = 'Close Tab?'
-    dialogMessage.value = `"${tab.label}" has unsaved changes. Close anyway?`
-    dialogType.value = 'warning'
-    dialogConfirmText.value = 'Close'
-    dialogShowCancel.value = true
-    dialogOnConfirm.value = () => {
-      closeTabFn(tabId, tabs, activeTabId, recentlyClosedTabs, openTabInEditor, disposeTabModel)
-    }
-    dialogOnCancel.value = () => {
-      // Do nothing, just close dialog
-    }
-    showDialog.value = true
+    openDialog(dialogState, {
+      title: 'Close Tab?',
+      message: `"${tab.label}" has unsaved changes. Close anyway?`,
+      type: 'warning',
+      confirmText: 'Close',
+      showCancel: true,
+      onConfirm: () => {
+        closeTabFn(tabId, tabs, activeTabId, recentlyClosedTabs, openTabInEditor, disposeTabModel)
+      }
+    })
   }
 
   const switchTab = (tabId: string) => {
@@ -471,44 +460,19 @@ function App() {
   }
 
   const handleDragStart = (tabId: string, e: DragEvent) => {
-    draggedTabId.value = tabId
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move'
-    }
+    handleDragStartFn(draggedTabId, tabId, e)
   }
 
   const handleDragOver = (e: DragEvent) => {
-    e.preventDefault()
-    if (e.dataTransfer) {
-      e.dataTransfer.dropEffect = 'move'
-    }
+    handleDragOverFn(e)
   }
 
   const handleDrop = (targetTabId: string, e: DragEvent) => {
-    e.preventDefault()
-    const draggedId = draggedTabId.value
-    if (!draggedId || draggedId === targetTabId) return
-
-    if (typeof draggedId !== 'string') {
-      draggedTabId.value = null
-      return
-    }
-
-    const draggedIndex = tabs.value.findIndex(t => t.id === draggedId)
-    const targetIndex = tabs.value.findIndex(t => t.id === targetTabId)
-
-    if (draggedIndex === -1 || targetIndex === -1) return
-
-    const newTabs = [...tabs.value]
-    const [draggedTab] = newTabs.splice(draggedIndex, 1)
-    newTabs.splice(targetIndex, 0, draggedTab)
-
-    tabs.value = newTabs
-    draggedTabId.value = null
+    handleDropFn(draggedTabId, tabs, targetTabId, e)
   }
 
   const handleDragEnd = () => {
-    draggedTabId.value = null
+    handleDragEndFn(draggedTabId)
   }
 
   const reopenClosedTab = (index: number) => {
