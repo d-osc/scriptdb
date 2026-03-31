@@ -10,7 +10,16 @@ import * as os from "os";
 import { Worker } from "worker_threads";
 import { LRUCache } from "lru-cache";
 import getBasePath from "./utils/basePath";
-import { loadFileConfig, type FileConfig } from "./utils/fileConfig";
+import { loadFileConfig, type FileConfig, type FileConfigUser } from "./utils/fileConfig";
+import {
+  logConfiguredUsers,
+  resolveConnectionTimeoutMs,
+  resolveHost,
+  resolvePayloadSchema,
+  resolvePort,
+  resolveSecure,
+  resolveUsers
+} from "./utils/protocalConfig";
 import { getScriptDbWorkspaceInfo } from "./utils/workspaceInfo";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
@@ -33,12 +42,7 @@ import { getScriptDbWorkspaceInfo } from "./utils/workspaceInfo";
 // }
 
 // Types definition
-interface User {
-  username: string;
-  password?: string;
-  hash?: boolean;
-  algorithm?: 'bcrypt' | 'sha256' | 'sha512';
-}
+type User = FileConfigUser;
 
 interface LoginAttemptRecord {
   attempts: number;
@@ -231,38 +235,11 @@ export class Protocal {
   }
 
   constructor(options: ProtocalOptions = {}) {
-    this.host = options.host || fileConfig.host || "localhost";
-    this.port = Number.isFinite(Number(options.port))
-      ? Number(options.port)
-      : fileConfig.port || 1234;
-    
-    // Get secure setting from options or config file
-    this.secure = options.secure !== undefined ? options.secure : (fileConfig.secure !== undefined ? fileConfig.secure : true);
-    
-    // normalize users to array
-    if (Array.isArray(options.users)) {
-      this.users = options.users;
-      console.log('Using users from options:', this.users.length, 'users');
-    } else if (options.users && typeof options.users === "object") {
-      this.users = [options.users];
-      console.log('Using single user from options');
-    } else if (Array.isArray(fileConfig.users)) {
-      this.users = fileConfig.users;
-      console.log('Using users from fileConfig:', this.users.length, 'users');
-    } else {
-      this.users = [];
-      console.log('No users configured!');
-    }
-    
-    // Log first user for debugging
-    if (this.users.length > 0) {
-      console.log('First user config:', {
-        username: this.users[0].username,
-        hasPassword: !!this.users[0].password,
-        hash: this.users[0].hash,
-        algorithm: this.users[0].algorithm
-      });
-    }
+    this.host = resolveHost(options.host, fileConfig);
+    this.port = resolvePort(options.port, fileConfig);
+    this.secure = resolveSecure(options.secure, fileConfig);
+    this.users = resolveUsers(options.users, fileConfig);
+    logConfiguredUsers(this.users);
 
     // prefer injected vm, otherwise try to create one lazily
     if (options.vm) {
@@ -324,12 +301,7 @@ export class Protocal {
     
     // By default do not set a server-side connection timeout (0 = disabled).
     // Prefer explicit option, then fileConfig, otherwise 0.
-    this.CONNECTION_TIMEOUT_MS =
-      typeof options.connectionTimeoutMs === "number"
-        ? options.connectionTimeoutMs
-        : typeof fileConfig.connectionTimeoutMs === "number"
-        ? fileConfig.connectionTimeoutMs
-        : 0;
+    this.CONNECTION_TIMEOUT_MS = resolveConnectionTimeoutMs(options.connectionTimeoutMs, fileConfig);
     this.tlsOptions = options.tlsOptions || fileConfig.tlsOptions || null;
     this.requireTlsInProduction =
       options.requireTlsInProduction !== undefined
@@ -338,13 +310,7 @@ export class Protocal {
 
     // optional payload schema (simple white-listing). If provided, it should be an object
     // mapping allowed top-level fields to expected types: { command: 'string', args: 'object' }
-    this.payloadSchema = options.payloadSchema ||
-      fileConfig.payloadSchema || { 
-        command: "string", 
-        args: "object",
-        code: "string",
-        databaseName: "string"
-      };
+    this.payloadSchema = resolvePayloadSchema(options.payloadSchema, fileConfig);
 
     // controls whether per-user signingSecret is allowed as a fallback
     this.allowPerUserSigning = options.allowPerUserSigning || false;

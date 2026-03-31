@@ -5,6 +5,11 @@ import type { DatabaseItem, EditorTab, OutputItem } from './types'
 
 // Import components
 import { renderConnectionModal } from './connection'
+import {
+  connectToServer,
+  disconnectFromServer,
+  refreshDatabases as refreshDatabasesAction
+} from './connectionActions'
 import { Header } from './components/Header'
 import { Sidebar } from './components/Sidebar'
 import { EditorContainer } from './components/EditorContainer'
@@ -24,7 +29,6 @@ import {
 } from './database'
 import {
   createNewTab as createNewTabFn,
-  createTabForDatabase,
   closeTab as closeTabFn,
   switchTab as switchTabFn,
   renameTab as renameTabFn,
@@ -35,7 +39,12 @@ import {
   handleDragEnd as handleDragEndFn,
   canCloseTab
 } from './tabs'
-import { showPrompt } from './utils'
+import {
+  executeActiveTab,
+  promptSaveActiveTab,
+  openDatabaseInEditorTab,
+  handleEditorKeyboardShortcuts
+} from './editorActions'
 import {
   addConsoleLog as addConsoleLogModule,
   toggleConsoleLog as toggleConsoleLogModule,
@@ -179,85 +188,47 @@ function App() {
 
   // ===== CONNECTION FUNCTIONS =====
   const connect = async () => {
-    try {
-      connecting.value = true
-      output.value = 'Connecting...'
-
-      // Parse URI: scriptdb://localhost:1234/
-      const parsed = new URL(uri.value)
-      const hostname = parsed.hostname || 'localhost'
-      const portNum = Number.parseInt(parsed.port, 10) || 1234
-
-      // Validate hostname before connecting
-      if (!hostname || hostname === '') {
-        output.value = 'Invalid connection: hostname is empty'
-        connecting.value = false
-        return
-      }
-
-      const newClient = new BrowserClient({
-        host: hostname,
-        port: portNum,
-        username: anonymous.value ? '' : username.value,
-        password: anonymous.value ? '' : password.value,
-        secure: !anonymous.value,
-        logger: {
-          debug: console.log,
-          info: console.log,
-          warn: console.warn,
-          error: console.error
-        }
-      })
-
-      await newClient.connect()
-      client.value = newClient
-      connected.value = true
-      showModal.value = false
-      output.value = 'Connected successfully!'
-      await loadDatabases(newClient)
-      await monacoManager.updateWorkspacePackageTypeDefinitions(newClient)
-    } catch (error: any) {
-      output.value = `Connection failed: ${error.message}`
-      openDialog(dialogState, {
+    await connectToServer({
+      uri,
+      username,
+      password,
+      anonymous,
+      client,
+      connected,
+      showModal,
+      output,
+      connecting,
+      openConnectionError: (message) => {
+        openDialog(dialogState, {
         title: 'Connection Failed',
-        message: error.message,
+        message,
         type: 'error'
-      })
-    } finally {
-      connecting.value = false
-    }
+        })
+      },
+      refreshDatabases: loadDatabases,
+      refreshWorkspaceTypes: monacoManager.updateWorkspacePackageTypeDefinitions
+    })
   }
 
   const disconnect = async () => {
-    const c = client.value
-    if (c) {
-      try {
-        await c.disconnect()
-        client.value = null
-        connected.value = false
-        databases.value = []
-        selectedDb.value = ''
-        output.value = 'Disconnected'
-        showModal.value = true
-        monacoManager.resetWorkspacePackageTypeDefinitions()
-      } catch (error: any) {
-        output.value = `Disconnect error: ${error.message}`
-      }
-    }
+    await disconnectFromServer({
+      client,
+      connected,
+      databases,
+      selectedDb,
+      output,
+      showModal,
+      resetWorkspaceTypes: monacoManager.resetWorkspacePackageTypeDefinitions
+    })
   }
 
   const loadDatabases = async (clientInstance: BrowserClient) => {
-    try {
-      const result = await clientInstance.listDatabases()
-      if (result?.databases && Array.isArray(result.databases)) {
-        databases.value = result.databases
-        await monacoManager.updateDatabaseTypeDefinitions(clientInstance, result.databases)
-      } else {
-        databases.value = []
-      }
-    } catch (error: any) {
-      output.value = `Failed to load databases: ${error.message}`
-    }
+    await refreshDatabasesAction({
+      client: clientInstance,
+      databases,
+      output,
+      refreshDatabaseTypes: monacoManager.updateDatabaseTypeDefinitions
+    })
   }
 
   // ===== DATABASE FUNCTIONS =====
@@ -338,111 +309,29 @@ function App() {
 
   // ===== EXECUTION FUNCTIONS =====
   const executeCode = async () => {
-    const c = client.value
-    const activeTab = tabs.value.find(t => t.id === activeTabId.value)
-    const codeValue = monacoManager.getValue()
-
-    if (!c) {
-      output.value = 'Please connect to server first'
-      return
-    }
-
-    if (!activeTab) {
-      output.value = 'No active tab'
-      return
-    }
-
-    const dbName = selectedDb.value || activeTab.label.replace('.ts', '')
-
-    try {
-      output.value = 'Executing...'
-      outputItems.value = [{
-        id: 'output-main',
-        data: 'Executing...',
-        expanded: {}
-      }]
-
-      const result = await c.run(codeValue, dbName)
-      output.value = JSON.stringify(result, null, 2)
-
-      outputItems.value = [{
-        id: 'output-main',
-        data: result,
-        expanded: {}
-      }]
-
-      if (result && result.logs && Array.isArray(result.logs)) {
-        result.logs.forEach((log: any) => {
-          if (log && typeof log === 'object' && log.type) {
-            const logType = log.type === 'log' ? 'log' :
-                           log.type === 'warn' ? 'warn' :
-                           log.type === 'error' ? 'error' :
-                           log.type === 'info' ? 'info' : 'log'
-            const logData = log.args || [log]
-            addConsoleLog(logType, logData)
-          } else {
-            addConsoleLog('log', [log])
-          }
-        })
-      }
-
-      activeTab.isDirty = false
-      tabs.value = [...tabs.value]
-    } catch (error: any) {
-      const errorMsg = `Error: ${error.message}`
-      output.value = errorMsg
-      outputItems.value = [{
-        id: 'output-main',
-        data: errorMsg,
-        expanded: {}
-      }]
-      addConsoleLog('error', [error.message])
-    }
+    await executeActiveTab({
+      client: client.value,
+      tabs,
+      activeTabId,
+      selectedDb,
+      output,
+      outputItems,
+      getCodeValue: monacoManager.getValue,
+      addConsoleLog
+    })
   }
 
   const saveToDatabase = async () => {
-    const c = client.value
-    const activeTab = tabs.value.find(t => t.id === activeTabId.value)
-    const codeValue = monacoManager.getValue()
-
-    if (!c) {
-      output.value = 'Please connect to server first'
-      return
-    }
-
-    if (!activeTab) {
-      output.value = 'No active tab'
-      return
-    }
-
-    const handleDbName = async (dbName: string) => {
-      if (!dbName) return
-
-      try {
-        output.value = 'Saving...'
-
-        await c.saveDatabase(dbName, codeValue)
-
-        output.value = `Saved to database as "${dbName}"`
-
-        activeTab.label = dbName
-        activeTab.database = dbName
-        activeTab.isDirty = false
-        selectedDb.value = dbName
-        tabs.value = [...tabs.value]
-
-        await loadDatabases(c)
-      } catch (error: any) {
-        output.value = `Save error: ${error.message}`
-      }
-    }
-
-    showPrompt(
-      'Enter database name to save:',
-      activeTab.label.replace('.ts', ''),
-      handleDbName,
+    await promptSaveActiveTab({
+      client: client.value,
+      tabs,
+      activeTabId,
+      selectedDb,
+      output,
+      getCodeValue: monacoManager.getValue,
+      loadDatabases,
       dialogCallbacks
-    )
+    })
   }
 
   // ===== CONSOLE FUNCTIONS =====
@@ -525,49 +414,28 @@ function App() {
 
   // ===== KEYBOARD SHORTCUTS =====
   const handleKeyboard = (e: KeyboardEvent) => {
-    if (e.ctrlKey && e.key === 'Tab' && !e.shiftKey) {
-      e.preventDefault()
-      const currentIndex = tabs.value.findIndex(t => t.id === activeTabId.value)
-      const nextIndex = (currentIndex + 1) % tabs.value.length
-      switchTab(tabs.value[nextIndex].id)
-    }
-    else if (e.ctrlKey && e.shiftKey && e.key === 'Tab') {
-      e.preventDefault()
-      const currentIndex = tabs.value.findIndex(t => t.id === activeTabId.value)
-      const prevIndex = currentIndex === 0 ? tabs.value.length - 1 : currentIndex - 1
-      switchTab(tabs.value[prevIndex].id)
-    }
-    else if (e.ctrlKey && e.key === 'w') {
-      e.preventDefault()
-      closeTab(activeTabId.value)
-    }
-    else if (e.ctrlKey && e.key === 't') {
-      e.preventDefault()
-      createNewTab()
-    }
-    else if (e.ctrlKey && e.key === 's') {
-      e.preventDefault()
-      saveToDatabase()
-    }
-    else if (e.ctrlKey && e.key === '`') {
-      e.preventDefault()
-      toggleOutputPanel()
-    }
+    handleEditorKeyboardShortcuts(e, {
+      tabs,
+      activeTabId,
+      switchTab,
+      closeTab,
+      createNewTab,
+      saveToDatabase,
+      toggleOutputPanel
+    })
   }
 
   // ===== LOAD DATABASE IN NEW TAB =====
   const loadDatabaseInNewTab = async (dbName: string) => {
-    try {
-      const c = client.value
-      if (!c) {
-        output.value = 'Please connect to server first'
-        return
-      }
-
-      await createTabForDatabase(tabs, selectedDb, activeTabId, c, dbName, openTabInEditor)
-    } catch (error) {
-      console.error('Error loading database in new tab:', error)
-    }
+    await openDatabaseInEditorTab({
+      client: client.value,
+      output,
+      tabs,
+      selectedDb,
+      activeTabId,
+      databaseName: dbName,
+      openTabInEditor
+    })
   }
 
   // ===== INIT EDITOR =====
