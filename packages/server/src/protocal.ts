@@ -72,6 +72,10 @@ type SocketSenders = {
   sendWithBackpressure: SocketCommandSender;
   sendCritical: CriticalSocketCommandSender;
 };
+type SocketReceiveState = {
+  recvBuf: string;
+  messagesReceived: number;
+};
 
 interface Metrics {
   bcryptPending: () => number;
@@ -1397,6 +1401,252 @@ export class Protocal {
     };
   }
 
+  private sendSocketError(sendWithBackpressure: SocketCommandSender, message: string) {
+    try {
+      sendWithBackpressure({ command: "error", message });
+    } catch (e) {}
+  }
+
+  private tryParseSocketMessage(line: string, sendWithBackpressure: SocketCommandSender) {
+    try {
+      return JSON.parse(line);
+    } catch (error) {
+      console.error(
+        "Invalid JSON from client:",
+        (error && (error as Error).message) ? (error as Error).message : error
+      );
+      this.sendSocketError(sendWithBackpressure, "INVALID_JSON");
+      return null;
+    }
+  }
+
+  private sendUnknownCommandAndClose(
+    socket: net.Socket | tls.TLSSocket,
+    commandOrAction: string,
+    object: any
+  ) {
+    console.log("Unknown command:", commandOrAction, "object:", object);
+    socket.write(
+      JSON.stringify({
+        command: "error",
+        message: "UNKNOWN_COMMAND",
+      }) + "\n"
+    );
+    socket.end();
+  }
+
+  private async dispatchSocketCommand(params: {
+    object: any;
+    socket: net.Socket | tls.TLSSocket;
+    sendWithBackpressure: SocketCommandSender;
+    sendCritical: CriticalSocketCommandSender;
+  }): Promise<boolean> {
+    const { object, socket, sendWithBackpressure, sendCritical } = params;
+    const commandOrAction = object.command || object.action;
+
+    switch (commandOrAction) {
+      case "login":
+        if (
+          await this.handleLoginCommand({
+            object,
+            socket,
+            sendWithBackpressure,
+            sendCritical,
+          })
+        ) {
+          return true;
+        }
+        return false;
+
+      case "script-code":
+        if (
+          await this.handleScriptCodeCommand({
+            object,
+            sendWithBackpressure,
+            sendCritical,
+          })
+        ) {
+          return true;
+        }
+        return false;
+
+      case "create-db":
+        console.log("create-db command", object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            createDatabaseCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+            }),
+        });
+        return false;
+
+      case "list-dbs":
+        console.log("list-dbs command", object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            listDatabasesCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+            }),
+          onSuccess: (data) => {
+            console.log("list-dbs: sending response with", data.count, "databases");
+          },
+          errorLogPrefix: "list-dbs ERROR:",
+        });
+        return false;
+
+      case "remove-db":
+        console.log("remove-db command", object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            removeDatabaseCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+            }),
+          errorLogPrefix: "remove-db ERROR:",
+        });
+        return false;
+
+      case "rename-db":
+        console.log("rename-db command", object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            renameDatabaseCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+            }),
+          errorLogPrefix: "rename-db ERROR:",
+        });
+        return false;
+
+      case "get-db":
+        console.log("get-db command", object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            getDatabaseCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+            }),
+          errorLogPrefix: "get-db ERROR:",
+        });
+        return false;
+
+      case "save-db":
+      case "update-db":
+        console.log(`${commandOrAction} command`, object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            saveDatabaseCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+              updateOnly: commandOrAction === "update-db",
+            }),
+          errorLogPrefix: `${commandOrAction} ERROR:`,
+        });
+        return false;
+
+      case "get-info":
+        console.log("get-info command", object);
+        await this.executeCommandWithResponse({
+          object,
+          command: commandOrAction,
+          sendWithBackpressure,
+          execute: () =>
+            getInfoCommand({
+              object,
+              secret: this.getEffectiveSecret(),
+              storage: this.storage,
+              host: this.host,
+              port: this.port,
+              secure: this.secure,
+              metrics: this.metrics,
+            }),
+          errorLogPrefix: "get-info ERROR:",
+        });
+        return false;
+
+      default:
+        this.sendUnknownCommandAndClose(socket, commandOrAction, object);
+        return true;
+    }
+  }
+
+  private async handleSocketDataChunk(params: {
+    data: Buffer;
+    socket: net.Socket | tls.TLSSocket;
+    receiveState: SocketReceiveState;
+    sendWithBackpressure: SocketCommandSender;
+    sendCritical: CriticalSocketCommandSender;
+  }): Promise<boolean> {
+    const { data, socket, receiveState, sendWithBackpressure, sendCritical } = params;
+
+    if (data.length > this.MAX_MESSAGE_BYTES) {
+      this.sendSocketError(sendWithBackpressure, "MSG_TOO_LARGE");
+      socket.end();
+      return true;
+    }
+
+    receiveState.recvBuf += data.toString();
+
+    let idx;
+    while ((idx = receiveState.recvBuf.indexOf("\n")) !== -1) {
+      if (++receiveState.messagesReceived > this.MAX_MESSAGES_PER_CONNECTION) {
+        this.sendSocketError(sendWithBackpressure, "TOO_MANY_MESSAGES");
+        socket.end();
+        return true;
+      }
+
+      const line = receiveState.recvBuf.slice(0, idx).trim();
+      receiveState.recvBuf = receiveState.recvBuf.slice(idx + 1);
+      if (!line) {
+        continue;
+      }
+
+      const object = this.tryParseSocketMessage(line, sendWithBackpressure);
+      if (!object) {
+        continue;
+      }
+
+      if (
+        await this.dispatchSocketCommand({
+          object,
+          socket,
+          sendWithBackpressure,
+          sendCritical,
+        })
+      ) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
   private async handleScriptCodeCommand(params: {
     object: any;
     sendWithBackpressure: SocketCommandSender;
@@ -1557,8 +1807,10 @@ export class Protocal {
       });
       
       // support multiple JSON messages over the same socket by using newline-delimited JSON (NDJSON)
-      let recvBuf = "";
-      let messagesReceived = 0;
+      const receiveState: SocketReceiveState = {
+        recvBuf: "",
+        messagesReceived: 0,
+      };
       socket.setTimeout(this.CONNECTION_TIMEOUT_MS);
       const { sendWithBackpressure, sendCritical } = this.createSocketSenders(socket);
       
@@ -1570,214 +1822,16 @@ export class Protocal {
       });
 
       socket.on("data", async (data: Buffer) => {
-        // enforce per-message size limit
-        if (data.length > this.MAX_MESSAGE_BYTES) {
-          try {
-            sendWithBackpressure({
-              command: "error",
-              message: "MSG_TOO_LARGE",
-            });
-          } catch (e) {}
-          socket.end();
+        if (
+          await this.handleSocketDataChunk({
+            data,
+            socket,
+            receiveState,
+            sendWithBackpressure,
+            sendCritical,
+          })
+        ) {
           return;
-        }
-        
-        recvBuf += data.toString();
-        let idx;
-        while ((idx = recvBuf.indexOf("\n")) !== -1) {
-          if (++messagesReceived > this.MAX_MESSAGES_PER_CONNECTION) {
-            try {
-              sendWithBackpressure({
-                command: "error",
-                message: "TOO_MANY_MESSAGES",
-              });
-            } catch (e) {}
-            socket.end();
-            return;
-          }
-          
-          const line = recvBuf.slice(0, idx).trim();
-          recvBuf = recvBuf.slice(idx + 1);
-          if (!line) continue;
-          
-          let object: any;
-          try {
-            object = JSON.parse(line);
-          } catch (err) {
-            console.error(
-              "Invalid JSON from client:",
-              (err && (err as Error).message) ? (err as Error).message : err
-            );
-            try {
-              sendWithBackpressure({
-                command: "error",
-                message: "INVALID_JSON",
-              });
-            } catch (e) {}
-            // do not close immediately; continue to next message
-            continue;
-          }
-
-          // Support both 'command' and 'action' fields for compatibility
-          const commandOrAction = object.command || object.action;
-
-          switch (commandOrAction) {
-            case "login":
-              if (
-                await this.handleLoginCommand({
-                  object,
-                  socket,
-                  sendWithBackpressure,
-                  sendCritical,
-                })
-              ) {
-                return;
-              }
-              break;
-              
-            case "script-code":
-              if (
-                await this.handleScriptCodeCommand({
-                  object,
-                  sendWithBackpressure,
-                  sendCritical,
-                })
-              ) {
-                return;
-              }
-              break;
-              
-            case "create-db":
-              console.log("create-db command", object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  createDatabaseCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                  }),
-              });
-              break;
-              
-            case "list-dbs":
-              console.log("list-dbs command", object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  listDatabasesCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                  }),
-                onSuccess: (data) => {
-                  console.log("list-dbs: sending response with", data.count, "databases");
-                },
-                errorLogPrefix: "list-dbs ERROR:",
-              });
-              break;
-              
-            case "remove-db":
-              console.log("remove-db command", object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  removeDatabaseCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                  }),
-                errorLogPrefix: "remove-db ERROR:",
-              });
-              break;
-              
-            case "rename-db":
-              console.log("rename-db command", object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  renameDatabaseCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                  }),
-                errorLogPrefix: "rename-db ERROR:",
-              });
-              break;
-              
-            case "get-db":
-              console.log("get-db command", object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  getDatabaseCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                  }),
-                errorLogPrefix: "get-db ERROR:",
-              });
-              break;
-
-            case "save-db":
-            case "update-db":
-              console.log(`${commandOrAction} command`, object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  saveDatabaseCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                    updateOnly: commandOrAction === "update-db",
-                  }),
-                errorLogPrefix: `${commandOrAction} ERROR:`,
-              });
-              break;
-
-            case "get-info":
-              console.log("get-info command", object);
-              await this.executeCommandWithResponse({
-                object,
-                command: commandOrAction,
-                sendWithBackpressure,
-                execute: () =>
-                  getInfoCommand({
-                    object,
-                    secret: this.getEffectiveSecret(),
-                    storage: this.storage,
-                    host: this.host,
-                    port: this.port,
-                    secure: this.secure,
-                    metrics: this.metrics,
-                  }),
-                errorLogPrefix: "get-info ERROR:",
-              });
-              break;
-              
-            default:
-              console.log('Unknown command:', commandOrAction, 'object:', object);
-              socket.write(
-                JSON.stringify({
-                  command: "error",
-                  message: "UNKNOWN_COMMAND",
-                }) + "\n"
-              );
-              socket.end();
-              return;
-          }
         }
       });
       
