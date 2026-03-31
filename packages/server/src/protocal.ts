@@ -76,6 +76,10 @@ type SocketReceiveState = {
   recvBuf: string;
   messagesReceived: number;
 };
+type SocketDataHandlers = SocketSenders & {
+  socket: net.Socket | tls.TLSSocket;
+  receiveState: SocketReceiveState;
+};
 
 interface Metrics {
   bcryptPending: () => number;
@@ -1647,6 +1651,89 @@ export class Protocal {
     return false;
   }
 
+  private acceptSocketConnection(socket: net.Socket | tls.TLSSocket) {
+    if (this.metrics.activeConnections >= this.maxConnections) {
+      try {
+        socket.end();
+      } catch (e) {}
+      return false;
+    }
+
+    this.metrics.activeConnections++;
+    console.log("Client connected");
+    return true;
+  }
+
+  private handleSocketClose(hadError: boolean) {
+    console.log("Socket closed", hadError ? "(due to error)" : "");
+    this.metrics.activeConnections = Math.max(
+      0,
+      this.metrics.activeConnections - 1
+    );
+  }
+
+  private attachSocketLifecycleHandlers(socket: net.Socket | tls.TLSSocket) {
+    socket.on("error", (error) => {
+      console.error(
+        "Socket error:",
+        (error && (error as Error).message) ? (error as Error).message : error
+      );
+    });
+
+    socket.on("close", (hadError: boolean) => {
+      this.handleSocketClose(hadError);
+    });
+
+    socket.on("end", () => {
+      console.log("Client disconnected");
+    });
+  }
+
+  private attachSocketDataHandlers(params: SocketDataHandlers) {
+    const { socket, receiveState, sendWithBackpressure, sendCritical } = params;
+
+    socket.setTimeout(this.CONNECTION_TIMEOUT_MS);
+
+    socket.on("timeout", () => {
+      this.sendSocketError(sendWithBackpressure, "TIMEOUT");
+      socket.end();
+    });
+
+    socket.on("data", async (data: Buffer) => {
+      if (
+        await this.handleSocketDataChunk({
+          data,
+          socket,
+          receiveState,
+          sendWithBackpressure,
+          sendCritical,
+        })
+      ) {
+        return;
+      }
+    });
+  }
+
+  private async handleSocketConnection(socket: net.Socket | tls.TLSSocket) {
+    if (!this.acceptSocketConnection(socket)) {
+      return;
+    }
+
+    this.attachSocketLifecycleHandlers(socket);
+
+    const receiveState: SocketReceiveState = {
+      recvBuf: "",
+      messagesReceived: 0,
+    };
+    const senders = this.createSocketSenders(socket);
+
+    this.attachSocketDataHandlers({
+      socket,
+      receiveState,
+      ...senders,
+    });
+  }
+
   private async handleScriptCodeCommand(params: {
     object: any;
     sendWithBackpressure: SocketCommandSender;
@@ -1780,64 +1867,8 @@ export class Protocal {
   }
 
   start() {
-    const createListener = async (socket: net.Socket | tls.TLSSocket) => {
-      // enforce connection limit
-      if (this.metrics.activeConnections >= this.maxConnections) {
-        try {
-          socket.end();
-        } catch (e) {}
-        return;
-      }
-      this.metrics.activeConnections++;
-      console.log("Client connected");
-      
-      // do not store the socket on the server instance (multiple clients)
-      // handle socket errors to avoid crashing the server when clients disconnect abruptly
-      socket.on("error", (err) => {
-        console.error("Socket error:", (err && (err as Error).message) ? (err as Error).message : err);
-      });
-      
-      socket.on("close", (hadError: boolean) => {
-        // informative log; don't throw
-        console.log("Socket closed", hadError ? "(due to error)" : "");
-        this.metrics.activeConnections = Math.max(
-          0,
-          this.metrics.activeConnections - 1
-        );
-      });
-      
-      // support multiple JSON messages over the same socket by using newline-delimited JSON (NDJSON)
-      const receiveState: SocketReceiveState = {
-        recvBuf: "",
-        messagesReceived: 0,
-      };
-      socket.setTimeout(this.CONNECTION_TIMEOUT_MS);
-      const { sendWithBackpressure, sendCritical } = this.createSocketSenders(socket);
-      
-      socket.on("timeout", () => {
-        try {
-          sendWithBackpressure({ command: "error", message: "TIMEOUT" });
-        } catch (e) {}
-        socket.end();
-      });
-
-      socket.on("data", async (data: Buffer) => {
-        if (
-          await this.handleSocketDataChunk({
-            data,
-            socket,
-            receiveState,
-            sendWithBackpressure,
-            sendCritical,
-          })
-        ) {
-          return;
-        }
-      });
-      
-      socket.on("end", () => {
-        console.log("Client disconnected");
-      });
+    const createListener = (socket: net.Socket | tls.TLSSocket) => {
+      void this.handleSocketConnection(socket);
     };
 
     // enforce TLS in production if required
