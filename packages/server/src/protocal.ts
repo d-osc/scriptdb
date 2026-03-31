@@ -67,6 +67,11 @@ interface PendingRequest {
 
 type SocketCommandSender = (obj: any) => void;
 type CriticalSocketCommandSender = (obj: any) => Promise<void>;
+type ValidatorWorkerAction = "validate" | "sanitize";
+type SocketSenders = {
+  sendWithBackpressure: SocketCommandSender;
+  sendCritical: CriticalSocketCommandSender;
+};
 
 interface Metrics {
   bcryptPending: () => number;
@@ -910,11 +915,9 @@ export class Protocal {
     console.log("User found:", {
       username: user.username,
       hasPassword: !!user.password,
-      passwordValue: user.password,
       hash: user.hash,
       algorithm: user.algorithm,
     });
-    console.log("Password received:", password);
 
     const matches = await this.verifyUserPassword(user, password);
     if (!matches) {
@@ -967,6 +970,433 @@ export class Protocal {
     return false;
   }
 
+  private dispatchValidatorWorker(
+    action: ValidatorWorkerAction,
+    payload: any,
+    options: Record<string, unknown>
+  ): Promise<any> {
+    return new Promise((resolve, reject) => {
+      try {
+        if (!this._validatorWorkers || this._validatorWorkers.length === 0) {
+          return resolve(null);
+        }
+        if (Date.now() < (this._validatorTrippedUntil || 0)) {
+          return resolve(null);
+        }
+
+        const wIndex = this._validatorNext++ % this._validatorWorkers.length;
+        const worker = this._validatorWorkers[wIndex];
+        const id = Math.random().toString(36).slice(2);
+        const timer = setTimeout(() => {
+          const pendingRequest = this._validatorPending.get(id);
+          if (pendingRequest) {
+            this._validatorPending.delete(id);
+            pendingRequest.reject(new Error("validator worker timeout"));
+          }
+          try {
+            worker.terminate();
+          } catch (e) {}
+          this._validatorFailures.push(Date.now());
+          const recent = this._validatorFailures.filter(
+            (timestamp) => timestamp > Date.now() - this._validatorFailureWindowMs
+          );
+          if (recent.length >= this._validatorFailureThreshold) {
+            this._validatorTrippedUntil = Date.now() + this._validatorCircuitCooldownMs;
+          }
+        }, this._validatorTimeoutMs || 3000);
+
+        this._validatorPending.set(id, {
+          resolve,
+          reject,
+          timer,
+          start: Date.now(),
+        });
+
+        worker.postMessage({
+          id,
+          action,
+          payload,
+          options,
+        });
+      } catch (e) {
+        return resolve(null);
+      }
+    });
+  }
+
+  private localValidateScriptPayload(payload: any) {
+    const out: any = {};
+    let nodes = 0;
+
+    const checkDepth = (value: any, depth: number): boolean => {
+      if (depth > this._payloadMaxDepth) return false;
+      if (nodes++ > this._payloadMaxNodes) return false;
+      if (value && typeof value === "object") {
+        for (const key of Object.keys(value)) {
+          const expected = (this.payloadSchema || {})[key];
+          if (!expected) continue;
+
+          const currentValue = value[key];
+          if (expected === "string" && typeof currentValue === "string") {
+            out[key] = currentValue;
+          } else if (
+            expected === "number" &&
+            typeof currentValue === "number"
+          ) {
+            out[key] = currentValue;
+          } else if (
+            expected === "object" &&
+            currentValue &&
+            typeof currentValue === "object" &&
+            depth + 1 <= this._payloadMaxDepth
+          ) {
+            out[key] = {};
+            for (const nestedKey of Object.keys(currentValue)) {
+              if ((this.payloadSchema || {})[nestedKey]) {
+                out[key][nestedKey] = currentValue[nestedKey];
+              }
+            }
+          }
+        }
+        return true;
+      }
+
+      return false;
+    };
+
+    if (!checkDepth(payload, 0)) {
+      return {};
+    }
+
+    return out;
+  }
+
+  private async validateScriptPayload(payload: any) {
+    const fallback = () => this.localValidateScriptPayload(payload);
+
+    try {
+      if (this._validatorWorkers && this._validatorWorkers.length > 0) {
+        const result = await Promise.race([
+          this.dispatchValidatorWorker("validate", payload, {
+            schema: this.payloadSchema,
+            maxDepth: this._payloadMaxDepth,
+            maxNodes: this._payloadMaxNodes,
+          }).catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+
+        if (result && typeof result === "object") {
+          return result;
+        }
+      }
+    } catch (e) {}
+
+    return fallback();
+  }
+
+  private runVmWorker(payload: any): Promise<any> {
+    return new Promise((resolve, reject) => {
+      if (!this._vmWorkers || this._vmWorkers.length === 0) {
+        return resolve(null);
+      }
+
+      const wIndex = this._vmNext++ % this._vmWorkers.length;
+      const worker = this._vmWorkers[wIndex];
+      const id = Math.random().toString(36).slice(2);
+      const timer = setTimeout(() => {
+        const pendingRequest = this._vmPending.get(id);
+        if (pendingRequest) {
+          this._vmPending.delete(id);
+          pendingRequest.reject(new Error("vm worker timeout"));
+        }
+        try {
+          worker.terminate();
+        } catch (e) {}
+        const replacementWorker = new Worker(path.join(__dirname, "vm-worker.js"));
+        replacementWorker.on("message", (message) => {
+          const pending = this._vmPending.get(message.id);
+          if (pending) {
+            clearTimeout(pending.timer);
+            this._vmPending.delete(message.id);
+            if (message.error) pending.reject(new Error(message.error));
+            else pending.resolve(message.res);
+          }
+        });
+        this._vmWorkers[wIndex] = replacementWorker;
+      }, this.vmWorkerTimeoutMs);
+
+      this._vmPending.set(id, {
+        resolve,
+        reject,
+        timer,
+        start: Date.now(),
+      });
+
+      try {
+        worker.postMessage({ id, action: "run", payload });
+      } catch (e) {
+        clearTimeout(timer);
+        this._vmPending.delete(id);
+        return resolve(null);
+      }
+    });
+  }
+
+  private localSanitizeScriptResult(result: any, databaseName?: string) {
+    const allowedKeys = [
+      "result",
+      "value",
+      "items",
+      "length",
+      "status",
+      "message",
+      "namespace",
+      "logs",
+      "type",
+      "args",
+      "name",
+      "id",
+      "data",
+      "properties",
+      "fields",
+      "records",
+      "rows",
+      "columns",
+      databaseName,
+    ];
+    let nodes = 0;
+
+    const rec = (
+      input: any,
+      depth = 0,
+      isTopLevel = false,
+      pathParts: string[] = []
+    ): any => {
+      if (nodes++ > this._sanitizeMaxNodes) return "[REDACTED_NODES]";
+      if (depth > this._sanitizeMaxDepth) return "[REDACTED_DEPTH]";
+      if (input === null || input === undefined) return input;
+
+      if (typeof input === "string") {
+        if (input.length > this._sanitizeMaxString) {
+          return input.slice(0, this._sanitizeMaxString) + "...[TRUNC]";
+        }
+        return input;
+      }
+
+      if (typeof input === "number" || typeof input === "boolean") {
+        return input;
+      }
+
+      if (typeof input === "function") {
+        if (pathParts.includes("namespace")) {
+          return `[Function: ${input.name || "anonymous"}]`;
+        }
+        return "[REDACTED]";
+      }
+
+      if (Array.isArray(input)) {
+        return input.map((value) => rec(value, depth + 1, false, pathParts));
+      }
+
+      if (typeof input === "object") {
+        const objectOutput: any = {};
+        const isInsideNamespace = pathParts.includes("namespace");
+        const isInsideLogs = pathParts.includes("logs");
+
+        for (const key of Object.keys(input)) {
+          if (
+            isTopLevel ||
+            allowedKeys.includes(key) ||
+            isInsideNamespace ||
+            isInsideLogs
+          ) {
+            objectOutput[key] = rec(input[key], depth + 1, false, [
+              ...pathParts,
+              key,
+            ]);
+          } else {
+            objectOutput[key] = "[REDACTED]";
+          }
+        }
+
+        return objectOutput;
+      }
+
+      return "[REDACTED]";
+    };
+
+    return rec(result, 0, true, []);
+  }
+
+  private async sanitizeScriptResult(result: any, databaseName?: string) {
+    if (this._validatorWorkers && this._validatorWorkers.length > 0) {
+      try {
+        const workerResult = await Promise.race([
+          this.dispatchValidatorWorker("sanitize", result, {
+            allowedKeys: ["result", "value", "items", "length", "status", "message"],
+            maxNodes: this._sanitizeMaxNodes,
+            maxDepth: this._sanitizeMaxDepth,
+            maxString: this._sanitizeMaxString,
+          }).catch(() => null),
+          new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+        ]);
+
+        if (workerResult && typeof workerResult === "object") {
+          return workerResult;
+        }
+      } catch (e) {}
+    }
+
+    return this.localSanitizeScriptResult(result, databaseName);
+  }
+
+  private verifyScriptCommandAccess(object: any) {
+    const token = object.token || (object.data && object.data.token);
+    if (!token) throw new Error("Missing token");
+
+    if (typeof token === "string" && Buffer.byteLength(token, "utf8") > 4096) {
+      throw new Error("Token too large");
+    }
+
+    const decodedUnverified = jwt.decode(token) as any;
+    if (!decodedUnverified) throw new Error("Invalid token payload");
+
+    const username =
+      decodedUnverified.username ||
+      (decodedUnverified.role === "anonymous" ? "" : null);
+    if (username === null) throw new Error("Invalid token payload");
+
+    const userRecord = this.users.find((user) => user.username === username);
+    if (!userRecord && !(username === "" && !this.secure)) {
+      throw new Error("Unknown user");
+    }
+
+    const cacheKey = `${token}:${this.serverSecret}`;
+    const cached = this._tokenVerifyCache.get(cacheKey);
+    if (cached) {
+      return;
+    }
+
+    try {
+      const decoded = jwt.verify(token, this.getEffectiveSecret());
+      this._tokenVerifyCache.set(cacheKey, decoded);
+    } catch (error) {
+      this.audit("jwt.verify.failed", {
+        user: username,
+      });
+      throw new Error("Invalid token after verify");
+    }
+  }
+
+  private getErrorMessage(error: unknown) {
+    return ((error as Error) && (error as Error).message) || String(error);
+  }
+
+  private sendCommandEnvelope(params: {
+    sendWithBackpressure: SocketCommandSender;
+    objectId: any;
+    command: string;
+    message: string;
+    data: any;
+  }) {
+    params.sendWithBackpressure({
+      id: params.objectId,
+      action: params.command,
+      command: params.command,
+      message: params.message,
+      data: params.data,
+    });
+  }
+
+  private async executeCommandWithResponse<T>(params: {
+    object: any;
+    command: string;
+    sendWithBackpressure: SocketCommandSender;
+    execute: () => Promise<T>;
+    onSuccess?: (data: T) => void;
+    errorLogPrefix?: string;
+  }) {
+    try {
+      const data = await params.execute();
+      params.onSuccess?.(data);
+      this.sendCommandEnvelope({
+        sendWithBackpressure: params.sendWithBackpressure,
+        objectId: params.object.id,
+        command: params.command,
+        message: "SUCCESS",
+        data,
+      });
+    } catch (error) {
+      if (params.errorLogPrefix) {
+        console.error(params.errorLogPrefix, error);
+      }
+      try {
+        this.sendCommandEnvelope({
+          sendWithBackpressure: params.sendWithBackpressure,
+          objectId: params.object.id,
+          command: params.command,
+          message: "ERROR",
+          data: this.getErrorMessage(error),
+        });
+      } catch (sendError) {
+        if (params.errorLogPrefix) {
+          console.error("Failed to send error response:", sendError);
+        }
+      }
+    }
+  }
+
+  private createSocketSenders(socket: net.Socket | tls.TLSSocket): SocketSenders {
+    const sendWithBackpressure: SocketCommandSender = (obj: any) => {
+      try {
+        const serialized = JSON.stringify(obj) + "\n";
+        console.log(
+          "sendWithBackpressure: sending message to socket:",
+          socket.remoteAddress,
+          socket.remotePort,
+          ":",
+          serialized.trim()
+        );
+        const ok = socket.write(serialized);
+        console.log("sendWithBackpressure: write returned:", ok);
+        if (!ok) {
+          socket.pause();
+          socket.once("drain", () => socket.resume());
+        }
+      } catch (error) {
+        console.error("sendWithBackpressure error:", error);
+      }
+    };
+
+    const sendCritical: CriticalSocketCommandSender = (obj: any) => {
+      return new Promise((resolve, reject) => {
+        try {
+          const serialized = JSON.stringify(obj) + "\n";
+          console.log("sendCritical writing:", serialized.trim());
+          socket.write(serialized, (error) => {
+            if (error) {
+              console.error("sendCritical write error:", error);
+              return reject(error);
+            }
+            console.log("sendCritical write callback called, waiting 50ms...");
+            setTimeout(() => {
+              console.log("sendCritical resolved after 50ms");
+              resolve();
+            }, 50);
+          });
+        } catch (error) {
+          console.error("sendCritical exception:", error);
+          reject(error);
+        }
+      });
+    };
+
+    return {
+      sendWithBackpressure,
+      sendCritical,
+    };
+  }
+
   private async handleScriptCodeCommand(params: {
     object: any;
     sendWithBackpressure: SocketCommandSender;
@@ -977,43 +1407,7 @@ export class Protocal {
     console.log("script-code command", object);
 
     try {
-      const token = object.token || (object.data && object.data.token);
-      if (!token) throw new Error("Missing token");
-
-      if (typeof token === "string" && Buffer.byteLength(token, "utf8") > 4096) {
-        throw new Error("Token too large");
-      }
-
-      const decodedUnverified = jwt.decode(token) as any;
-      if (!decodedUnverified) throw new Error("Invalid token payload");
-
-      const username =
-        decodedUnverified.username ||
-        (decodedUnverified.role === "anonymous" ? "" : null);
-      if (username === null) throw new Error("Invalid token payload");
-
-      const userRecord = this.users.find((user) => user.username === username);
-      if (!userRecord && !(username === "" && !this.secure)) {
-        throw new Error("Unknown user");
-      }
-
-      let decoded: any;
-      const cacheKey = `${token}:${this.serverSecret}`;
-      const cached = this._tokenVerifyCache.get(cacheKey);
-      if (cached) {
-        decoded = cached;
-      } else {
-        try {
-          decoded = jwt.verify(token, this.getEffectiveSecret());
-          this._tokenVerifyCache.set(cacheKey, decoded);
-        } catch (eServer) {
-          this.audit("jwt.verify.failed", {
-            user: username,
-          });
-          throw new Error("Invalid token after verify");
-        }
-      }
-      if (!decoded) throw new Error("Invalid token after verify");
+      this.verifyScriptCommandAccess(object);
 
       console.log("script-code: token verified, checking VM...");
 
@@ -1034,170 +1428,7 @@ export class Protocal {
           ? object.data
           : {};
 
-      const validateViaWorker = (payload: any): Promise<any> =>
-        new Promise((resolve, reject) => {
-          try {
-            if (!this._validatorWorkers || this._validatorWorkers.length === 0) {
-              return resolve(null);
-            }
-            if (Date.now() < (this._validatorTrippedUntil || 0)) {
-              return resolve(null);
-            }
-            const wIndex = this._validatorNext++ % this._validatorWorkers.length;
-            const worker = this._validatorWorkers[wIndex];
-            const id = Math.random().toString(36).slice(2);
-            const timer = setTimeout(() => {
-              const pendingRequest = this._validatorPending.get(id);
-              if (pendingRequest) {
-                this._validatorPending.delete(id);
-                pendingRequest.reject(new Error("validator worker timeout"));
-              }
-              try {
-                worker.terminate();
-              } catch (e) {}
-              this._validatorFailures.push(Date.now());
-              const recent = this._validatorFailures.filter(
-                (timestamp) => timestamp > Date.now() - this._validatorFailureWindowMs
-              );
-              if (recent.length >= this._validatorFailureThreshold) {
-                this._validatorTrippedUntil = Date.now() + this._validatorCircuitCooldownMs;
-              }
-            }, this._validatorTimeoutMs || 3000);
-            this._validatorPending.set(id, {
-              resolve,
-              reject,
-              timer,
-              start: Date.now(),
-            });
-            worker.postMessage({
-              id,
-              action: "validate",
-              payload,
-              options: {
-                schema: this.payloadSchema,
-                maxDepth: this._payloadMaxDepth,
-                maxNodes: this._payloadMaxNodes,
-              },
-            });
-          } catch (e) {
-            return resolve(null);
-          }
-        });
-
-      const sanitizeViaWorker = (payload: any): Promise<any> =>
-        new Promise((resolve, reject) => {
-          try {
-            if (!this._validatorWorkers || this._validatorWorkers.length === 0) {
-              return resolve(null);
-            }
-            if (Date.now() < (this._validatorTrippedUntil || 0)) {
-              return resolve(null);
-            }
-            const wIndex = this._validatorNext++ % this._validatorWorkers.length;
-            const worker = this._validatorWorkers[wIndex];
-            const id = Math.random().toString(36).slice(2);
-            const timer = setTimeout(() => {
-              const pendingRequest = this._validatorPending.get(id);
-              if (pendingRequest) {
-                this._validatorPending.delete(id);
-                pendingRequest.reject(new Error("validator worker timeout"));
-              }
-              try {
-                worker.terminate();
-              } catch (e) {}
-              this._validatorFailures.push(Date.now());
-              const recent = this._validatorFailures.filter(
-                (timestamp) => timestamp > Date.now() - this._validatorFailureWindowMs
-              );
-              if (recent.length >= this._validatorFailureThreshold) {
-                this._validatorTrippedUntil = Date.now() + this._validatorCircuitCooldownMs;
-              }
-            }, this._validatorTimeoutMs || 3000);
-            this._validatorPending.set(id, {
-              resolve,
-              reject,
-              timer,
-              start: Date.now(),
-            });
-            worker.postMessage({
-              id,
-              action: "sanitize",
-              payload,
-              options: {
-                allowedKeys: [
-                  "result",
-                  "value",
-                  "items",
-                  "length",
-                  "status",
-                  "message",
-                ],
-                maxNodes: this._sanitizeMaxNodes,
-                maxDepth: this._sanitizeMaxDepth,
-                maxString: this._sanitizeMaxString,
-              },
-            });
-          } catch (e) {
-            return resolve(null);
-          }
-        });
-
-      const localValidate = (payload: any) => {
-        const out: any = {};
-        let nodes = 0;
-        const checkDepth = (value: any, depth: number): boolean => {
-          if (depth > this._payloadMaxDepth) return false;
-          if (nodes++ > this._payloadMaxNodes) return false;
-          if (value && typeof value === "object") {
-            for (const key of Object.keys(value)) {
-              const expected = (this.payloadSchema || {})[key];
-              if (!expected) continue;
-              const currentValue = value[key];
-              if (expected === "string" && typeof currentValue === "string") {
-                out[key] = currentValue;
-              } else if (expected === "number" && typeof currentValue === "number") {
-                out[key] = currentValue;
-              } else if (
-                expected === "object" &&
-                currentValue &&
-                typeof currentValue === "object"
-              ) {
-                if (depth + 1 <= this._payloadMaxDepth) {
-                  out[key] = {};
-                  for (const nestedKey of Object.keys(currentValue)) {
-                    if ((this.payloadSchema || {})[nestedKey]) {
-                      out[key][nestedKey] = currentValue[nestedKey];
-                    }
-                  }
-                }
-              }
-            }
-            return true;
-          }
-          return false;
-        };
-        if (!checkDepth(payload, 0)) return {};
-        return out;
-      };
-
-      let allowed: any = {};
-      try {
-        if (this._validatorWorkers && this._validatorWorkers.length > 0) {
-          const result = await Promise.race([
-            validateViaWorker(data).catch(() => null),
-            new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
-          ]);
-          if (result && typeof result === "object") {
-            allowed = result;
-          } else {
-            allowed = localValidate(data);
-          }
-        } else {
-          allowed = localValidate(data);
-        }
-      } catch (e) {
-        allowed = localValidate(data);
-      }
+      const allowed = await this.validateScriptPayload(data);
 
       console.log("script-code: validation complete, allowed keys:", Object.keys(allowed));
 
@@ -1213,50 +1444,6 @@ export class Protocal {
         } catch (e) {}
         return false;
       }
-
-      const runInVmWorker = (payload: any): Promise<any> =>
-        new Promise((resolve, reject) => {
-          if (!this._vmWorkers || this._vmWorkers.length === 0) {
-            return resolve(null);
-          }
-          const wIndex = this._vmNext++ % this._vmWorkers.length;
-          const worker = this._vmWorkers[wIndex];
-          const id = Math.random().toString(36).slice(2);
-          const timer = setTimeout(() => {
-            const pendingRequest = this._vmPending.get(id);
-            if (pendingRequest) {
-              this._vmPending.delete(id);
-              pendingRequest.reject(new Error("vm worker timeout"));
-            }
-            try {
-              worker.terminate();
-            } catch (e) {}
-            const replacementWorker = new Worker(path.join(__dirname, "vm-worker.js"));
-            replacementWorker.on("message", (message) => {
-              const pending = this._vmPending.get(message.id);
-              if (pending) {
-                clearTimeout(pending.timer);
-                this._vmPending.delete(message.id);
-                if (message.error) pending.reject(new Error(message.error));
-                else pending.resolve(message.res);
-              }
-            });
-            this._vmWorkers[wIndex] = replacementWorker;
-          }, this.vmWorkerTimeoutMs);
-          this._vmPending.set(id, {
-            resolve,
-            reject,
-            timer,
-            start: Date.now(),
-          });
-          try {
-            worker.postMessage({ id, action: "run", payload });
-          } catch (e) {
-            clearTimeout(timer);
-            this._vmPending.delete(id);
-            return resolve(null);
-          }
-        });
 
       const code = allowed.code;
       const databaseName = allowed.databaseName;
@@ -1278,7 +1465,7 @@ export class Protocal {
 
       const runPromise =
         this._vmWorkers && this._vmWorkers.length > 0
-          ? runInVmWorker(code)
+          ? this.runVmWorker(code)
           : Promise.resolve(this.vm.run(code, databaseName));
 
       console.log("script-code: calling VM...");
@@ -1287,97 +1474,7 @@ export class Protocal {
         .then(async (result) => {
           console.log("script-code: VM returned result:", typeof result);
           try {
-            let output: any;
-            if (this._validatorWorkers && this._validatorWorkers.length > 0) {
-              try {
-                const workerResult = await Promise.race([
-                  sanitizeViaWorker(result).catch(() => null),
-                  new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
-                ]);
-                output =
-                  workerResult && typeof workerResult === "object"
-                    ? workerResult
-                    : null;
-              } catch (e) {
-                output = null;
-              }
-            }
-            if (!output) {
-              const allowedKeys = [
-                "result",
-                "value",
-                "items",
-                "length",
-                "status",
-                "message",
-                "namespace",
-                "logs",
-                "type",
-                "args",
-                "name",
-                "id",
-                "data",
-                "properties",
-                "fields",
-                "records",
-                "rows",
-                "columns",
-                databaseName,
-              ];
-              let nodes = 0;
-              const rec = (
-                input: any,
-                depth = 0,
-                isTopLevel = false,
-                pathParts: string[] = []
-              ): any => {
-                if (nodes++ > this._sanitizeMaxNodes) return "[REDACTED_NODES]";
-                if (depth > this._sanitizeMaxDepth) return "[REDACTED_DEPTH]";
-                if (input === null || input === undefined) return input;
-                if (typeof input === "string") {
-                  if (input.length > this._sanitizeMaxString) {
-                    return input.slice(0, this._sanitizeMaxString) + "...[TRUNC]";
-                  }
-                  return input;
-                }
-                if (typeof input === "number" || typeof input === "boolean") {
-                  return input;
-                }
-                if (typeof input === "function") {
-                  const isInsideNamespace = pathParts.includes("namespace");
-                  if (isInsideNamespace) {
-                    return `[Function: ${input.name || "anonymous"}]`;
-                  }
-                  return "[REDACTED]";
-                }
-                if (Array.isArray(input)) {
-                  return input.map((value) => rec(value, depth + 1, false, pathParts));
-                }
-                if (typeof input === "object") {
-                  const objectOutput: any = {};
-                  const isInsideNamespace = pathParts.includes("namespace");
-                  const isInsideLogs = pathParts.includes("logs");
-                  for (const key of Object.keys(input)) {
-                    if (
-                      isTopLevel ||
-                      allowedKeys.includes(key) ||
-                      isInsideNamespace ||
-                      isInsideLogs
-                    ) {
-                      objectOutput[key] = rec(input[key], depth + 1, false, [
-                        ...pathParts,
-                        key,
-                      ]);
-                    } else {
-                      objectOutput[key] = "[REDACTED]";
-                    }
-                  }
-                  return objectOutput;
-                }
-                return "[REDACTED]";
-              };
-              output = rec(result, 0, true, []);
-            }
+            const output = await this.sanitizeScriptResult(result, databaseName);
             console.log("script-code: sanitized result:", typeof output, output);
             try {
               console.log("script-code: sending OK response with id:", object.id);
@@ -1463,6 +1560,7 @@ export class Protocal {
       let recvBuf = "";
       let messagesReceived = 0;
       socket.setTimeout(this.CONNECTION_TIMEOUT_MS);
+      const { sendWithBackpressure, sendCritical } = this.createSocketSenders(socket);
       
       socket.on("timeout", () => {
         try {
@@ -1470,47 +1568,6 @@ export class Protocal {
         } catch (e) {}
         socket.end();
       });
-
-      // helper to write JSON respecting backpressure
-      const sendWithBackpressure = (obj: any) => {
-        try {
-          const s = JSON.stringify(obj) + "\n";
-          console.log('sendWithBackpressure: sending message to socket:', socket.remoteAddress, socket.remotePort, ':', s.trim());
-          const ok = socket.write(s);
-          console.log('sendWithBackpressure: write returned:', ok);
-          if (!ok) {
-            socket.pause();
-            socket.once("drain", () => socket.resume());
-          }
-        } catch (e) {
-          console.error('sendWithBackpressure error:', e);
-        }
-      };
-
-      // Async version for critical messages that need to be delivered
-      const sendCritical = (obj: any): Promise<void> => {
-        return new Promise((resolve, reject) => {
-          try {
-            const s = JSON.stringify(obj) + "\n";
-            console.log('sendCritical writing:', s.trim());
-            socket.write(s, (err) => {
-              if (err) {
-                console.error('sendCritical write error:', err);
-                return reject(err);
-              }
-              console.log('sendCritical write callback called, waiting 50ms...');
-              // Give time for OS to flush the write buffer
-              setTimeout(() => {
-                console.log('sendCritical resolved after 50ms');
-                resolve();
-              }, 50);
-            });
-          } catch (e) {
-            console.error('sendCritical exception:', e);
-            reject(e);
-          }
-        });
-      };
 
       socket.on("data", async (data: Buffer) => {
         // enforce per-message size limit
@@ -1592,230 +1649,122 @@ export class Protocal {
               
             case "create-db":
               console.log("create-db command", object);
-              try {
-                const data = await createDatabaseCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                });
-
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {}
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  createDatabaseCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                  }),
+              });
               break;
               
             case "list-dbs":
               console.log("list-dbs command", object);
-              try {
-                const data = await listDatabasesCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                });
-
-                console.log("list-dbs: sending response with", data.count, "databases");
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                console.error("list-dbs ERROR:", err);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {
-                  console.error("Failed to send error response:", e);
-                }
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  listDatabasesCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                  }),
+                onSuccess: (data) => {
+                  console.log("list-dbs: sending response with", data.count, "databases");
+                },
+                errorLogPrefix: "list-dbs ERROR:",
+              });
               break;
               
             case "remove-db":
               console.log("remove-db command", object);
-              try {
-                const data = await removeDatabaseCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                });
-
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                console.error("remove-db ERROR:", err);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {
-                  console.error("Failed to send error response:", e);
-                }
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  removeDatabaseCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                  }),
+                errorLogPrefix: "remove-db ERROR:",
+              });
               break;
               
             case "rename-db":
               console.log("rename-db command", object);
-              try {
-                const data = await renameDatabaseCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                });
-
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                console.error("rename-db ERROR:", err);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {
-                  console.error("Failed to send error response:", e);
-                }
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  renameDatabaseCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                  }),
+                errorLogPrefix: "rename-db ERROR:",
+              });
               break;
               
             case "get-db":
               console.log("get-db command", object);
-              try {
-                const data = await getDatabaseCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                });
-
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                console.error("get-db ERROR:", err);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {
-                  console.error("Failed to send error response:", e);
-                }
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  getDatabaseCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                  }),
+                errorLogPrefix: "get-db ERROR:",
+              });
               break;
 
             case "save-db":
             case "update-db":
               console.log(`${commandOrAction} command`, object);
-              try {
-                const data = await saveDatabaseCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                  updateOnly: commandOrAction === "update-db",
-                });
-
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                console.error(`${commandOrAction} ERROR:`, err);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {
-                  console.error("Failed to send error response:", e);
-                }
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  saveDatabaseCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                    updateOnly: commandOrAction === "update-db",
+                  }),
+                errorLogPrefix: `${commandOrAction} ERROR:`,
+              });
               break;
 
             case "get-info":
               console.log("get-info command", object);
-              try {
-                const data = await getInfoCommand({
-                  object,
-                  secret: this.getEffectiveSecret(),
-                  storage: this.storage,
-                  host: this.host,
-                  port: this.port,
-                  secure: this.secure,
-                  metrics: this.metrics,
-                });
-
-                sendWithBackpressure({
-                  id: object.id,
-                  action: commandOrAction,
-                  command: commandOrAction,
-                  message: "SUCCESS",
-                  data,
-                });
-              } catch (err) {
-                console.error("get-info ERROR:", err);
-                try {
-                  sendWithBackpressure({
-                    id: object.id,
-                    action: commandOrAction,
-                    command: commandOrAction,
-                    message: "ERROR",
-                    data: ((err as Error) && (err as Error).message) || String(err),
-                  });
-                } catch (e) {
-                  console.error("Failed to send error response:", e);
-                }
-              }
+              await this.executeCommandWithResponse({
+                object,
+                command: commandOrAction,
+                sendWithBackpressure,
+                execute: () =>
+                  getInfoCommand({
+                    object,
+                    secret: this.getEffectiveSecret(),
+                    storage: this.storage,
+                    host: this.host,
+                    port: this.port,
+                    secure: this.secure,
+                    metrics: this.metrics,
+                  }),
+                errorLogPrefix: "get-info ERROR:",
+              });
               break;
               
             default:
