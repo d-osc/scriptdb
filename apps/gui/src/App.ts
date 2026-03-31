@@ -571,17 +571,14 @@ function App() {
       try {
         output.value = 'Saving...'
 
-        const escapedCode = codeValue
-          .replace(/\\/g, '\\\\')
-          .replace(/`/g, '\\`')
-          .replace(/\$/g, '\\$')
-
-        const saveScript = `save('${dbName}', \`${escapedCode}\`)`
-        await c.run(saveScript, dbName)
+        await c.saveDatabase(dbName, codeValue)
 
         output.value = `Saved to database as "${dbName}"`
 
+        activeTab.label = dbName
+        activeTab.database = dbName
         activeTab.isDirty = false
+        selectedDb.value = dbName
         tabs.value = [...tabs.value]
 
         await loadDatabases(c)

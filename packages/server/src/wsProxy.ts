@@ -18,6 +18,7 @@ interface ProxyOptions {
   scriptdbHost: string;
   scriptdbPort: number;
   secure?: boolean;
+  allowShellCommands?: boolean;
   logger?: {
     debug?: (...args: any[]) => void;
     info?: (...args: any[]) => void;
@@ -307,7 +308,9 @@ export class WebSocketProxy {
           break;
 
         case 'shell-command':
-          // Execute shell command on server
+          if (!this.options.allowShellCommands) {
+            throw new Error('Shell commands are disabled over the WebSocket proxy');
+          }
           result = await this.executeShellCommand(payload.command);
           break;
 

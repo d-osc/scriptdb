@@ -1026,75 +1026,70 @@ export class Protocal {
 
               // Check if using plain password or hashed password
               let matches = false;
-              
-              // Determine authentication method based on user config
-              if (user.hash === false && user.password) {
-                // Plain password comparison (hash disabled)
-                console.log('Using plain password authentication (hash: false)');
-                matches = user.password === password;
-              } else if (user.hash === true && user.password) {
-                // Need to hash the password first based on algorithm
-                console.log('Using password hashing with algorithm:', user.algorithm || 'bcrypt');
-                const algorithm = user.algorithm || 'bcrypt';
-                
-                if (algorithm === 'bcrypt') {
-                  // Use bcrypt worker for hashing and comparison
-                  const doBcryptCompare = (password: string, hash: string): Promise<boolean> =>
-                    new Promise((resolve, reject) => {
-                      if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
-                        return resolve(false);
-                      
-                      const id = Math.random().toString(36).slice(2);
-                      const wIndex =
-                        this._bcryptNext++ % this._bcryptWorkers.length;
-                      const start = Date.now();
-                      const timer = setTimeout(() => {
-                        const p = this._bcryptPending.get(id);
-                        if (p) {
-                          this._bcryptPending.delete(id);
-                          p.reject(new Error("bcrypt worker timeout"));
-                        }
-                        try {
-                          this._bcryptWorkers[wIndex].terminate();
-                        } catch (e) {}
-                        const nw = new Worker(
-                          path.join(__dirname, "workers", "bcrypt-worker.js")
-                        );
-                        this._bcryptWorkers[wIndex] = nw;
-                      }, this.bcryptWorkerTimeoutMs);
-                      
-                      this._bcryptPending.set(id, {
-                        resolve,
-                        reject,
-                        timer,
-                        start,
-                      });
-                      
-                      try {
-                        this._bcryptWorkers[wIndex].postMessage({
-                          id,
-                          password,
-                          hash,
-                        });
-                      } catch (e) {
-                        clearTimeout(timer);
-                        this._bcryptPending.delete(id);
-                        return resolve(false);
-                      }
-                    });
-                  
+              const doBcryptCompare = (password: string, hash: string): Promise<boolean> =>
+                new Promise((resolve, reject) => {
+                  if (!this._bcryptWorkers || this._bcryptWorkers.length === 0)
+                    return resolve(false);
+
+                  const id = Math.random().toString(36).slice(2);
+                  const wIndex =
+                    this._bcryptNext++ % this._bcryptWorkers.length;
+                  const start = Date.now();
+                  const timer = setTimeout(() => {
+                    const p = this._bcryptPending.get(id);
+                    if (p) {
+                      this._bcryptPending.delete(id);
+                      p.reject(new Error("bcrypt worker timeout"));
+                    }
+                    try {
+                      this._bcryptWorkers[wIndex].terminate();
+                    } catch (e) {}
+                    const nw = new Worker(
+                      path.join(__dirname, "workers", "bcrypt-worker.js")
+                    );
+                    this._bcryptWorkers[wIndex] = nw;
+                  }, this.bcryptWorkerTimeoutMs);
+
+                  this._bcryptPending.set(id, {
+                    resolve,
+                    reject,
+                    timer,
+                    start,
+                  });
+
                   try {
-                    // Hash the stored password if it's not already hashed
-                    // For now, we'll assume user.password is the plain text to compare
-                    // In production, you should pre-hash passwords and store in passwordHash
-                    matches = user.password === password;
+                    this._bcryptWorkers[wIndex].postMessage({
+                      id,
+                      password,
+                      hash,
+                    });
                   } catch (e) {
-                    matches = false;
+                    clearTimeout(timer);
+                    this._bcryptPending.delete(id);
+                    return resolve(false);
                   }
-                } else if (algorithm === 'sha256' || algorithm === 'sha512') {
-                  // Use crypto for SHA hashing
-                  const hashedPassword = crypto.createHash(algorithm).update(password).digest('hex');
-                  matches = user.password === hashedPassword;
+                });
+
+              // Determine authentication method based on user config.
+              // Any user without hash=true is treated as using a plain password.
+              if (user.password) {
+                if (user.hash === true) {
+                  console.log('Using password hashing with algorithm:', user.algorithm || 'bcrypt');
+                  const algorithm = user.algorithm || 'bcrypt';
+
+                  if (algorithm === 'bcrypt') {
+                    try {
+                      matches = await doBcryptCompare(password, user.password);
+                    } catch (e) {
+                      matches = false;
+                    }
+                  } else if (algorithm === 'sha256' || algorithm === 'sha512') {
+                    const hashedPassword = crypto.createHash(algorithm).update(password).digest('hex');
+                    matches = user.password === hashedPassword;
+                  }
+                } else {
+                  console.log('Using plain password authentication');
+                  matches = user.password === password;
                 }
               }
               
@@ -1993,17 +1988,132 @@ export class Protocal {
 
             case "save-db":
             case "update-db":
-            case "get-info":
-              console.log(`Command ${commandOrAction} not yet implemented`);
+              console.log(`${commandOrAction} command`, object);
               try {
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
+                if (!decoded) throw new Error("Invalid token");
+
+                const databaseName = object.data?.databaseName;
+                const code = object.data?.code ?? object.data?.content;
+
+                if (!databaseName || typeof databaseName !== 'string') {
+                  throw new Error("Missing or invalid databaseName");
+                }
+
+                if (!/^[a-zA-Z0-9_-]+$/.test(databaseName)) {
+                  throw new Error("Invalid database name. Use only alphanumeric characters, hyphens, and underscores.");
+                }
+
+                if (typeof code !== 'string') {
+                  throw new Error("Missing or invalid code");
+                }
+
+                if (!this.storage) {
+                  throw new Error("Storage not available");
+                }
+
+                const filePath = `${databaseName}.ts`;
+                let result: any;
+
+                if (commandOrAction === "update-db") {
+                  result = await this.storage.updateFile(filePath, code);
+                } else {
+                  const existing = await this.storage.getFile(filePath);
+                  result = existing.success
+                    ? await this.storage.updateFile(filePath, code)
+                    : await this.storage.addFile(filePath, code);
+                }
+
+                if (!result.success) {
+                  throw new Error(result.message);
+                }
+
                 sendWithBackpressure({
                   id: object.id,
                   action: commandOrAction,
                   command: commandOrAction,
-                  message: "ERROR",
-                  data: `Command ${commandOrAction} not yet implemented in protocol server`,
+                  message: "SUCCESS",
+                  data: {
+                    success: true,
+                    databaseName,
+                    path: result.path,
+                    message: `Database '${databaseName}' saved successfully`
+                  },
                 });
-              } catch (e) {}
+              } catch (err) {
+                console.error(`${commandOrAction} ERROR:`, err);
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {
+                  console.error("Failed to send error response:", e);
+                }
+              }
+              break;
+
+            case "get-info":
+              console.log("get-info command", object);
+              try {
+                const token = object.token || (object.data && object.data.token);
+                if (!token) throw new Error("Missing token");
+
+                const decoded = jwt.verify(token, this.getEffectiveSecret()) as any;
+                if (!decoded) throw new Error("Invalid token");
+
+                const files = this.storage ? await this.storage.listFiles() : [];
+                const databaseCount = files.filter((file: string) => file.endsWith('.ts')).length;
+
+                sendWithBackpressure({
+                  id: object.id,
+                  action: commandOrAction,
+                  command: commandOrAction,
+                  message: "SUCCESS",
+                  data: {
+                    success: true,
+                    server: {
+                      host: this.host,
+                      port: this.port,
+                      secure: this.secure,
+                      authRequired: this.secure,
+                    },
+                    user: {
+                      username: decoded.username || decoded.role || 'anonymous',
+                    },
+                    databases: {
+                      count: databaseCount,
+                    },
+                    metrics: {
+                      activeConnections: this.metrics.activeConnections,
+                      bcryptPending: this.metrics.bcryptPending(),
+                      vmPending: this.metrics.vmPending(),
+                      validatorPending: this.metrics.validatorPending(),
+                      vmWorkers: this.metrics.vmWorkers(),
+                      validatorWorkers: this.metrics.validatorWorkers(),
+                    },
+                  },
+                });
+              } catch (err) {
+                console.error("get-info ERROR:", err);
+                try {
+                  sendWithBackpressure({
+                    id: object.id,
+                    action: commandOrAction,
+                    command: commandOrAction,
+                    message: "ERROR",
+                    data: ((err as Error) && (err as Error).message) || String(err),
+                  });
+                } catch (e) {
+                  console.error("Failed to send error response:", e);
+                }
+              }
               break;
               
             default:

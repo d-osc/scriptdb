@@ -1153,8 +1153,10 @@ export class ScriptDBClient {
     /**
      * Save a database to disk
      */
-    async saveDatabase(databaseName: string): Promise<any> {
-        return this.sendRequest('save-db', { databaseName });
+    async saveDatabase(databaseName: string, code?: string): Promise<any> {
+        return this.sendRequest('save-db', code === undefined
+            ? { databaseName }
+            : { databaseName, code });
     }
 
     /**
