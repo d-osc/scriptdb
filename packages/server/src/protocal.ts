@@ -20,13 +20,14 @@ import {
   resolveSecure,
   resolveUsers
 } from "./utils/protocalConfig";
+import { handleLoginCommand as runLoginCommand } from "./utils/loginCommand";
 import {
-  dispatchDatabaseInfoCommand,
-} from "./utils/databaseInfoDispatch";
+  dispatchSocketCommand,
+} from "./utils/socketCommandDispatch";
+import { handleScriptCodeCommand as runScriptCodeCommand } from "./utils/scriptCodeCommand";
 import {
   createSocketSenders,
   sendSocketError,
-  sendUnknownCommandAndClose,
   tryParseSocketMessage,
   type CriticalSocketCommandSender,
   type SocketCommandSender,
@@ -765,209 +766,6 @@ export class Protocal {
     return matches;
   }
 
-  private async handleLoginCommand(params: {
-    object: any;
-    socket: net.Socket | tls.TLSSocket;
-    sendWithBackpressure: SocketCommandSender;
-    sendCritical: CriticalSocketCommandSender;
-  }): Promise<boolean> {
-    const { object, socket, sendWithBackpressure, sendCritical } = params;
-    const username = object.data?.username || "";
-    const password = object.data?.password || "";
-
-    console.log("Login attempt:", {
-      username,
-      hasPassword: !!password,
-      objectId: object.id,
-      secure: this.secure,
-    });
-
-    if (!this.secure) {
-      console.log("Secure mode disabled - allowing anonymous access");
-      const secretToUse = this.getEffectiveSecret();
-      const token = jwt.sign(
-        { username: username || "", role: "anonymous" },
-        secretToUse,
-        { expiresIn: "24h" }
-      );
-
-      try {
-        sendWithBackpressure({
-          id: object.id,
-          action: "login",
-          command: "login",
-          message: "AUTH OK",
-          data: { token },
-        });
-        console.log("Anonymous AUTH OK sent (secure=false)");
-      } catch (e) {
-        console.error("Error sending AUTH OK:", e);
-      }
-      return false;
-    }
-
-    if (!username || !password) {
-      console.log("Secure mode enabled - credentials required but not provided");
-      try {
-        await sendCritical({
-          id: object.id,
-          action: "login",
-          command: "login",
-          message: "AUTH FAIL",
-          data: "Username and password are required in secure mode",
-        });
-        console.log("AUTH FAIL message sent and flushed, now closing socket...");
-        socket.end();
-        console.log("Socket closed after AUTH FAIL");
-      } catch (e) {
-        console.error("Error sending AUTH FAIL:", e);
-        socket.end();
-      }
-      return true;
-    }
-
-    const remoteIP =
-      (socket as any).remoteAddress || (socket as any).remoteAddress || "unknown";
-
-    try {
-      const ipLimiter = this.ipLimiterGroup.key(remoteIP);
-      await ipLimiter.schedule(() => Promise.resolve());
-    } catch (e) {
-      this.audit("limiter.schedule.error", {
-        ip: remoteIP,
-        err: ((e as Error) && (e as Error).message) || String(e),
-      });
-    }
-
-    if (this.ENABLE_IP_LOCKOUT) {
-      const nowTs = Date.now();
-      const ipRec = this.ipAttemptCache.get(remoteIP) || {
-        attempts: 0,
-        lockedUntil: 0,
-        expiresAt: nowTs + this._attemptCacheTTL,
-      };
-      ipRec.attempts = (ipRec.attempts || 0) + 1;
-      ipRec.expiresAt = nowTs + this._attemptCacheTTL;
-
-      if (ipRec.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-        ipRec.lockedUntil = nowTs + this.LOCK_DURATION_MS;
-        this.audit("ip.lockout", {
-          ip: remoteIP,
-          attempts: ipRec.attempts,
-        });
-      }
-
-      this.ipAttemptCache.set(remoteIP, ipRec);
-      if (ipRec.lockedUntil && ipRec.lockedUntil > nowTs) {
-        this.audit("ip.locked", { ip: remoteIP });
-        try {
-          sendWithBackpressure({
-            command: "login",
-            message: "LOCKED_IP",
-            data: null,
-          });
-        } catch (e) {}
-        return false;
-      }
-    }
-
-    const now = Date.now();
-    const record = this.loginAttemptCache.get(username) || {
-      attempts: 0,
-      lockedUntil: 0,
-      expiresAt: now + this._attemptCacheTTL,
-    };
-
-    if (record.lockedUntil && record.lockedUntil > now) {
-      try {
-        sendWithBackpressure({
-          command: "login",
-          message: "LOCKED",
-          data: null,
-        });
-      } catch (e) {}
-      return false;
-    }
-
-    const user = this.users.find((entry) => entry.username === username);
-    if (!user) {
-      record.attempts = (record.attempts || 0) + 1;
-      record.expiresAt = Date.now() + this._attemptCacheTTL;
-      if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-        record.lockedUntil = now + this.LOCK_DURATION_MS;
-        this.audit("login.lockout", { user: username, ip: remoteIP });
-      }
-      this.loginAttemptCache.set(username, record);
-      try {
-        sendWithBackpressure({
-          id: object.id,
-          action: "login",
-          command: "login",
-          message: "AUTH FAIL",
-          data: null,
-        });
-      } catch (e) {}
-      return false;
-    }
-
-    console.log("User found:", {
-      username: user.username,
-      hasPassword: !!user.password,
-      hash: user.hash,
-      algorithm: user.algorithm,
-    });
-
-    const matches = await this.verifyUserPassword(user, password);
-    if (!matches) {
-      record.attempts = (record.attempts || 0) + 1;
-      record.expiresAt = Date.now() + this._attemptCacheTTL;
-      if (record.attempts >= this.MAX_LOGIN_ATTEMPTS) {
-        record.lockedUntil = now + this.LOCK_DURATION_MS;
-        this.audit("login.lockout", { user: username, ip: remoteIP });
-      }
-      this.loginAttemptCache.set(username, record);
-      try {
-        sendWithBackpressure({
-          id: object.id,
-          action: "login",
-          command: "login",
-          message: "AUTH FAIL",
-          data: null,
-        });
-      } catch (e) {}
-      return false;
-    }
-
-    this.loginAttemptCache.delete(username);
-
-    try {
-      const token = jwt.sign(
-        { username: user.username },
-        this.getEffectiveSecret(),
-        { expiresIn: "1d" }
-      );
-      sendWithBackpressure({
-        id: object.id,
-        action: "login",
-        command: "login",
-        message: "AUTH OK",
-        data: { token },
-      });
-    } catch (e) {
-      try {
-        sendWithBackpressure({
-          id: object.id,
-          action: "login",
-          command: "login",
-          message: "ERROR",
-          data: { error: ((e as Error) && (e as Error).message) || String(e) },
-        });
-      } catch (sendError) {}
-    }
-
-    return false;
-  }
-
   private dispatchValidatorWorker(
     action: ValidatorWorkerAction,
     payload: any,
@@ -1286,63 +1084,6 @@ export class Protocal {
     }
   }
 
-  private async dispatchSocketCommand(params: {
-    object: any;
-    socket: net.Socket | tls.TLSSocket;
-    sendWithBackpressure: SocketCommandSender;
-    sendCritical: CriticalSocketCommandSender;
-  }): Promise<boolean> {
-    const { object, socket, sendWithBackpressure, sendCritical } = params;
-    const commandOrAction = object.command || object.action;
-
-    switch (commandOrAction) {
-      case "login":
-        if (
-          await this.handleLoginCommand({
-            object,
-            socket,
-            sendWithBackpressure,
-            sendCritical,
-          })
-        ) {
-          return true;
-        }
-        return false;
-
-      case "script-code":
-        if (
-          await this.handleScriptCodeCommand({
-            object,
-            sendWithBackpressure,
-            sendCritical,
-          })
-        ) {
-          return true;
-        }
-        return false;
-
-      default:
-        if (
-          await dispatchDatabaseInfoCommand({
-            object,
-            commandOrAction,
-            sendWithBackpressure,
-            secret: this.getEffectiveSecret(),
-            storage: this.storage,
-            host: this.host,
-            port: this.port,
-            secure: this.secure,
-            metrics: this.metrics,
-          })
-        ) {
-          return false;
-        }
-
-        sendUnknownCommandAndClose(socket, commandOrAction, object);
-        return true;
-    }
-  }
-
   private async handleSocketDataChunk(params: {
     data: Buffer;
     socket: net.Socket | tls.TLSSocket;
@@ -1380,11 +1121,21 @@ export class Protocal {
       }
 
       if (
-        await this.dispatchSocketCommand({
+        await dispatchSocketCommand({
           object,
           socket,
           sendWithBackpressure,
           sendCritical,
+          handleLoginCommand: (commandParams) =>
+            this.handleLoginCommand(commandParams),
+          handleScriptCodeCommand: (commandParams) =>
+            this.handleScriptCodeCommand(commandParams),
+          secret: this.getEffectiveSecret(),
+          storage: this.storage,
+          host: this.host,
+          port: this.port,
+          secure: this.secure,
+          metrics: this.metrics,
         })
       ) {
         return true;
@@ -1468,6 +1219,7 @@ export class Protocal {
       recvBuf: "",
       messagesReceived: 0,
     };
+
     const senders = createSocketSenders(socket);
 
     this.attachSocketDataHandlers({
@@ -1477,136 +1229,46 @@ export class Protocal {
     });
   }
 
+  private async handleLoginCommand(params: {
+    object: any;
+    socket: net.Socket | tls.TLSSocket;
+    sendWithBackpressure: SocketCommandSender;
+    sendCritical: CriticalSocketCommandSender;
+  }): Promise<boolean> {
+    return runLoginCommand({
+      ...params,
+      secure: this.secure,
+      getEffectiveSecret: () => this.getEffectiveSecret(),
+      ipLimiterGroup: this.ipLimiterGroup,
+      enableIpLockout: this.ENABLE_IP_LOCKOUT,
+      ipAttemptCache: this.ipAttemptCache,
+      loginAttemptCache: this.loginAttemptCache,
+      attemptCacheTTL: this._attemptCacheTTL,
+      maxLoginAttempts: this.MAX_LOGIN_ATTEMPTS,
+      lockDurationMs: this.LOCK_DURATION_MS,
+      audit: this.audit,
+      users: this.users,
+      verifyUserPassword: (user, password) =>
+        this.verifyUserPassword(user, password),
+    });
+  }
+
   private async handleScriptCodeCommand(params: {
     object: any;
     sendWithBackpressure: SocketCommandSender;
     sendCritical: CriticalSocketCommandSender;
   }): Promise<boolean> {
-    const { object, sendWithBackpressure, sendCritical } = params;
-
-    console.log("script-code command", object);
-
-    try {
-      this.verifyScriptCommandAccess(object);
-
-      console.log("script-code: token verified, checking VM...");
-
-      if (!this.vm || typeof this.vm.run !== "function") {
-        console.error("script-code: VM not available");
-        sendWithBackpressure({
-          command: "script-code",
-          message: "ERROR",
-          data: "VM_NOT_AVAILABLE",
-        });
-        return false;
-      }
-
-      console.log("script-code: VM available, preparing data...");
-
-      const data =
-        object.data && typeof object.data === "object"
-          ? object.data
-          : {};
-
-      const allowed = await this.validateScriptPayload(data);
-
-      console.log("script-code: validation complete, allowed keys:", Object.keys(allowed));
-
-      if (Object.keys(allowed).length === 0) {
-        console.error("script-code: empty payload after validation");
-        try {
-          sendWithBackpressure({
-            id: object.id,
-            command: "script-code",
-            message: "ERROR",
-            data: "INVALID_PAYLOAD",
-          });
-        } catch (e) {}
-        return false;
-      }
-
-      const code = allowed.code;
-      const databaseName = allowed.databaseName;
-
-      if (!code || typeof code !== "string") {
-        console.error("script-code: invalid code type");
-        try {
-          sendWithBackpressure({
-            id: object.id,
-            command: "script-code",
-            message: "ERROR",
-            data: "Missing or invalid code",
-          });
-        } catch (e) {}
-        return false;
-      }
-
-      console.log("script-code: running code for database:", databaseName);
-
-      const runPromise =
-        this._vmWorkers && this._vmWorkers.length > 0
-          ? this.runVmWorker(code)
-          : Promise.resolve(this.vm.run(code, databaseName));
-
-      console.log("script-code: calling VM...");
-
-      Promise.resolve(runPromise)
-        .then(async (result) => {
-          console.log("script-code: VM returned result:", typeof result);
-          try {
-            const output = await this.sanitizeScriptResult(result, databaseName);
-            console.log("script-code: sanitized result:", typeof output, output);
-            try {
-              console.log("script-code: sending OK response with id:", object.id);
-              sendWithBackpressure({
-                id: object.id,
-                command: "script-code",
-                message: "OK",
-                data: output,
-              });
-            } catch (e) {
-              console.error("script-code: failed to send OK response:", e);
-            }
-          } catch (e) {
-            console.error("script-code: error during sanitize:", e);
-            try {
-              sendWithBackpressure({
-                id: object.id,
-                command: "script-code",
-                message: "ERROR",
-                data: ((e as Error) && (e as Error).message) || String(e),
-              });
-            } catch (sendError) {}
-          }
-        })
-        .catch((err) => {
-          console.error("script-code: VM error:", err);
-          try {
-            sendWithBackpressure({
-              id: object.id,
-              command: "script-code",
-              message: "ERROR",
-              data: ((err as Error) && (err as Error).message) || String(err),
-            });
-          } catch (e) {
-            console.error("script-code: failed to send ERROR response:", e);
-          }
-        });
-    } catch (err) {
-      try {
-        await sendCritical({
-          command: "script-code",
-          message: "AUTH FAIL",
-          data: ((err as Error) && (err as Error).message) || null,
-        });
-        console.log("Token verification AUTH FAIL sent and flushed - client will close");
-      } catch (e) {
-        console.error("Error sending token AUTH FAIL:", e);
-      }
-      return true;
-    }
-
-    return false;
+    return runScriptCodeCommand({
+      ...params,
+      vm: this.vm,
+      hasVmWorkers: this._vmWorkers.length > 0,
+      verifyScriptCommandAccess: (object) =>
+        this.verifyScriptCommandAccess(object),
+      validateScriptPayload: (payload) => this.validateScriptPayload(payload),
+      runVmWorker: (payload) => this.runVmWorker(payload),
+      sanitizeScriptResult: (result, databaseName) =>
+        this.sanitizeScriptResult(result, databaseName),
+    });
   }
 
   start() {
@@ -1614,7 +1276,6 @@ export class Protocal {
       void this.handleSocketConnection(socket);
     };
 
-    // enforce TLS in production if required
     if (this.requireTlsInProduction && process.env.NODE_ENV === "production") {
       if (!(this.tlsOptions && (this.tlsOptions.key || this.tlsOptions.cert))) {
         throw new Error(
@@ -1623,11 +1284,9 @@ export class Protocal {
       }
     }
 
-    // create actual server (TLS if configured)
     let serverImpl: net.Server | tls.Server;
     if (this.tlsOptions && (this.tlsOptions.key || this.tlsOptions.cert)) {
       const tlsOpts = Object.assign({}, this.tlsOptions);
-      // allow paths to key/cert
       try {
         if (typeof tlsOpts.key === "string" && fs.existsSync(tlsOpts.key))
           tlsOpts.key = fs.readFileSync(tlsOpts.key);

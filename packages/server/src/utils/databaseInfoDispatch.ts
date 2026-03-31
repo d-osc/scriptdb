@@ -10,7 +10,7 @@ import {
 import { executeCommandWithResponse } from "./commandResponse";
 import type { SocketCommandSender } from "./socketProtocol";
 
-type MetricsSnapshot = {
+export type MetricsSnapshot = {
   activeConnections: number;
   bcryptPending: () => number;
   vmPending: () => number;
