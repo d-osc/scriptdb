@@ -56,6 +56,11 @@ import {
 declare const monaco: typeof Monaco
 
 function App() {
+  type ExtractedExports = {
+    valueExports: Record<string, string>
+    typeDeclarations: string[]
+  }
+
   // Connection Config States
   const uri = createState('scriptdb://localhost:1234/')
   const username = createState('')
@@ -111,7 +116,8 @@ function App() {
       id: 'default',
       label: 'untitled-1.ts',
       content: '// Write your script here\n',
-      isDirty: false
+      isDirty: false,
+      modelUri: 'inmemory:///tabs/default/untitled-1.ts'
     }
   ])
   const activeTabId = createState('default')
@@ -127,6 +133,78 @@ function App() {
 
   // Store output as array with expanded state
   const outputItems = createState<OutputItem[]>([])
+
+  const databaseTypeLibs = new Map<string, Monaco.IDisposable>()
+  const databaseModuleUris = new Map<string, string>()
+  let suppressEditorDirtyTracking = 0
+
+  const withSuppressedDirtyTracking = (callback: () => void) => {
+    suppressEditorDirtyTracking += 1
+    try {
+      callback()
+    } finally {
+      suppressEditorDirtyTracking -= 1
+    }
+  }
+
+  const createTabModelUri = (tab: Pick<EditorTab, 'id' | 'label'>) => {
+    const safeLabel = (tab.label || 'script')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '') || 'script'
+
+    const fileName = safeLabel.endsWith('.ts') ? safeLabel : `${safeLabel}.ts`
+    return `inmemory:///tabs/${tab.id}/${fileName}`
+  }
+
+  const ensureTabModel = (tab: EditorTab, nextContent = tab.content) => {
+    if (!monaco) return null
+
+    const modelUri = tab.modelUri || createTabModelUri(tab)
+    if (tab.modelUri !== modelUri) {
+      tab.modelUri = modelUri
+    }
+
+    const uri = monaco.Uri.parse(modelUri)
+    let model = monaco.editor.getModel(uri)
+
+    if (!model) {
+      model = monaco.editor.createModel(nextContent, 'typescript', uri)
+    } else if (typeof nextContent === 'string' && model.getValue() !== nextContent) {
+      withSuppressedDirtyTracking(() => {
+        model!.setValue(nextContent)
+      })
+    }
+
+    return model
+  }
+
+  const openTabInEditor = (tab: EditorTab, nextContent = tab.content) => {
+    if (!editorInstance) return
+
+    const model = ensureTabModel(tab, nextContent)
+    if (model && editorInstance.getModel() !== model) {
+      editorInstance.setModel(model)
+    }
+  }
+
+  const disposeTabModel = (tab: EditorTab) => {
+    if (!monaco || !tab.modelUri) return
+
+    const model = monaco.editor.getModel(monaco.Uri.parse(tab.modelUri))
+    model?.dispose()
+  }
+
+  const disposeDatabaseTypeResources = (dbName: string) => {
+    databaseTypeLibs.get(dbName)?.dispose()
+    databaseTypeLibs.delete(dbName)
+
+    const modelUri = databaseModuleUris.get(dbName)
+    if (modelUri && monaco) {
+      monaco.editor.getModel(monaco.Uri.parse(modelUri))?.dispose()
+    }
+    databaseModuleUris.delete(dbName)
+  }
 
   // ===== CONNECTION FUNCTIONS =====
   const connect = async () => {
@@ -221,6 +299,13 @@ function App() {
   const updateDatabaseTypeDefinitions = async (clientInstance: BrowserClient, dbList: { name: string }[]) => {
     if (!monaco) return
 
+    const activeDatabaseNames = new Set(dbList.map(db => db.name))
+    for (const dbName of new Set([...databaseTypeLibs.keys(), ...databaseModuleUris.keys()])) {
+      if (!activeDatabaseNames.has(dbName)) {
+        disposeDatabaseTypeResources(dbName)
+      }
+    }
+
     for (const db of dbList) {
       try {
         const readScript = `console.log(read('${db.name}'))`
@@ -247,10 +332,13 @@ function App() {
 
         // Create virtual file for the database module at @db/{dbname}
         const dbUri = monaco.Uri.parse(`file:///@db/${db.name}.ts`)
+        databaseModuleUris.set(db.name, dbUri.toString())
         let model = monaco.editor.getModel(dbUri)
 
         if (model) {
-          model.setValue(content)
+          if (model.getValue() !== content) {
+            model.setValue(content)
+          }
         } else {
           monaco.editor.createModel(content, 'typescript', dbUri)
         }
@@ -261,7 +349,11 @@ function App() {
 
         // Add type definition as extra lib
         const libUri = `file:///@db/${db.name}.d.ts`
-        monaco.languages.typescript.typescriptDefaults.addExtraLib(typeDef, libUri)
+        databaseTypeLibs.get(db.name)?.dispose()
+        databaseTypeLibs.set(
+          db.name,
+          monaco.languages.typescript.typescriptDefaults.addExtraLib(typeDef, libUri)
+        )
       } catch (error) {
         console.error(`Failed to generate types for ${db.name}:`, error)
       }
@@ -269,44 +361,203 @@ function App() {
   }
 
   // ===== EXTRACT EXPORTS FROM CODE =====
-  const extractExports = (code: string): Record<string, string> => {
-    const exports: Record<string, string> = {}
+  const findMatchingBrace = (source: string, openIndex: number) => {
+    let depth = 0
+    let stringChar: string | null = null
+
+    for (let index = openIndex; index < source.length; index += 1) {
+      const char = source[index]
+      const nextChar = source[index + 1]
+
+      if (stringChar) {
+        if (char === '\\') {
+          index += 1
+          continue
+        }
+
+        if (char === stringChar) {
+          stringChar = null
+        }
+        continue
+      }
+
+      if (char === '/' && nextChar === '/') {
+        index += 2
+        while (index < source.length && source[index] !== '\n') {
+          index += 1
+        }
+        continue
+      }
+
+      if (char === '/' && nextChar === '*') {
+        index += 2
+        while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
+          index += 1
+        }
+        index += 1
+        continue
+      }
+
+      if (char === '"' || char === "'" || char === '`') {
+        stringChar = char
+        continue
+      }
+
+      if (char === '{') {
+        depth += 1
+      } else if (char === '}') {
+        depth -= 1
+        if (depth === 0) {
+          return index
+        }
+      }
+    }
+
+    return -1
+  }
+
+  const findTypeAliasEnd = (source: string, startIndex: number) => {
+    let braceDepth = 0
+    let bracketDepth = 0
+    let parenDepth = 0
+    let stringChar: string | null = null
+
+    for (let index = startIndex; index < source.length; index += 1) {
+      const char = source[index]
+      const nextChar = source[index + 1]
+
+      if (stringChar) {
+        if (char === '\\') {
+          index += 1
+          continue
+        }
+
+        if (char === stringChar) {
+          stringChar = null
+        }
+        continue
+      }
+
+      if (char === '/' && nextChar === '/') {
+        index += 2
+        while (index < source.length && source[index] !== '\n') {
+          index += 1
+        }
+        continue
+      }
+
+      if (char === '/' && nextChar === '*') {
+        index += 2
+        while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
+          index += 1
+        }
+        index += 1
+        continue
+      }
+
+      if (char === '"' || char === "'" || char === '`') {
+        stringChar = char
+        continue
+      }
+
+      if (char === '{') {
+        braceDepth += 1
+      } else if (char === '}') {
+        braceDepth = Math.max(0, braceDepth - 1)
+      } else if (char === '[') {
+        bracketDepth += 1
+      } else if (char === ']') {
+        bracketDepth = Math.max(0, bracketDepth - 1)
+      } else if (char === '(') {
+        parenDepth += 1
+      } else if (char === ')') {
+        parenDepth = Math.max(0, parenDepth - 1)
+      } else if (char === ';' && braceDepth === 0 && bracketDepth === 0 && parenDepth === 0) {
+        return index
+      }
+    }
+
+    return source.length - 1
+  }
+
+  const indentBlock = (value: string, prefix = '  ') =>
+    value
+      .trim()
+      .split('\n')
+      .map(line => `${prefix}${line}`)
+      .join('\n')
+
+  const extractExports = (code: string): ExtractedExports => {
+    const valueExports: Record<string, string> = {}
+    const typeDeclarations: string[] = []
 
     // Match export const/let/var name = value
-    const constExportRegex = /export\s+(?:const|let|var)\s+(\w+)\s*=\s*([^;]+);?/g
+    const constExportRegex = /export\s+(?:const|let|var)\s+(\w+)(?:\s*:\s*([^=;]+))?\s*=\s*([^;]+);?/g
     let match
     while ((match = constExportRegex.exec(code)) !== null) {
       const name = match[1]
-      const value = match[2].trim()
+      const explicitType = match[2]?.trim()
+      const value = match[3].trim()
+
+      if (explicitType) {
+        valueExports[name] = explicitType
+        continue
+      }
 
       // Try to infer type from value
       if (value === 'true' || value === 'false') {
-        exports[name] = 'boolean'
+        valueExports[name] = 'boolean'
       } else if (!isNaN(Number(value))) {
-        exports[name] = 'number'
+        valueExports[name] = 'number'
       } else if (value.startsWith('"') || value.startsWith("'") || value.startsWith('`')) {
-        exports[name] = 'string'
+        valueExports[name] = 'string'
       } else if (value.startsWith('[')) {
-        exports[name] = 'any[]'
+        valueExports[name] = 'any[]'
       } else if (value.startsWith('{')) {
-        exports[name] = 'Record<string, any>'
+        valueExports[name] = 'Record<string, any>'
       } else if (value.includes('=>')) {
-        exports[name] = '(...args: any[]) => any'
+        valueExports[name] = '(...args: any[]) => any'
       } else {
-        exports[name] = 'any'
+        valueExports[name] = 'any'
       }
     }
 
     // Match export function name()
     const funcExportRegex = /export\s+function\s+(\w+)\s*\(/g
     while ((match = funcExportRegex.exec(code)) !== null) {
-      exports[match[1]] = '(...args: any[]) => any'
+      valueExports[match[1]] = '(...args: any[]) => any'
     }
 
     // Match export class name
     const classExportRegex = /export\s+class\s+(\w+)/g
     while ((match = classExportRegex.exec(code)) !== null) {
-      exports[match[1]] = 'any'
+      valueExports[match[1]] = 'any'
+    }
+
+    // Match exported interfaces and type aliases so Monaco sees real type symbols
+    const declarationRegex = /export\s+(interface|type)\s+([A-Za-z_$][\w$]*)/g
+    while ((match = declarationRegex.exec(code)) !== null) {
+      const declarationType = match[1]
+      const startIndex = match.index
+
+      if (declarationType === 'interface') {
+        const braceStart = code.indexOf('{', declarationRegex.lastIndex)
+        if (braceStart === -1) continue
+
+        const braceEnd = findMatchingBrace(code, braceStart)
+        if (braceEnd === -1) continue
+
+        typeDeclarations.push(code.slice(startIndex, braceEnd + 1).trim())
+        declarationRegex.lastIndex = braceEnd + 1
+        continue
+      }
+
+      const equalsIndex = code.indexOf('=', declarationRegex.lastIndex)
+      if (equalsIndex === -1) continue
+
+      const declarationEnd = findTypeAliasEnd(code, equalsIndex + 1)
+      typeDeclarations.push(code.slice(startIndex, declarationEnd + 1).trim())
+      declarationRegex.lastIndex = declarationEnd + 1
     }
 
     // Match export { ... }
@@ -314,29 +565,41 @@ function App() {
     while ((match = namedExportRegex.exec(code)) !== null) {
       const names = match[1].split(',').map(n => n.trim().split(' as ')[0])
       for (const name of names) {
-        if (name && !exports[name]) {
-          exports[name] = 'any'
+        if (name && !valueExports[name]) {
+          valueExports[name] = 'any'
         }
       }
     }
 
     // Match export default
     if (/export\s+default/.test(code)) {
-      exports['default'] = 'any'
+      valueExports.default = 'any'
     }
 
-    return exports
+    return {
+      valueExports,
+      typeDeclarations
+    }
   }
 
   // ===== GENERATE TYPE DEFINITION =====
-  const generateTypeDefinition = (dbName: string, exports: Record<string, string>): string => {
+  const generateTypeDefinition = (dbName: string, exports: ExtractedExports): string => {
     const lines: string[] = []
     lines.push(`// Type definitions for ${dbName}`)
     lines.push(`declare module '@db/${dbName}' {`)
 
-    for (const [name, type] of Object.entries(exports)) {
+    for (const declaration of exports.typeDeclarations) {
+      lines.push(indentBlock(declaration))
+    }
+
+    if (exports.typeDeclarations.length > 0) {
+      lines.push('')
+    }
+
+    for (const [name, type] of Object.entries(exports.valueExports)) {
       if (name === 'default') {
-        lines.push(`  const default: ${type}`)
+        lines.push(`  const defaultExport: ${type}`)
+        lines.push('  export default defaultExport')
       } else {
         lines.push(`  export const ${name}: ${type}`)
       }
@@ -403,7 +666,7 @@ function App() {
 
   // ===== TAB FUNCTIONS =====
   const createNewTab = () => {
-    createNewTabFn(tabs, selectedDb, activeTabId, editorInstance)
+    createNewTabFn(tabs, selectedDb, activeTabId, openTabInEditor)
   }
 
   const closeTab = (tabId: string, e?: Event) => {
@@ -411,7 +674,7 @@ function App() {
 
     // Check if tab can be closed without confirmation
     if (canCloseTab(tabId, tabs)) {
-      closeTabFn(tabId, tabs, activeTabId, editorInstance, recentlyClosedTabs)
+      closeTabFn(tabId, tabs, activeTabId, recentlyClosedTabs, openTabInEditor, disposeTabModel)
       return
     }
 
@@ -425,7 +688,7 @@ function App() {
     dialogConfirmText.value = 'Close'
     dialogShowCancel.value = true
     dialogOnConfirm.value = () => {
-      closeTabFn(tabId, tabs, activeTabId, editorInstance, recentlyClosedTabs)
+      closeTabFn(tabId, tabs, activeTabId, recentlyClosedTabs, openTabInEditor, disposeTabModel)
     }
     dialogOnCancel.value = () => {
       // Do nothing, just close dialog
@@ -434,7 +697,7 @@ function App() {
   }
 
   const switchTab = (tabId: string) => {
-    switchTabFn(tabId, tabs, activeTabId, selectedDb, editorInstance, client.value)
+    switchTabFn(tabId, tabs, activeTabId, selectedDb, openTabInEditor)
   }
 
   const renameTab = async (tabId: string) => {
@@ -724,7 +987,7 @@ function App() {
         return
       }
 
-      await createTabForDatabase(tabs, selectedDb, activeTabId, editorInstance, c, dbName)
+      await createTabForDatabase(tabs, selectedDb, activeTabId, c, dbName, openTabInEditor)
     } catch (error) {
       console.error('Error loading database in new tab:', error)
     }
@@ -761,10 +1024,10 @@ function App() {
     })
 
     const activeTab = tabs.value.find(t => t.id === activeTabId.value)
+    const initialModel = activeTab ? ensureTabModel(activeTab) : null
 
     const newEditor = monaco.editor.create(container, {
-      value: activeTab?.content || '',
-      language: 'typescript',
+      model: initialModel,
       theme: 'vs-dark',
       minimap: { enabled: true },
       fontSize: 14,
@@ -775,7 +1038,12 @@ function App() {
 
     // Save content to tab on change
     newEditor.onDidChangeModelContent(() => {
-      const currentTab = tabs.value.find(t => t.id === activeTabId.value)
+      if (suppressEditorDirtyTracking > 0) {
+        return
+      }
+
+      const activeModelUri = newEditor.getModel()?.uri.toString()
+      const currentTab = tabs.value.find(t => t.modelUri === activeModelUri) || tabs.value.find(t => t.id === activeTabId.value)
       if (currentTab) {
         const content = newEditor.getValue()
         // Create new tabs array with updated content

@@ -8,6 +8,7 @@ export interface EditorTab {
   content: string
   database?: string
   isDirty: boolean
+  modelUri?: string
 }
 
 export interface ConsoleLog {
