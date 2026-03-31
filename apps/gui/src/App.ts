@@ -1,6 +1,5 @@
 import { div } from 'elit/el'
 import { createState, reactive } from 'elit/state'
-import type * as Monaco from 'monaco-editor'
 import BrowserClient from '@scriptdb/browser-client'
 import type { DatabaseItem, EditorTab, OutputItem } from './types'
 
@@ -14,6 +13,7 @@ import { ContextMenu } from './components/ContextMenu'
 import { Dialog } from './components/Dialog'
 import { InputDialog } from './components/InputDialog'
 import { createDialogCallbacks, openDialog } from './dialog'
+import { createMonacoManager } from './monacoManager'
 
 // Import extracted modules
 import type { ConsoleLog } from './console'
@@ -56,19 +56,6 @@ import {
   handleReplace as handleReplaceModule,
   handleFormatDocument as handleFormatDocumentModule
 } from './contextMenu'
-import {
-  type WorkspaceDependency,
-  RUNTIME_TYPE_DEFINITIONS,
-  RUNTIME_TYPES_URI,
-  WORKSPACE_PACKAGES_TYPES_URI,
-  buildWorkspacePackageTypeDefinitions,
-  upsertVirtualModel,
-  extractExports,
-  generateTypeDefinition
-} from './monacoTypes'
-
-// Use global monaco from CDN
-declare const monaco: typeof Monaco
 
 function App() {
   // Connection Config States
@@ -161,125 +148,34 @@ function App() {
   const showContextMenu = createState(false)
   const contextMenuX = createState(0)
   const contextMenuY = createState(0)
+  const contextMenuState = {
+    show: showContextMenu,
+    x: contextMenuX,
+    y: contextMenuY
+  }
 
   // Track expanded state for objects/arrays in console
   const expandedObjects = createState<Record<string, boolean>>({})
 
   // Store output as array with expanded state
   const outputItems = createState<OutputItem[]>([])
-
-  const databaseTypeLibs = new Map<string, Monaco.IDisposable>()
-  const databaseModuleUris = new Map<string, string>()
-  let runtimeGlobalsLib: Monaco.IDisposable | null = null
-  let workspacePackageTypeLib: Monaco.IDisposable | null = null
-  let suppressEditorDirtyTracking = 0
-
-  const ensureRuntimeTypeDefinitions = () => {
-    if (!monaco || runtimeGlobalsLib) return
-
-    runtimeGlobalsLib = monaco.languages.typescript.typescriptDefaults.addExtraLib(
-      RUNTIME_TYPE_DEFINITIONS,
-      RUNTIME_TYPES_URI
-    )
-  }
-
-  const resetWorkspacePackageTypeDefinitions = () => {
-    workspacePackageTypeLib?.dispose()
-    workspacePackageTypeLib = null
-  }
-
-  const updateWorkspacePackageTypeDefinitions = async (clientInstance: BrowserClient) => {
-    if (!monaco) return
-
-    try {
-      const info = await clientInstance.getInfo()
-      const dependencies = Array.isArray(info?.workspace?.dependencies)
-        ? info.workspace.dependencies as WorkspaceDependency[]
-        : []
-
-      resetWorkspacePackageTypeDefinitions()
-
-      if (dependencies.length === 0) {
-        return
+  const monacoManager = createMonacoManager({
+    onContextMenu: (event) => {
+      openContextMenuModule(contextMenuState, event)
+    },
+    onModelContentChange: ({ modelUri, content }) => {
+      const currentTab = tabs.value.find(t => t.modelUri === modelUri) || tabs.value.find(t => t.id === activeTabId.value)
+      if (currentTab) {
+        tabs.value = tabs.value.map(t =>
+          t.id === currentTab.id
+            ? { ...t, content, isDirty: true }
+            : t
+        )
       }
-
-      workspacePackageTypeLib = monaco.languages.typescript.typescriptDefaults.addExtraLib(
-        buildWorkspacePackageTypeDefinitions(dependencies),
-        WORKSPACE_PACKAGES_TYPES_URI
-      )
-    } catch (error) {
-      console.error('Failed to load workspace package types:', error)
-      resetWorkspacePackageTypeDefinitions()
     }
-  }
-
-  const withSuppressedDirtyTracking = (callback: () => void) => {
-    suppressEditorDirtyTracking += 1
-    try {
-      callback()
-    } finally {
-      suppressEditorDirtyTracking -= 1
-    }
-  }
-
-  const createTabModelUri = (tab: Pick<EditorTab, 'id' | 'label'>) => {
-    const safeLabel = (tab.label || 'script')
-      .replace(/[^a-zA-Z0-9._-]+/g, '-')
-      .replace(/-+/g, '-')
-      .replace(/^-|-$/g, '') || 'script'
-
-    const fileName = safeLabel.endsWith('.ts') ? safeLabel : `${safeLabel}.ts`
-    return `inmemory:///tabs/${tab.id}/${fileName}`
-  }
-
-  const ensureTabModel = (tab: EditorTab, nextContent = tab.content) => {
-    if (!monaco) return null
-
-    const modelUri = tab.modelUri || createTabModelUri(tab)
-    if (tab.modelUri !== modelUri) {
-      tab.modelUri = modelUri
-    }
-
-    const uri = monaco.Uri.parse(modelUri)
-    let model = monaco.editor.getModel(uri)
-
-    if (!model) {
-      model = monaco.editor.createModel(nextContent, 'typescript', uri)
-    } else if (typeof nextContent === 'string' && model.getValue() !== nextContent) {
-      withSuppressedDirtyTracking(() => {
-        model!.setValue(nextContent)
-      })
-    }
-
-    return model
-  }
-
-  const openTabInEditor = (tab: EditorTab, nextContent = tab.content) => {
-    if (!editorInstance) return
-
-    const model = ensureTabModel(tab, nextContent)
-    if (model && editorInstance.getModel() !== model) {
-      editorInstance.setModel(model)
-    }
-  }
-
-  const disposeTabModel = (tab: EditorTab) => {
-    if (!monaco || !tab.modelUri) return
-
-    const model = monaco.editor.getModel(monaco.Uri.parse(tab.modelUri))
-    model?.dispose()
-  }
-
-  const disposeDatabaseTypeResources = (dbName: string) => {
-    databaseTypeLibs.get(dbName)?.dispose()
-    databaseTypeLibs.delete(dbName)
-
-    const modelUri = databaseModuleUris.get(dbName)
-    if (modelUri && monaco) {
-      monaco.editor.getModel(monaco.Uri.parse(modelUri))?.dispose()
-    }
-    databaseModuleUris.delete(dbName)
-  }
+  })
+  const openTabInEditor = monacoManager.openTabInEditor
+  const disposeTabModel = monacoManager.disposeTabModel
 
   // ===== CONNECTION FUNCTIONS =====
   const connect = async () => {
@@ -319,7 +215,7 @@ function App() {
       showModal.value = false
       output.value = 'Connected successfully!'
       await loadDatabases(newClient)
-      await updateWorkspacePackageTypeDefinitions(newClient)
+      await monacoManager.updateWorkspacePackageTypeDefinitions(newClient)
     } catch (error: any) {
       output.value = `Connection failed: ${error.message}`
       openDialog(dialogState, {
@@ -343,7 +239,7 @@ function App() {
         selectedDb.value = ''
         output.value = 'Disconnected'
         showModal.value = true
-        resetWorkspacePackageTypeDefinitions()
+        monacoManager.resetWorkspacePackageTypeDefinitions()
       } catch (error: any) {
         output.value = `Disconnect error: ${error.message}`
       }
@@ -355,51 +251,12 @@ function App() {
       const result = await clientInstance.listDatabases()
       if (result?.databases && Array.isArray(result.databases)) {
         databases.value = result.databases
-        // Update Monaco type definitions for all databases
-        await updateDatabaseTypeDefinitions(clientInstance, result.databases)
+        await monacoManager.updateDatabaseTypeDefinitions(clientInstance, result.databases)
       } else {
         databases.value = []
       }
     } catch (error: any) {
       output.value = `Failed to load databases: ${error.message}`
-    }
-  }
-
-  // ===== UPDATE MONACO TYPE DEFINITIONS FOR DATABASES =====
-  const updateDatabaseTypeDefinitions = async (clientInstance: BrowserClient, dbList: { name: string }[]) => {
-    if (!monaco) return
-
-    const activeDatabaseNames = new Set(dbList.map(db => db.name))
-    for (const dbName of new Set([...databaseTypeLibs.keys(), ...databaseModuleUris.keys()])) {
-      if (!activeDatabaseNames.has(dbName)) {
-        disposeDatabaseTypeResources(dbName)
-      }
-    }
-
-    for (const db of dbList) {
-      try {
-        const result = await clientInstance.getDatabase(db.name)
-        const content = typeof result?.content === 'string' ? result.content : ''
-
-        // Create virtual file for the database module at @db/{dbname}
-        const dbUri = monaco.Uri.parse(`file:///@db/${db.name}.ts`)
-        databaseModuleUris.set(db.name, dbUri.toString())
-        upsertVirtualModel(monaco, dbUri, content)
-
-        // Extract exports and add type definitions
-        const extractedExports = extractExports(content)
-        const typeDef = generateTypeDefinition(db.name, extractedExports)
-
-        // Add type definition as extra lib
-        const libUri = `file:///@db/${db.name}.d.ts`
-        databaseTypeLibs.get(db.name)?.dispose()
-        databaseTypeLibs.set(
-          db.name,
-          monaco.languages.typescript.typescriptDefaults.addExtraLib(typeDef, libUri)
-        )
-      } catch (error) {
-        console.error(`Failed to generate types for ${db.name}:`, error)
-      }
     }
   }
 
@@ -483,7 +340,7 @@ function App() {
   const executeCode = async () => {
     const c = client.value
     const activeTab = tabs.value.find(t => t.id === activeTabId.value)
-    const codeValue = editorInstance?.getValue() || ''
+    const codeValue = monacoManager.getValue()
 
     if (!c) {
       output.value = 'Please connect to server first'
@@ -546,7 +403,7 @@ function App() {
   const saveToDatabase = async () => {
     const c = client.value
     const activeTab = tabs.value.find(t => t.id === activeTabId.value)
-    const codeValue = editorInstance?.getValue() || ''
+    const codeValue = monacoManager.getValue()
 
     if (!c) {
       output.value = 'Please connect to server first'
@@ -629,16 +486,6 @@ function App() {
   }
 
   // ===== CONTEXT MENU FUNCTIONS =====
-  const contextMenuState = {
-    show: showContextMenu,
-    x: contextMenuX,
-    y: contextMenuY
-  }
-
-  const handleContextMenu = (e: MouseEvent) => {
-    openContextMenuModule(contextMenuState, e)
-  }
-
   const closeContextMenu = () => {
     closeContextMenuModule(contextMenuState)
   }
@@ -648,27 +495,27 @@ function App() {
   }
 
   const handleCut = () => {
-    handleCutModule(contextMenuState, editorInstance)
+    handleCutModule(contextMenuState, monacoManager.getEditor())
   }
 
   const handleCopy = () => {
-    handleCopyModule(contextMenuState, editorInstance)
+    handleCopyModule(contextMenuState, monacoManager.getEditor())
   }
 
   const handlePaste = () => {
-    handlePasteModule(contextMenuState, editorInstance)
+    handlePasteModule(contextMenuState, monacoManager.getEditor())
   }
 
   const handleFind = () => {
-    handleFindModule(contextMenuState, editorInstance)
+    handleFindModule(contextMenuState, monacoManager.getEditor())
   }
 
   const handleReplace = () => {
-    handleReplaceModule(contextMenuState, editorInstance)
+    handleReplaceModule(contextMenuState, monacoManager.getEditor())
   }
 
   const handleFormatDocument = () => {
-    handleFormatDocumentModule(contextMenuState, editorInstance)
+    handleFormatDocumentModule(contextMenuState, monacoManager.getEditor())
   }
 
   const handleSaveToDatabase = () => {
@@ -725,83 +572,9 @@ function App() {
 
   // ===== INIT EDITOR =====
   const initEditor = (container: HTMLElement) => {
-    if (editorInstance) return // Already initialized
-
-    if (!monaco) return
-
-    ensureRuntimeTypeDefinitions()
-
-    monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
-      target: monaco.languages.typescript.ScriptTarget.ES2020,
-      allowNonTsExtensions: true,
-      moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
-      module: monaco.languages.typescript.ModuleKind.ESNext,
-      noEmit: true,
-      esModuleInterop: true,
-      allowSyntheticDefaultImports: true,
-      jsx: monaco.languages.typescript.JsxEmit.React,
-      allowJs: true,
-      typeRoots: ['node_modules/@types'],
-      baseUrl: '/',
-      noUnusedLocals: false,
-      noUnusedParameters: false
-    })
-
-    if (client.value) {
-      void updateWorkspacePackageTypeDefinitions(client.value)
-    }
-
-    monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
-      noSemanticValidation: false,
-      noSyntaxValidation: false,
-      diagnosticCodesToIgnore: [
-        2792,
-        6133
-      ]
-    })
-
     const activeTab = tabs.value.find(t => t.id === activeTabId.value)
-    const initialModel = activeTab ? ensureTabModel(activeTab) : null
-
-    const newEditor = monaco.editor.create(container, {
-      model: initialModel,
-      theme: 'vs-dark',
-      minimap: { enabled: true },
-      fontSize: 14,
-      lineNumbers: 'on',
-      automaticLayout: true,
-      contextmenu: false
-    })
-
-    // Save content to tab on change
-    newEditor.onDidChangeModelContent(() => {
-      if (suppressEditorDirtyTracking > 0) {
-        return
-      }
-
-      const activeModelUri = newEditor.getModel()?.uri.toString()
-      const currentTab = tabs.value.find(t => t.modelUri === activeModelUri) || tabs.value.find(t => t.id === activeTabId.value)
-      if (currentTab) {
-        const content = newEditor.getValue()
-        // Create new tabs array with updated content
-        tabs.value = tabs.value.map(t =>
-          t.id === currentTab.id
-            ? { ...t, content, isDirty: true }
-            : t
-        )
-      }
-    })
-
-    newEditor.onContextMenu((event) => {
-      handleContextMenu(event.event.browserEvent as MouseEvent)
-    })
-
-    // Store editor instance
-    editorInstance = newEditor
+    monacoManager.initEditor(container, activeTab, client.value)
   }
-
-  // Keep legacy editorInstance for backward compatibility
-  let editorInstance: Monaco.editor.IStandaloneCodeEditor | null = null
 
   // ===== EVENT LISTENERS =====
   if (typeof window !== 'undefined') {
