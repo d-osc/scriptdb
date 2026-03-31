@@ -29,6 +29,19 @@ import {
   renameDatabaseCommand,
   saveDatabaseCommand
 } from "./utils/databaseInfoCommands";
+import {
+  executeCommandWithResponse,
+} from "./utils/commandResponse";
+import {
+  createSocketSenders,
+  sendSocketError,
+  sendUnknownCommandAndClose,
+  tryParseSocketMessage,
+  type CriticalSocketCommandSender,
+  type SocketCommandSender,
+  type SocketDataHandlers,
+  type SocketReceiveState,
+} from "./utils/socketProtocol";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
 // let getBasePath: (() => string) | undefined;
@@ -65,21 +78,7 @@ interface PendingRequest {
   start?: number;
 }
 
-type SocketCommandSender = (obj: any) => void;
-type CriticalSocketCommandSender = (obj: any) => Promise<void>;
 type ValidatorWorkerAction = "validate" | "sanitize";
-type SocketSenders = {
-  sendWithBackpressure: SocketCommandSender;
-  sendCritical: CriticalSocketCommandSender;
-};
-type SocketReceiveState = {
-  recvBuf: string;
-  messagesReceived: number;
-};
-type SocketDataHandlers = SocketSenders & {
-  socket: net.Socket | tls.TLSSocket;
-  receiveState: SocketReceiveState;
-};
 
 interface Metrics {
   bcryptPending: () => number;
@@ -1296,149 +1295,6 @@ export class Protocal {
     }
   }
 
-  private getErrorMessage(error: unknown) {
-    return ((error as Error) && (error as Error).message) || String(error);
-  }
-
-  private sendCommandEnvelope(params: {
-    sendWithBackpressure: SocketCommandSender;
-    objectId: any;
-    command: string;
-    message: string;
-    data: any;
-  }) {
-    params.sendWithBackpressure({
-      id: params.objectId,
-      action: params.command,
-      command: params.command,
-      message: params.message,
-      data: params.data,
-    });
-  }
-
-  private async executeCommandWithResponse<T>(params: {
-    object: any;
-    command: string;
-    sendWithBackpressure: SocketCommandSender;
-    execute: () => Promise<T>;
-    onSuccess?: (data: T) => void;
-    errorLogPrefix?: string;
-  }) {
-    try {
-      const data = await params.execute();
-      params.onSuccess?.(data);
-      this.sendCommandEnvelope({
-        sendWithBackpressure: params.sendWithBackpressure,
-        objectId: params.object.id,
-        command: params.command,
-        message: "SUCCESS",
-        data,
-      });
-    } catch (error) {
-      if (params.errorLogPrefix) {
-        console.error(params.errorLogPrefix, error);
-      }
-      try {
-        this.sendCommandEnvelope({
-          sendWithBackpressure: params.sendWithBackpressure,
-          objectId: params.object.id,
-          command: params.command,
-          message: "ERROR",
-          data: this.getErrorMessage(error),
-        });
-      } catch (sendError) {
-        if (params.errorLogPrefix) {
-          console.error("Failed to send error response:", sendError);
-        }
-      }
-    }
-  }
-
-  private createSocketSenders(socket: net.Socket | tls.TLSSocket): SocketSenders {
-    const sendWithBackpressure: SocketCommandSender = (obj: any) => {
-      try {
-        const serialized = JSON.stringify(obj) + "\n";
-        console.log(
-          "sendWithBackpressure: sending message to socket:",
-          socket.remoteAddress,
-          socket.remotePort,
-          ":",
-          serialized.trim()
-        );
-        const ok = socket.write(serialized);
-        console.log("sendWithBackpressure: write returned:", ok);
-        if (!ok) {
-          socket.pause();
-          socket.once("drain", () => socket.resume());
-        }
-      } catch (error) {
-        console.error("sendWithBackpressure error:", error);
-      }
-    };
-
-    const sendCritical: CriticalSocketCommandSender = (obj: any) => {
-      return new Promise((resolve, reject) => {
-        try {
-          const serialized = JSON.stringify(obj) + "\n";
-          console.log("sendCritical writing:", serialized.trim());
-          socket.write(serialized, (error) => {
-            if (error) {
-              console.error("sendCritical write error:", error);
-              return reject(error);
-            }
-            console.log("sendCritical write callback called, waiting 50ms...");
-            setTimeout(() => {
-              console.log("sendCritical resolved after 50ms");
-              resolve();
-            }, 50);
-          });
-        } catch (error) {
-          console.error("sendCritical exception:", error);
-          reject(error);
-        }
-      });
-    };
-
-    return {
-      sendWithBackpressure,
-      sendCritical,
-    };
-  }
-
-  private sendSocketError(sendWithBackpressure: SocketCommandSender, message: string) {
-    try {
-      sendWithBackpressure({ command: "error", message });
-    } catch (e) {}
-  }
-
-  private tryParseSocketMessage(line: string, sendWithBackpressure: SocketCommandSender) {
-    try {
-      return JSON.parse(line);
-    } catch (error) {
-      console.error(
-        "Invalid JSON from client:",
-        (error && (error as Error).message) ? (error as Error).message : error
-      );
-      this.sendSocketError(sendWithBackpressure, "INVALID_JSON");
-      return null;
-    }
-  }
-
-  private sendUnknownCommandAndClose(
-    socket: net.Socket | tls.TLSSocket,
-    commandOrAction: string,
-    object: any
-  ) {
-    console.log("Unknown command:", commandOrAction, "object:", object);
-    socket.write(
-      JSON.stringify({
-        command: "error",
-        message: "UNKNOWN_COMMAND",
-      }) + "\n"
-    );
-    socket.end();
-  }
-
   private async dispatchSocketCommand(params: {
     object: any;
     socket: net.Socket | tls.TLSSocket;
@@ -1476,7 +1332,7 @@ export class Protocal {
 
       case "create-db":
         console.log("create-db command", object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1491,7 +1347,7 @@ export class Protocal {
 
       case "list-dbs":
         console.log("list-dbs command", object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1510,7 +1366,7 @@ export class Protocal {
 
       case "remove-db":
         console.log("remove-db command", object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1526,7 +1382,7 @@ export class Protocal {
 
       case "rename-db":
         console.log("rename-db command", object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1542,7 +1398,7 @@ export class Protocal {
 
       case "get-db":
         console.log("get-db command", object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1559,7 +1415,7 @@ export class Protocal {
       case "save-db":
       case "update-db":
         console.log(`${commandOrAction} command`, object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1576,7 +1432,7 @@ export class Protocal {
 
       case "get-info":
         console.log("get-info command", object);
-        await this.executeCommandWithResponse({
+        await executeCommandWithResponse({
           object,
           command: commandOrAction,
           sendWithBackpressure,
@@ -1595,7 +1451,7 @@ export class Protocal {
         return false;
 
       default:
-        this.sendUnknownCommandAndClose(socket, commandOrAction, object);
+        sendUnknownCommandAndClose(socket, commandOrAction, object);
         return true;
     }
   }
@@ -1610,7 +1466,7 @@ export class Protocal {
     const { data, socket, receiveState, sendWithBackpressure, sendCritical } = params;
 
     if (data.length > this.MAX_MESSAGE_BYTES) {
-      this.sendSocketError(sendWithBackpressure, "MSG_TOO_LARGE");
+      sendSocketError(sendWithBackpressure, "MSG_TOO_LARGE");
       socket.end();
       return true;
     }
@@ -1620,7 +1476,7 @@ export class Protocal {
     let idx;
     while ((idx = receiveState.recvBuf.indexOf("\n")) !== -1) {
       if (++receiveState.messagesReceived > this.MAX_MESSAGES_PER_CONNECTION) {
-        this.sendSocketError(sendWithBackpressure, "TOO_MANY_MESSAGES");
+        sendSocketError(sendWithBackpressure, "TOO_MANY_MESSAGES");
         socket.end();
         return true;
       }
@@ -1631,7 +1487,7 @@ export class Protocal {
         continue;
       }
 
-      const object = this.tryParseSocketMessage(line, sendWithBackpressure);
+      const object = tryParseSocketMessage(line, sendWithBackpressure);
       if (!object) {
         continue;
       }
@@ -1695,7 +1551,7 @@ export class Protocal {
     socket.setTimeout(this.CONNECTION_TIMEOUT_MS);
 
     socket.on("timeout", () => {
-      this.sendSocketError(sendWithBackpressure, "TIMEOUT");
+      sendSocketError(sendWithBackpressure, "TIMEOUT");
       socket.end();
     });
 
@@ -1725,7 +1581,7 @@ export class Protocal {
       recvBuf: "",
       messagesReceived: 0,
     };
-    const senders = this.createSocketSenders(socket);
+    const senders = createSocketSenders(socket);
 
     this.attachSocketDataHandlers({
       socket,
