@@ -1,9 +1,10 @@
 import path from "node:path";
 import fs from "node:fs";
-import * as os from "os";
+import os from "node:os";
 import { valueToCode } from "../utils/valueToCode";
 
 type DeclarationKind = "valueDecl" | "functionDecl" | "classDecl";
+type UpdateValue = unknown;
 
 interface DeclarationMatch {
     kind: DeclarationKind;
@@ -141,7 +142,7 @@ function looksLikeDeclarationSnippet(source: string): boolean {
     return /^(?:export\s+)?(?:async\s+function\b|function\b|class\b|(?:const|let|var)\b)/.test(trimmed);
 }
 
-function toInitializerSource(code: string | Function | any): string {
+function toInitializerSource(code: UpdateValue): string {
     if (typeof code === "function") {
         return code.toString().trim();
     }
@@ -160,6 +161,10 @@ function toInitializerSource(code: string | Function | any): string {
     }
 
     return valueToCode(code, 0);
+}
+
+function shouldUseDeclarationSource(code: UpdateValue): code is string | Function {
+    return typeof code === "function" || (typeof code === "string" && looksLikeDeclarationSnippet(code));
 }
 
 function normalizeFunctionDeclaration(name: string, code: string): string {
@@ -265,7 +270,18 @@ function findDeclaration(source: string, name: string): DeclarationMatch | null 
     return matches[0];
 }
 
-function createDeclarationSnippet(name: string, code: string | Function | any): string {
+function createStructuredReplacement(kind: Extract<DeclarationKind, "functionDecl" | "classDecl">, name: string, code: UpdateValue): string {
+    if (!shouldUseDeclarationSource(code)) {
+        return `const ${name} = ${toInitializerSource(code)};`;
+    }
+
+    const source = code.toString();
+    return kind === "functionDecl"
+        ? normalizeFunctionDeclaration(name, source)
+        : normalizeClassDeclaration(name, source);
+}
+
+function createDeclarationSnippet(name: string, code: UpdateValue): string {
     if (typeof code === "function") {
         const fnSource = code.toString().trim();
         if (/^(?:async\s+)?function\b/.test(fnSource)) {
@@ -289,7 +305,7 @@ function createDeclarationSnippet(name: string, code: string | Function | any): 
     return `export const ${name} = ${toInitializerSource(code)};`;
 }
 
-export function update(dbName: string, fnName: string, code: string | Function | any) {
+export function update(dbName: string, fnName: string, code: UpdateValue) {
     const DIR = "databases";
     const basePath = path.join(os.homedir(), '.scriptdb');
     const baseDir: string = path.resolve(basePath, DIR); // โฟลเดอร์ที่อนุญาต
@@ -298,7 +314,7 @@ export function update(dbName: string, fnName: string, code: string | Function |
     if (!fs.existsSync(dbPath)) {
         try {
             fs.writeFileSync(dbPath, "", "utf8");
-        } catch (e) {
+        } catch {
             return `Failed to create dbPath file: ${dbPath}`;
         }
     }
@@ -318,18 +334,14 @@ export function update(dbName: string, fnName: string, code: string | Function |
                 ` ${initializer};` +
                 src.slice(declaration.end);
         } else if (declaration.kind === "functionDecl") {
-            const replacement = typeof code === "function" || (typeof code === "string" && looksLikeDeclarationSnippet(code))
-                ? normalizeFunctionDeclaration(fnName, code.toString())
-                : `const ${fnName} = ${toInitializerSource(code)};`;
+            const replacement = createStructuredReplacement("functionDecl", fnName, code);
 
             src =
                 src.slice(0, declaration.start) +
                 `${declaration.exported ? "export " : ""}${replacement.replace(/^export\s+/, "")}` +
                 src.slice(declaration.end);
         } else {
-            const replacement = typeof code === "function" || (typeof code === "string" && looksLikeDeclarationSnippet(code))
-                ? normalizeClassDeclaration(fnName, code.toString())
-                : `const ${fnName} = ${toInitializerSource(code)};`;
+            const replacement = createStructuredReplacement("classDecl", fnName, code);
 
             src =
                 src.slice(0, declaration.start) +

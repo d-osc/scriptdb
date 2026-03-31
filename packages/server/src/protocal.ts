@@ -11,6 +11,7 @@ import { Worker } from "worker_threads";
 import { LRUCache } from "lru-cache";
 import getBasePath from "./utils/basePath";
 import { getHomeDir } from "./utils/homeDir";
+import { getScriptDbWorkspaceInfo } from "./utils/workspaceInfo";
 // import VM from "@scriptdb/vm";
 // Try to import getBasePath, but provide a fallback if it doesn't exist
 // let getBasePath: (() => string) | undefined;
@@ -2070,48 +2071,7 @@ export class Protocal {
 
                 const files = this.storage ? await this.storage.listFiles() : [];
                 const databaseCount = files.filter((file: string) => file.endsWith('.ts')).length;
-                const workspacePackagePath = path.join(getHomeDir(), '.scriptdb', 'package.json');
-                const workspaceNodeModulesPath = path.join(getHomeDir(), '.scriptdb', 'node_modules');
-                let workspaceDependencies: Array<{
-                  name: string;
-                  version: string;
-                  exports: string[];
-                  hasDefaultExport: boolean;
-                }> = [];
-
-                if (fs.existsSync(workspacePackagePath)) {
-                  try {
-                    const workspacePackage = JSON.parse(fs.readFileSync(workspacePackagePath, 'utf8'));
-                    const dependencyEntries = Object.entries(workspacePackage?.dependencies || {}) as Array<[string, string]>;
-
-                    workspaceDependencies = await Promise.all(
-                      dependencyEntries.map(async ([name, version]) => {
-                        try {
-                          const modulePath = path.join(workspaceNodeModulesPath, name);
-                          const actualModule = await import(modulePath);
-                          const exportNames = Object.keys(actualModule).filter((exportName) => exportName !== 'default');
-
-                          return {
-                            name,
-                            version,
-                            exports: exportNames,
-                            hasDefaultExport: Object.prototype.hasOwnProperty.call(actualModule, 'default') || exportNames.length === 0,
-                          };
-                        } catch (dependencyError) {
-                          console.warn(`Failed to inspect workspace dependency ${name}:`, dependencyError);
-                          return {
-                            name,
-                            version,
-                            exports: [],
-                            hasDefaultExport: true,
-                          };
-                        }
-                      })
-                    );
-                  } catch (workspaceError) {
-                    console.warn('Failed to read ScriptDB workspace package.json:', workspaceError);
-                  }
-                }
+                const workspace = await getScriptDbWorkspaceInfo();
 
                 sendWithBackpressure({
                   id: object.id,
@@ -2132,10 +2092,7 @@ export class Protocal {
                     databases: {
                       count: databaseCount,
                     },
-                    workspace: {
-                      packageJsonPath: workspacePackagePath,
-                      dependencies: workspaceDependencies,
-                    },
+                    workspace,
                     metrics: {
                       activeConnections: this.metrics.activeConnections,
                       bcryptPending: this.metrics.bcryptPending(),

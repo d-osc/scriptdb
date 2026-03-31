@@ -73,12 +73,12 @@ create(dbName: string, code: string | Function): void
 Updates an existing code snippet in the specified database file.
 
 ```typescript
-update(dbName: string, fnName: string, code: string | Function | any): string
+update(dbName: string, fnName: string, code: unknown): string
 ```
 
 - `dbName` (string): Name of the database file
 - `fnName` (string): Name of the function to update
-- `code` (string | Function | any): New code content or runtime value
+- `code` (unknown): New code content or runtime value
 
 Returns a string indicating the result of the operation.
 
@@ -102,11 +102,11 @@ Returns a string or boolean indicating the result of the operation.
 Saves code content to the specified database file, overwriting any existing content.
 
 ```typescript
-save(dbName: string, code: string | Function | any): void
+save(dbName: string, code: unknown): void
 ```
 
 - `dbName` (string): Name of the database file
-- `code` (string | Function | any): Code content to save
+- `code` (unknown): Code content or runtime value to save
 
 ### Context Methods
 

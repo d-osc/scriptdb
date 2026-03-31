@@ -1,13 +1,13 @@
 import { update as updateModule } from './modules/update';
 import { remove as removeModule } from './modules/remove';
 import { create as createModule } from './modules/create';
-import { save as createsaveModule } from './modules/save';
+import { save as saveModule } from './modules/save';
 import { read as readModule } from './modules/read';
 
 export const update = updateModule;
 export const remove = removeModule;
 export const create = createModule;
-export const save = createsaveModule;
+export const save = saveModule;
 export const read = readModule;
 
 export async function SystemModuleResolver() {

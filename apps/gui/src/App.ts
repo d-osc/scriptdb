@@ -51,23 +51,21 @@ import {
   handleReplace as handleReplaceModule,
   handleFormatDocument as handleFormatDocumentModule
 } from './contextMenu'
+import {
+  type WorkspaceDependency,
+  RUNTIME_TYPE_DEFINITIONS,
+  RUNTIME_TYPES_URI,
+  WORKSPACE_PACKAGES_TYPES_URI,
+  buildWorkspacePackageTypeDefinitions,
+  upsertVirtualModel,
+  extractExports,
+  generateTypeDefinition
+} from './monacoTypes'
 
 // Use global monaco from CDN
 declare const monaco: typeof Monaco
 
 function App() {
-  type ExtractedExports = {
-    valueExports: Record<string, string>
-    typeDeclarations: string[]
-  }
-
-  type WorkspaceDependency = {
-    name: string
-    version?: string
-    exports?: string[]
-    hasDefaultExport?: boolean
-  }
-
   // Connection Config States
   const uri = createState('scriptdb://localhost:1234/')
   const username = createState('')
@@ -150,25 +148,16 @@ function App() {
   const ensureRuntimeTypeDefinitions = () => {
     if (!monaco || runtimeGlobalsLib) return
 
-    const runtimeTypeDefinitions = [
-      'declare global {',
-      '  function create(dbName: string, code: string | Function): void',
-      '  function read(dbName: string): string',
-      '  function save(dbName: string, code: string | Function | unknown): void',
-      '  function update(dbName: string, fnName: string, code: string | Function | unknown): string',
-      '  function remove(dbName: string, fnName?: string): string | boolean',
-      '}',
-      '',
-      'export {}'
-    ].join('\n')
-
     runtimeGlobalsLib = monaco.languages.typescript.typescriptDefaults.addExtraLib(
-      runtimeTypeDefinitions,
-      'file:///scriptdb-runtime-globals.d.ts'
+      RUNTIME_TYPE_DEFINITIONS,
+      RUNTIME_TYPES_URI
     )
   }
 
-  const isTypeScriptIdentifier = (value: string) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(value)
+  const resetWorkspacePackageTypeDefinitions = () => {
+    workspacePackageTypeLib?.dispose()
+    workspacePackageTypeLib = null
+  }
 
   const updateWorkspacePackageTypeDefinitions = async (clientInstance: BrowserClient) => {
     if (!monaco) return
@@ -179,46 +168,19 @@ function App() {
         ? info.workspace.dependencies as WorkspaceDependency[]
         : []
 
-      workspacePackageTypeLib?.dispose()
-      workspacePackageTypeLib = null
+      resetWorkspacePackageTypeDefinitions()
 
       if (dependencies.length === 0) {
         return
       }
 
-      const lines: string[] = ['// ScriptDB workspace package declarations']
-
-      for (const dependency of dependencies) {
-        if (!dependency?.name) continue
-
-        const exportNames = Array.isArray(dependency.exports)
-          ? dependency.exports.filter((exportName) => exportName !== 'default' && isTypeScriptIdentifier(exportName))
-          : []
-
-        lines.push(`declare module '${dependency.name}' {`)
-        lines.push('  const defaultExport: any')
-        lines.push('  export default defaultExport')
-
-        for (const exportName of exportNames) {
-          lines.push(`  export const ${exportName}: any`)
-        }
-
-        lines.push('}')
-        lines.push(`declare module '${dependency.name}/*' {`)
-        lines.push('  const submodule: any')
-        lines.push('  export default submodule')
-        lines.push('}')
-        lines.push('')
-      }
-
       workspacePackageTypeLib = monaco.languages.typescript.typescriptDefaults.addExtraLib(
-        lines.join('\n'),
-        'file:///scriptdb-workspace-packages.d.ts'
+        buildWorkspacePackageTypeDefinitions(dependencies),
+        WORKSPACE_PACKAGES_TYPES_URI
       )
     } catch (error) {
       console.error('Failed to load workspace package types:', error)
-      workspacePackageTypeLib?.dispose()
-      workspacePackageTypeLib = null
+      resetWorkspacePackageTypeDefinitions()
     }
   }
 
@@ -296,15 +258,10 @@ function App() {
       connecting.value = true
       output.value = 'Connecting...'
 
-      // Debug: log the URI
-      console.log('Connecting to URI:', uri.value)
-
       // Parse URI: scriptdb://localhost:1234/
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const portNum = parseInt(parsed.port) || 1234
-
-      console.log('Parsed hostname:', hostname, 'port:', portNum)
+      const portNum = Number.parseInt(parsed.port, 10) || 1234
 
       // Validate hostname before connecting
       if (!hostname || hostname === '') {
@@ -359,8 +316,7 @@ function App() {
         selectedDb.value = ''
         output.value = 'Disconnected'
         showModal.value = true
-        workspacePackageTypeLib?.dispose()
-        workspacePackageTypeLib = null
+        resetWorkspacePackageTypeDefinitions()
       } catch (error: any) {
         output.value = `Disconnect error: ${error.message}`
       }
@@ -401,19 +357,11 @@ function App() {
         // Create virtual file for the database module at @db/{dbname}
         const dbUri = monaco.Uri.parse(`file:///@db/${db.name}.ts`)
         databaseModuleUris.set(db.name, dbUri.toString())
-        let model = monaco.editor.getModel(dbUri)
-
-        if (model) {
-          if (model.getValue() !== content) {
-            model.setValue(content)
-          }
-        } else {
-          monaco.editor.createModel(content, 'typescript', dbUri)
-        }
+        upsertVirtualModel(monaco, dbUri, content)
 
         // Extract exports and add type definitions
-        const exports = extractExports(content)
-        const typeDef = generateTypeDefinition(db.name, exports)
+        const extractedExports = extractExports(content)
+        const typeDef = generateTypeDefinition(db.name, extractedExports)
 
         // Add type definition as extra lib
         const libUri = `file:///@db/${db.name}.d.ts`
@@ -426,256 +374,6 @@ function App() {
         console.error(`Failed to generate types for ${db.name}:`, error)
       }
     }
-  }
-
-  // ===== EXTRACT EXPORTS FROM CODE =====
-  const findMatchingBrace = (source: string, openIndex: number) => {
-    let depth = 0
-    let stringChar: string | null = null
-
-    for (let index = openIndex; index < source.length; index += 1) {
-      const char = source[index]
-      const nextChar = source[index + 1]
-
-      if (stringChar) {
-        if (char === '\\') {
-          index += 1
-          continue
-        }
-
-        if (char === stringChar) {
-          stringChar = null
-        }
-        continue
-      }
-
-      if (char === '/' && nextChar === '/') {
-        index += 2
-        while (index < source.length && source[index] !== '\n') {
-          index += 1
-        }
-        continue
-      }
-
-      if (char === '/' && nextChar === '*') {
-        index += 2
-        while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
-          index += 1
-        }
-        index += 1
-        continue
-      }
-
-      if (char === '"' || char === "'" || char === '`') {
-        stringChar = char
-        continue
-      }
-
-      if (char === '{') {
-        depth += 1
-      } else if (char === '}') {
-        depth -= 1
-        if (depth === 0) {
-          return index
-        }
-      }
-    }
-
-    return -1
-  }
-
-  const findTypeAliasEnd = (source: string, startIndex: number) => {
-    let braceDepth = 0
-    let bracketDepth = 0
-    let parenDepth = 0
-    let stringChar: string | null = null
-
-    for (let index = startIndex; index < source.length; index += 1) {
-      const char = source[index]
-      const nextChar = source[index + 1]
-
-      if (stringChar) {
-        if (char === '\\') {
-          index += 1
-          continue
-        }
-
-        if (char === stringChar) {
-          stringChar = null
-        }
-        continue
-      }
-
-      if (char === '/' && nextChar === '/') {
-        index += 2
-        while (index < source.length && source[index] !== '\n') {
-          index += 1
-        }
-        continue
-      }
-
-      if (char === '/' && nextChar === '*') {
-        index += 2
-        while (index < source.length && !(source[index] === '*' && source[index + 1] === '/')) {
-          index += 1
-        }
-        index += 1
-        continue
-      }
-
-      if (char === '"' || char === "'" || char === '`') {
-        stringChar = char
-        continue
-      }
-
-      if (char === '{') {
-        braceDepth += 1
-      } else if (char === '}') {
-        braceDepth = Math.max(0, braceDepth - 1)
-      } else if (char === '[') {
-        bracketDepth += 1
-      } else if (char === ']') {
-        bracketDepth = Math.max(0, bracketDepth - 1)
-      } else if (char === '(') {
-        parenDepth += 1
-      } else if (char === ')') {
-        parenDepth = Math.max(0, parenDepth - 1)
-      } else if (char === ';' && braceDepth === 0 && bracketDepth === 0 && parenDepth === 0) {
-        return index
-      }
-    }
-
-    return source.length - 1
-  }
-
-  const indentBlock = (value: string, prefix = '  ') =>
-    value
-      .trim()
-      .split('\n')
-      .map(line => `${prefix}${line}`)
-      .join('\n')
-
-  const extractExports = (code: string): ExtractedExports => {
-    const valueExports: Record<string, string> = {}
-    const typeDeclarations: string[] = []
-
-    // Match export const/let/var name = value
-    const constExportRegex = /export\s+(?:const|let|var)\s+(\w+)(?:\s*:\s*([^=;]+))?\s*=\s*([^;]+);?/g
-    let match
-    while ((match = constExportRegex.exec(code)) !== null) {
-      const name = match[1]
-      const explicitType = match[2]?.trim()
-      const value = match[3].trim()
-
-      if (explicitType) {
-        valueExports[name] = explicitType
-        continue
-      }
-
-      // Try to infer type from value
-      if (value === 'true' || value === 'false') {
-        valueExports[name] = 'boolean'
-      } else if (!isNaN(Number(value))) {
-        valueExports[name] = 'number'
-      } else if (value.startsWith('"') || value.startsWith("'") || value.startsWith('`')) {
-        valueExports[name] = 'string'
-      } else if (value.startsWith('[')) {
-        valueExports[name] = 'any[]'
-      } else if (value.startsWith('{')) {
-        valueExports[name] = 'Record<string, any>'
-      } else if (value.includes('=>')) {
-        valueExports[name] = '(...args: any[]) => any'
-      } else {
-        valueExports[name] = 'any'
-      }
-    }
-
-    // Match export function name()
-    const funcExportRegex = /export\s+function\s+(\w+)\s*\(/g
-    while ((match = funcExportRegex.exec(code)) !== null) {
-      valueExports[match[1]] = '(...args: any[]) => any'
-    }
-
-    // Match export class name
-    const classExportRegex = /export\s+class\s+(\w+)/g
-    while ((match = classExportRegex.exec(code)) !== null) {
-      valueExports[match[1]] = 'any'
-    }
-
-    // Match exported interfaces and type aliases so Monaco sees real type symbols
-    const declarationRegex = /export\s+(interface|type)\s+([A-Za-z_$][\w$]*)/g
-    while ((match = declarationRegex.exec(code)) !== null) {
-      const declarationType = match[1]
-      const startIndex = match.index
-
-      if (declarationType === 'interface') {
-        const braceStart = code.indexOf('{', declarationRegex.lastIndex)
-        if (braceStart === -1) continue
-
-        const braceEnd = findMatchingBrace(code, braceStart)
-        if (braceEnd === -1) continue
-
-        typeDeclarations.push(code.slice(startIndex, braceEnd + 1).trim())
-        declarationRegex.lastIndex = braceEnd + 1
-        continue
-      }
-
-      const equalsIndex = code.indexOf('=', declarationRegex.lastIndex)
-      if (equalsIndex === -1) continue
-
-      const declarationEnd = findTypeAliasEnd(code, equalsIndex + 1)
-      typeDeclarations.push(code.slice(startIndex, declarationEnd + 1).trim())
-      declarationRegex.lastIndex = declarationEnd + 1
-    }
-
-    // Match export { ... }
-    const namedExportRegex = /export\s*{\s*([^}]+)\s*}/g
-    while ((match = namedExportRegex.exec(code)) !== null) {
-      const names = match[1].split(',').map(n => n.trim().split(' as ')[0])
-      for (const name of names) {
-        if (name && !valueExports[name]) {
-          valueExports[name] = 'any'
-        }
-      }
-    }
-
-    // Match export default
-    if (/export\s+default/.test(code)) {
-      valueExports.default = 'any'
-    }
-
-    return {
-      valueExports,
-      typeDeclarations
-    }
-  }
-
-  // ===== GENERATE TYPE DEFINITION =====
-  const generateTypeDefinition = (dbName: string, exports: ExtractedExports): string => {
-    const lines: string[] = []
-    lines.push(`// Type definitions for ${dbName}`)
-    lines.push(`declare module '@db/${dbName}' {`)
-
-    for (const declaration of exports.typeDeclarations) {
-      lines.push(indentBlock(declaration))
-    }
-
-    if (exports.typeDeclarations.length > 0) {
-      lines.push('')
-    }
-
-    for (const [name, type] of Object.entries(exports.valueExports)) {
-      if (name === 'default') {
-        lines.push(`  const defaultExport: ${type}`)
-        lines.push('  export default defaultExport')
-      } else {
-        lines.push(`  export const ${name}: ${type}`)
-      }
-    }
-
-    lines.push('}')
-    lines.push('')
-    return lines.join('\n')
   }
 
   // ===== DATABASE FUNCTIONS =====
