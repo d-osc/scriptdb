@@ -73,14 +73,16 @@ create(dbName: string, code: string | Function): void
 Updates an existing code snippet in the specified database file.
 
 ```typescript
-update(dbName: string, fnName: string, code: string | Function): string
+update(dbName: string, fnName: string, code: string | Function | any): string
 ```
 
 - `dbName` (string): Name of the database file
 - `fnName` (string): Name of the function to update
-- `code` (string | Function): New code content
+- `code` (string | Function | any): New code content or runtime value
 
 Returns a string indicating the result of the operation.
+
+If the target symbol already exists, `update` replaces that declaration in place and preserves surrounding exports or type annotations when possible.
 
 #### remove(dbName, fnName?)
 

@@ -61,6 +61,13 @@ function App() {
     typeDeclarations: string[]
   }
 
+  type WorkspaceDependency = {
+    name: string
+    version?: string
+    exports?: string[]
+    hasDefaultExport?: boolean
+  }
+
   // Connection Config States
   const uri = createState('scriptdb://localhost:1234/')
   const username = createState('')
@@ -137,6 +144,7 @@ function App() {
   const databaseTypeLibs = new Map<string, Monaco.IDisposable>()
   const databaseModuleUris = new Map<string, string>()
   let runtimeGlobalsLib: Monaco.IDisposable | null = null
+  let workspacePackageTypeLib: Monaco.IDisposable | null = null
   let suppressEditorDirtyTracking = 0
 
   const ensureRuntimeTypeDefinitions = () => {
@@ -158,6 +166,60 @@ function App() {
       runtimeTypeDefinitions,
       'file:///scriptdb-runtime-globals.d.ts'
     )
+  }
+
+  const isTypeScriptIdentifier = (value: string) => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(value)
+
+  const updateWorkspacePackageTypeDefinitions = async (clientInstance: BrowserClient) => {
+    if (!monaco) return
+
+    try {
+      const info = await clientInstance.getInfo()
+      const dependencies = Array.isArray(info?.workspace?.dependencies)
+        ? info.workspace.dependencies as WorkspaceDependency[]
+        : []
+
+      workspacePackageTypeLib?.dispose()
+      workspacePackageTypeLib = null
+
+      if (dependencies.length === 0) {
+        return
+      }
+
+      const lines: string[] = ['// ScriptDB workspace package declarations']
+
+      for (const dependency of dependencies) {
+        if (!dependency?.name) continue
+
+        const exportNames = Array.isArray(dependency.exports)
+          ? dependency.exports.filter((exportName) => exportName !== 'default' && isTypeScriptIdentifier(exportName))
+          : []
+
+        lines.push(`declare module '${dependency.name}' {`)
+        lines.push('  const defaultExport: any')
+        lines.push('  export default defaultExport')
+
+        for (const exportName of exportNames) {
+          lines.push(`  export const ${exportName}: any`)
+        }
+
+        lines.push('}')
+        lines.push(`declare module '${dependency.name}/*' {`)
+        lines.push('  const submodule: any')
+        lines.push('  export default submodule')
+        lines.push('}')
+        lines.push('')
+      }
+
+      workspacePackageTypeLib = monaco.languages.typescript.typescriptDefaults.addExtraLib(
+        lines.join('\n'),
+        'file:///scriptdb-workspace-packages.d.ts'
+      )
+    } catch (error) {
+      console.error('Failed to load workspace package types:', error)
+      workspacePackageTypeLib?.dispose()
+      workspacePackageTypeLib = null
+    }
   }
 
   const withSuppressedDirtyTracking = (callback: () => void) => {
@@ -271,6 +333,7 @@ function App() {
       showModal.value = false
       output.value = 'Connected successfully!'
       await loadDatabases(newClient)
+      await updateWorkspacePackageTypeDefinitions(newClient)
     } catch (error: any) {
       output.value = `Connection failed: ${error.message}`
       dialogTitle.value = 'Connection Failed'
@@ -296,6 +359,8 @@ function App() {
         selectedDb.value = ''
         output.value = 'Disconnected'
         showModal.value = true
+        workspacePackageTypeLib?.dispose()
+        workspacePackageTypeLib = null
       } catch (error: any) {
         output.value = `Disconnect error: ${error.message}`
       }
@@ -1011,6 +1076,7 @@ function App() {
       module: monaco.languages.typescript.ModuleKind.ESNext,
       noEmit: true,
       esModuleInterop: true,
+      allowSyntheticDefaultImports: true,
       jsx: monaco.languages.typescript.JsxEmit.React,
       allowJs: true,
       typeRoots: ['node_modules/@types'],
@@ -1018,6 +1084,10 @@ function App() {
       noUnusedLocals: false,
       noUnusedParameters: false
     })
+
+    if (client.value) {
+      void updateWorkspacePackageTypeDefinitions(client.value)
+    }
 
     monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
       noSemanticValidation: false,
