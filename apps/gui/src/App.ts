@@ -136,7 +136,29 @@ function App() {
 
   const databaseTypeLibs = new Map<string, Monaco.IDisposable>()
   const databaseModuleUris = new Map<string, string>()
+  let runtimeGlobalsLib: Monaco.IDisposable | null = null
   let suppressEditorDirtyTracking = 0
+
+  const ensureRuntimeTypeDefinitions = () => {
+    if (!monaco || runtimeGlobalsLib) return
+
+    const runtimeTypeDefinitions = [
+      'declare global {',
+      '  function create(dbName: string, code: string | Function): void',
+      '  function read(dbName: string): string',
+      '  function save(dbName: string, code: string | Function | unknown): void',
+      '  function update(dbName: string, fnName: string, code: string | Function | unknown): string',
+      '  function remove(dbName: string, fnName?: string): string | boolean',
+      '}',
+      '',
+      'export {}'
+    ].join('\n')
+
+    runtimeGlobalsLib = monaco.languages.typescript.typescriptDefaults.addExtraLib(
+      runtimeTypeDefinitions,
+      'file:///scriptdb-runtime-globals.d.ts'
+    )
+  }
 
   const withSuppressedDirtyTracking = (callback: () => void) => {
     suppressEditorDirtyTracking += 1
@@ -979,6 +1001,8 @@ function App() {
     if (editorInstance) return // Already initialized
 
     if (!monaco) return
+
+    ensureRuntimeTypeDefinitions()
 
     monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
       target: monaco.languages.typescript.ScriptTarget.ES2020,
