@@ -46,24 +46,11 @@ import {
   handleEditorKeyboardShortcuts
 } from './editorActions'
 import {
-  addConsoleLog as addConsoleLogModule,
-  toggleConsoleLog as toggleConsoleLogModule,
-  clearConsoleLogs as clearConsoleLogsModule,
-  toggleConsoleObjectExpand as toggleConsoleObjectExpandModule,
-  toggleOutputObjectExpand as toggleOutputObjectExpandModule,
-  toggleOutputPanel as toggleOutputPanelModule,
-  handleResizeMouseDown as handleResizeMouseDownModule
+  createConsoleController
 } from './console'
 import {
+  createContextMenuController,
   openContextMenu as openContextMenuModule,
-  closeContextMenu as closeContextMenuModule,
-  handleExecuteFromMenu as handleExecuteFromMenuModule,
-  handleCut as handleCutModule,
-  handleCopy as handleCopyModule,
-  handlePaste as handlePasteModule,
-  handleFind as handleFindModule,
-  handleReplace as handleReplaceModule,
-  handleFormatDocument as handleFormatDocumentModule
 } from './contextMenu'
 
 function App() {
@@ -185,6 +172,22 @@ function App() {
   })
   const openTabInEditor = monacoManager.openTabInEditor
   const disposeTabModel = monacoManager.disposeTabModel
+  const {
+    addConsoleLog,
+    toggleConsoleLog,
+    clearConsoleLogs,
+    toggleConsoleObjectExpand,
+    toggleOutputObjectExpand,
+    toggleOutputPanel,
+    handleResizeMouseDown
+  } = createConsoleController({
+    consoleLogs,
+    expandedObjects,
+    outputItems,
+    showOutputPanel,
+    isResizing,
+    outputPanelHeight
+  })
 
   // ===== CONNECTION FUNCTIONS =====
   const connect = async () => {
@@ -334,83 +337,24 @@ function App() {
     })
   }
 
-  // ===== CONSOLE FUNCTIONS =====
-  const addConsoleLog = (type: 'log' | 'warn' | 'error' | 'info', data: any[]) => {
-    addConsoleLogModule(consoleLogs, type, data)
-  }
-
-  const toggleConsoleLog = (logId: string) => {
-    toggleConsoleLogModule(logId, consoleLogs)
-  }
-
-  const clearConsoleLogs = () => {
-    clearConsoleLogsModule(consoleLogs)
-  }
-
-  const toggleConsoleObjectExpand = (objectId: string, e?: MouseEvent) => {
-    toggleConsoleObjectExpandModule(objectId, expandedObjects, consoleLogs, e)
-  }
-
-  const toggleOutputObjectExpand = (objectId: string, e?: MouseEvent) => {
-    toggleOutputObjectExpandModule(objectId, outputItems, e)
-  }
-
-  const toggleOutputPanel = () => {
-    toggleOutputPanelModule(showOutputPanel)
-  }
-
-  // ===== RESIZE FUNCTION =====
-  const resizeState = {
-    startY: 0,
-    startHeight: 0,
-    outputPanelElement: null as HTMLElement | null,
-    mouseMoveHandler: null as ((e: MouseEvent) => void) | null,
-    mouseUpHandler: null as (() => void) | null,
-    isResizing,
-    outputPanelHeight
-  }
-
-  const handleResizeMouseDown = (e: MouseEvent) => {
-    handleResizeMouseDownModule(resizeState, e)
-  }
-
-  // ===== CONTEXT MENU FUNCTIONS =====
-  const closeContextMenu = () => {
-    closeContextMenuModule(contextMenuState)
-  }
-
-  const handleExecuteFromMenu = () => {
-    handleExecuteFromMenuModule(contextMenuState, executeCode)
-  }
-
-  const handleCut = () => {
-    handleCutModule(contextMenuState, monacoManager.getEditor())
-  }
-
-  const handleCopy = () => {
-    handleCopyModule(contextMenuState, monacoManager.getEditor())
-  }
-
-  const handlePaste = () => {
-    handlePasteModule(contextMenuState, monacoManager.getEditor())
-  }
-
-  const handleFind = () => {
-    handleFindModule(contextMenuState, monacoManager.getEditor())
-  }
-
-  const handleReplace = () => {
-    handleReplaceModule(contextMenuState, monacoManager.getEditor())
-  }
-
-  const handleFormatDocument = () => {
-    handleFormatDocumentModule(contextMenuState, monacoManager.getEditor())
-  }
-
-  const handleSaveToDatabase = () => {
-    closeContextMenuModule(contextMenuState)
-    saveToDatabase()
-  }
+  const {
+    closeContextMenu,
+    handleExecuteFromMenu,
+    handleCut,
+    handleCopy,
+    handlePaste,
+    handleFind,
+    handleReplace,
+    handleFormatDocument,
+    handleSaveToDatabase
+  } = createContextMenuController({
+    state: contextMenuState,
+    getEditor: monacoManager.getEditor,
+    executeCode: () => {
+      void executeCode()
+    },
+    saveToDatabase
+  })
 
   // ===== KEYBOARD SHORTCUTS =====
   const handleKeyboard = (e: KeyboardEvent) => {

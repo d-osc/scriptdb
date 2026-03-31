@@ -12,6 +12,44 @@ export interface ContextMenuState {
   y: State<number>
 }
 
+export function createContextMenuController(params: {
+  state: ContextMenuState
+  getEditor: () => Monaco.editor.IStandaloneCodeEditor | null
+  executeCode: () => void
+  saveToDatabase: () => void | Promise<void>
+}) {
+  return {
+    closeContextMenu: () => {
+      closeContextMenu(params.state)
+    },
+    handleExecuteFromMenu: () => {
+      handleExecuteFromMenu(params.state, params.executeCode)
+    },
+    handleCut: () => {
+      handleCut(params.state, params.getEditor())
+    },
+    handleCopy: () => {
+      handleCopy(params.state, params.getEditor())
+    },
+    handlePaste: () => {
+      handlePaste(params.state, params.getEditor())
+    },
+    handleFind: () => {
+      handleFind(params.state, params.getEditor())
+    },
+    handleReplace: () => {
+      handleReplace(params.state, params.getEditor())
+    },
+    handleFormatDocument: () => {
+      handleFormatDocument(params.state, params.getEditor())
+    },
+    handleSaveToDatabase: () => {
+      closeContextMenu(params.state)
+      void params.saveToDatabase()
+    }
+  }
+}
+
 export function openContextMenu(
   state: ContextMenuState,
   e: MouseEvent

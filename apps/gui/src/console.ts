@@ -99,6 +99,49 @@ export interface ResizeState {
   outputPanelHeight: State<number>
 }
 
+export function createConsoleController(params: {
+  consoleLogs: State<ConsoleLog[]>
+  expandedObjects: State<Record<string, boolean>>
+  outputItems: State<OutputItem[]>
+  showOutputPanel: State<boolean>
+  isResizing: State<boolean>
+  outputPanelHeight: State<number>
+}) {
+  const resizeState: ResizeState = {
+    startY: 0,
+    startHeight: 0,
+    outputPanelElement: null,
+    mouseMoveHandler: null,
+    mouseUpHandler: null,
+    isResizing: params.isResizing,
+    outputPanelHeight: params.outputPanelHeight
+  }
+
+  return {
+    addConsoleLog: (type: 'log' | 'warn' | 'error' | 'info', data: any[]) => {
+      addConsoleLog(params.consoleLogs, type, data)
+    },
+    toggleConsoleLog: (logId: string) => {
+      toggleConsoleLog(logId, params.consoleLogs)
+    },
+    clearConsoleLogs: () => {
+      clearConsoleLogs(params.consoleLogs)
+    },
+    toggleConsoleObjectExpand: (objectId: string, event?: MouseEvent) => {
+      toggleConsoleObjectExpand(objectId, params.expandedObjects, params.consoleLogs, event)
+    },
+    toggleOutputObjectExpand: (objectId: string, event?: MouseEvent) => {
+      toggleOutputObjectExpand(objectId, params.outputItems, event)
+    },
+    toggleOutputPanel: () => {
+      toggleOutputPanel(params.showOutputPanel)
+    },
+    handleResizeMouseDown: (event: MouseEvent) => {
+      handleResizeMouseDown(resizeState, event)
+    }
+  }
+}
+
 export function handleResizeMouseDown(resizeState: ResizeState, e: MouseEvent) {
   e.preventDefault()
   e.stopPropagation()
