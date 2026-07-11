@@ -16,7 +16,7 @@ bun add @scriptdb/browser-client
 import { BrowserClient } from '@scriptdb/browser-client';
 
 // Create client with URI (same format as @scriptdb/client)
-const client = new BrowserClient('scriptdb://localhost:1234', {
+const client = new BrowserClient('scriptdb://localhost:9243', {
   username: 'user',
   password: 'pass',
   secure: false,        // Use ws:// instead of wss://
@@ -53,13 +53,13 @@ new BrowserClient(uri: string, options?: ClientOptions)
 ### URI Format
 
 Supports multiple URI formats:
-- `scriptdb://localhost:1234`
-- `ws://localhost:1235`
-- `http://localhost:1234` (converted to scriptdb://)
+- `scriptdb://localhost:9243`
+- `ws://localhost:9244`
+- `http://localhost:9243` (converted to scriptdb://)
 
 Credentials can be embedded in the URI:
 ```typescript
-new BrowserClient('scriptdb://user:pass@localhost:1234')
+new BrowserClient('scriptdb://user:pass@localhost:9243')
 ```
 
 ### Options
@@ -174,7 +174,7 @@ const result = await client.execute({
 This client connects to a WebSocket proxy server (typically running on TCP port + 1). The proxy handles communication with the ScriptDB TCP server.
 
 ```
-Browser -> WebSocket (port 1235) -> Proxy -> TCP (port 1234) -> ScriptDB Server
+Browser -> WebSocket (port 9244) -> Proxy -> TCP (port 9243) -> ScriptDB Server
 ```
 
 ## Compatibility with @scriptdb/client
@@ -189,7 +189,7 @@ import { ScriptDBClient } from '@scriptdb/client';
 import { ScriptDBClient } from '@scriptdb/browser-client';
 
 // Same API
-const client = new ScriptDBClient('scriptdb://localhost:1234', options);
+const client = new ScriptDBClient('scriptdb://localhost:9243', options);
 await client.connect();
 ```
 

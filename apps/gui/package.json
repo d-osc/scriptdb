@@ -18,7 +18,7 @@
     "dist:mac": "bun run build:electron && cross-env NODE_ENV=production electron-builder --mac",
     "dist:linux": "bun run build:electron && cross-env NODE_ENV=production electron-builder --linux",
     "preview": "elit preview",
-    "clean": "rm -rf dist"
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },
   "dependencies": {
     "@scriptdb/browser-client": "workspace:*",

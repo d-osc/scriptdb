@@ -18,7 +18,7 @@ bun add @scriptdb/client
 import { ScriptDBClient } from '@scriptdb/client';
 
 // Create a client instance
-const client = new ScriptDBClient('scriptdb://localhost:1234/mydatabase', {
+const client = new ScriptDBClient('scriptdb://localhost:9243/mydatabase', {
   username: 'admin',
   password: 'password'
 });
@@ -50,8 +50,8 @@ new ScriptDBClient(uri, options?)
 The URI follows the pattern: `scriptdb://[username:password@]host:port/database`
 
 Examples:
-- `scriptdb://localhost:1234/mydb`
-- `scriptdb://user:pass@localhost:1234/mydb`
+- `scriptdb://localhost:9243/mydb`
+- `scriptdb://user:pass@localhost:9243/mydb`
 - `scriptdb://example.com:8080/production`
 
 ### Options
@@ -128,7 +128,7 @@ client.destroy(): void
 ```typescript
 import { ScriptDBClient } from '@scriptdb/client';
 
-const client = new ScriptDBClient('scriptdb://localhost:1234/testdb', {
+const client = new ScriptDBClient('scriptdb://localhost:9243/testdb', {
   username: 'admin',
   password: 'password123'
 });
@@ -176,7 +176,7 @@ await client.connect();
 ```typescript
 import { ScriptDBClient } from '@scriptdb/client';
 
-const client = new ScriptDBClient('scriptdb://localhost:1234/mydb', {
+const client = new ScriptDBClient('scriptdb://localhost:9243/mydb', {
   username: 'user',
   password: 'pass',
   logger: {
@@ -193,7 +193,7 @@ const client = new ScriptDBClient('scriptdb://localhost:1234/mydb', {
 ```typescript
 import { ScriptDBClient } from '@scriptdb/client';
 
-const client = new ScriptDBClient('scriptdb://localhost:1234/mydb', {
+const client = new ScriptDBClient('scriptdb://localhost:9243/mydb', {
   username: 'user',
   password: 'pass',
   signing: {
@@ -208,7 +208,7 @@ const client = new ScriptDBClient('scriptdb://localhost:1234/mydb', {
 ```typescript
 import { ScriptDBClient } from '@scriptdb/client';
 
-const client = new ScriptDBClient('scriptdb://localhost:1234/mydb', {
+const client = new ScriptDBClient('scriptdb://localhost:9243/mydb', {
   username: 'user',
   password: 'pass',
   tokenRefresh: async () => {
@@ -252,7 +252,7 @@ For high-throughput applications, you can create multiple client instances:
 
 ```typescript
 const clients = Array.from({ length: 5 }, () => 
-  new ScriptDBClient('scriptdb://localhost:1234/mydb', {
+  new ScriptDBClient('scriptdb://localhost:9243/mydb', {
     username: 'user',
     password: 'pass'
   })
@@ -275,7 +275,7 @@ function getClient() {
 The client automatically queues requests when the number of pending requests exceeds `maxPending`:
 
 ```typescript
-const client = new ScriptDBClient('scriptdb://localhost:1234/mydb', {
+const client = new ScriptDBClient('scriptdb://localhost:9243/mydb', {
   username: 'user',
   password: 'pass',
   maxPending: 10,      // Max concurrent requests
@@ -358,7 +358,7 @@ The CLI reads configuration from `~/.scriptdb/config.json`:
 ```json
 {
   "host": "localhost",
-  "port": 1234,
+  "port": 9243,
   "users": [
     {
       "username": "admin",

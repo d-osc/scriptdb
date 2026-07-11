@@ -23,8 +23,8 @@ export function renderConnectionModal(props: ConnectionModalProps) {
   // Track if user is editing URI directly
   const isEditingUri = createState(false)
 
-  // Host field state (e.g., "localhost:1234")
-  const host = createState('localhost:1234')
+  // Host field state (e.g., "localhost:9243")
+  const host = createState('localhost:9243')
 
   // Display URI (masked version)
   const displayUri = createState(uri.value)
@@ -36,7 +36,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     try {
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '1234'
+      const port = parsed.port || '9243'
       host.value = `${hostname}:${port}`
     } catch {
       // Keep current host value
@@ -50,7 +50,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     try {
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '1234'
+      const port = parsed.port || '9243'
 
       // Build display URI with masked password if authenticated
       if (!anonymous.value && username.value) {
@@ -80,7 +80,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     const [hostname, port] = host.value.split(':')
 
     // Build URI WITHOUT auth - for security (passwords shouldn't be in URI state)
-    uri.value = `scriptdb://${hostname || 'localhost'}:${port || '1234'}/`
+    uri.value = `scriptdb://${hostname || 'localhost'}:${port || '9243'}/`
   }
 
   // Update URI when username/password change
@@ -90,7 +90,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     try {
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '1234'
+      const port = parsed.port || '9243'
 
       // Build URI WITH auth if not anonymous
       if (!anonymous.value && username.value && password.value) {
@@ -101,9 +101,9 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     } catch {
       // If URI is invalid, keep default
       if (!anonymous.value && username.value && password.value) {
-        uri.value = `scriptdb://${username.value}:${password.value}@localhost:1234/`
+        uri.value = `scriptdb://${username.value}:${password.value}@localhost:9243/`
       } else {
-        uri.value = `scriptdb://localhost:1234/`
+        uri.value = `scriptdb://localhost:9243/`
       }
     }
   }
@@ -140,7 +140,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
 
       // Update host field
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '1234'
+      const port = parsed.port || '9243'
       host.value = `${hostname}:${port}`
     } catch {
       // Invalid URI, ignore
@@ -154,7 +154,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
       const parsed = new URL(uri.value)
       if (parsed.username && password.value) {
         const hostname = parsed.hostname || 'localhost'
-        const port = parsed.port || '1234'
+        const port = parsed.port || '9243'
         displayUri.value = `scriptdb://${username.value}:${password.value}@${hostname}:${port}/`
       }
     } catch {
@@ -169,7 +169,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
       const parsed = new URL(uri.value)
       if (parsed.username && password.value) {
         const hostname = parsed.hostname || 'localhost'
-        const port = parsed.port || '1234'
+        const port = parsed.port || '9243'
         uri.value = `scriptdb://${username.value}:${password.value}@${hostname}:${port}/`
         displayUri.value = `scriptdb://${username.value}:${'*'.repeat(password.value.length)}@${hostname}:${port}/`
       } else {
@@ -205,7 +205,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
           label('Host'),
           input({
             type: 'text',
-            placeholder: 'localhost:1234',
+            placeholder: 'localhost:9243',
             ...bindValue(host)
           })
         ),
@@ -213,7 +213,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
           label('Server URI'),
           reactive(displayUri, (displayValue) => input({
             type: 'text',
-            placeholder: 'scriptdb://localhost:1234/',
+            placeholder: 'scriptdb://localhost:9243/',
             value: displayValue,
             oninput: handleUriInput,
             onchange: handleUriChange,

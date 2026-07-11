@@ -29,7 +29,7 @@ Browser-based GUI application for ScriptDB built with Electron and the Elit fram
 
 ### Connection Management
 - **URI Format**: `scriptdb://[username:password@]host:port/`
-- **Host Field**: Quick input for `localhost:1234` format
+- **Host Field**: Quick input for `localhost:9243` format
 - **Auth Support**: Username/password authentication
 - **Anonymous Mode**: Connect without authentication
 - **Password Masking**: Secure password display in URI
@@ -173,11 +173,11 @@ scriptdb://[username:password@]host:port/
 ```
 
 Examples:
-- `scriptdb://localhost:1234/` - Anonymous connection
-- `scriptdb://admin:admin123@localhost:1234/` - Authenticated connection
+- `scriptdb://localhost:9243/` - Anonymous connection
+- `scriptdb://admin:admin123@localhost:9243/` - Authenticated connection
 
 The GUI provides both:
-- **Host Field**: Quick input for `localhost:1234` format
+- **Host Field**: Quick input for `localhost:9243` format
 - **URI Field**: Full URI with optional authentication
 
 ## Configuration

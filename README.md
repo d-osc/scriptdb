@@ -125,7 +125,7 @@ import BrowserClient from '@scriptdb/browser-client';
 // Initialize the client
 const client = new BrowserClient({
   host: 'localhost',
-  port: 1234,
+  port: 9243,
   username: 'admin',
   password: 'admin123'
 });
@@ -149,7 +149,7 @@ import { ScriptDBClient } from '@scriptdb/client';
 // Initialize the client
 const client = new ScriptDBClient({
   host: 'localhost',
-  port: 1234,
+  port: 9243,
   username: 'admin',
   password: 'admin123'
 });
@@ -173,8 +173,8 @@ scriptdb://[username:password@]host:port/
 ```
 
 Examples:
-- `scriptdb://localhost:1234/` - Anonymous connection
-- `scriptdb://admin:admin123@localhost:1234/` - Authenticated connection
+- `scriptdb://localhost:9243/` - Anonymous connection
+- `scriptdb://admin:admin123@localhost:9243/` - Authenticated connection
 
 ## Configuration
 
@@ -182,7 +182,7 @@ Configuration is stored in `~/.scriptdb/config.json`:
 
 ```json
 {
-  "port": 1234,
+  "port": 9243,
   "host": "0.0.0.0",
   "storage": "~/.scriptdb/storage",
   "enableIpLockout": true,

@@ -85,7 +85,7 @@ Example:
 ```json
 {
   "host": "localhost",
-  "port": 1234,
+  "port": 9243,
   "users": [
     {
       "username": "admin",

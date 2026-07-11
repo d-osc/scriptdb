@@ -8,7 +8,7 @@
     "dev": "bun --watch --silent src/index.ts",
     "start": "bun src/index.ts",
     "build": "bun build src/index.ts --outdir dist --target node --format esm --external '@scriptdb/*'",
-    "clean": "rm -rf dist",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
     "prebuild:binary": "cd ../.. && bun run build",
     "bundle": "bun build src/index.mjs --outdir dist --target bun --format esm",
     "build:binary": "node scripts/build-all.cjs",

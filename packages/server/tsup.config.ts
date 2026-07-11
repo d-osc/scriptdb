@@ -18,4 +18,5 @@ export default defineConfig({
     'ws',
     '@types/ws'
   ],
+  onSuccess: 'node scripts/copy-workers.cjs',
 })

@@ -248,7 +248,7 @@ export class ScriptDBClient {
             this.uri = uri;
         }
         this.host = parsed.hostname || "localhost";
-        this.port = parsed.port ? parseInt(parsed.port, 10) : 1234;
+        this.port = parsed.port ? parseInt(parsed.port, 10) : 9243;
         this.database =
             parsed.pathname && parsed.pathname.length > 1
                 ? parsed.pathname.slice(1)

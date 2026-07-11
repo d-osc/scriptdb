@@ -39,7 +39,7 @@ import {
 
 function App() {
   // Connection Config States
-  const uri = createState('scriptdb://localhost:1234/')
+  const uri = createState('scriptdb://localhost:9243/')
   const username = createState('')
   const password = createState('')
   const anonymous = createState(true)

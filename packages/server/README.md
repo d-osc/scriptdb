@@ -35,7 +35,7 @@ Create a `scriptdb.config.json` file in your project root:
 ```json
 {
   "host": "localhost",
-  "port": 1234,
+  "port": 9243,
   "users": [
     {
       "username": "admin",
@@ -53,7 +53,7 @@ Create a `scriptdb.config.json` file in your project root:
 ### Configuration Options
 
 - `host` (string): Server host (default: "localhost")
-- `port` (number): Server port (default: 1234)
+- `port` (number): Server port (default: 9243)
 - `users` (array): Array of user objects
 - `folder` (string): Database storage folder (default: "databases")
 
@@ -137,7 +137,7 @@ The server supports secure connections using TLS:
 ```json
 {
   "host": "localhost",
-  "port": 1234,
+  "port": 9243,
   "secure": true,
   "tlsOptions": {
     "key": "./server-key.pem",
@@ -294,7 +294,7 @@ import { writeFileSync } from 'fs';
 // Development configuration
 const devConfig = {
   host: "localhost",
-  port: 1234,
+  port: 9243,
   secure: false,  // Disable TLS for development
   users: [
     {
@@ -322,7 +322,7 @@ server();
 // Create multiple users with different permissions
 const multiUserConfig = {
   host: "localhost",
-  port: 1234,
+  port: 9243,
   users: [
     {
       username: "admin",
@@ -440,7 +440,7 @@ The CLI reads configuration from `~/.scriptdb/config.json`:
 ```json
 {
   "host": "localhost",
-  "port": 1234,
+  "port": 9243,
   "users": [
     {
       "username": "admin",

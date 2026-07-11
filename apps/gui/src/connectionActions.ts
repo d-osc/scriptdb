@@ -42,7 +42,7 @@ export async function connectToServer(params: {
 
     const parsed = new URL(uri.value)
     const hostname = parsed.hostname || 'localhost'
-    const portNum = Number.parseInt(parsed.port, 10) || 1234
+    const portNum = Number.parseInt(parsed.port, 10) || 9243
 
     if (!hostname || hostname === '') {
       output.value = 'Invalid connection: hostname is empty'

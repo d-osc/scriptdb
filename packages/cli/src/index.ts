@@ -2,8 +2,8 @@
 
 import { server } from '../../server/src/index'
 import { execSync } from 'child_process'
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
-import { join } from 'path'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, statSync, openSync, readSync, closeSync } from 'fs'
+import { join, resolve } from 'path'
 import { homedir } from 'os'
 import { startShell } from './shell'
 
@@ -234,7 +234,7 @@ async function statusCommand() {
 }
 
 async function logsCommand() {
-  // Show log file location and use tail to stream logs
+  // Show log file location and stream logs in pure Node (no `tail` dependency)
   const logFile = join(SCRIPTDB_DIR, 'pm2-combined.log')
 
   if (!existsSync(logFile)) {
@@ -247,27 +247,63 @@ async function logsCommand() {
   console.log(`Log file: ${logFile}`)
   console.log('')
 
-  try {
-    // Use tail to follow the log file
-    const { spawn } = require('child_process')
-    const tail = spawn('tail', ['-f', logFile], { stdio: 'inherit' })
+  await streamLogs(logFile)
+}
 
-    // Handle Ctrl+C
-    process.on('SIGINT', () => {
-      tail.kill()
-      process.exit(0)
-    })
+// Follow a log file across all platforms without relying on the `tail`
+// command. Prints the trailing portion of the current file, then polls
+// for appended content. Handles truncation/rotation gracefully.
+async function streamLogs(filePath: string): Promise<void> {
+  // Start by showing the tail of the current file content.
+  const TAIL_BYTES = 4096
+  let size = statSync(filePath).size
+  let fd = openSync(filePath, 'r')
+  let pos = Math.max(0, size - TAIL_BYTES)
+  const tailBuf = Buffer.alloc(size - pos)
+  if (tailBuf.length > 0) {
+    readSync(fd, tailBuf, 0, tailBuf.length, pos)
+    // Drop a leading partial line so output starts on a line boundary.
+    const firstNewline = tailBuf.indexOf('\n')
+    const start = firstNewline === -1 ? 0 : firstNewline + 1
+    if (start < tailBuf.length) {
+      process.stdout.write(tailBuf.slice(start).toString('utf-8'))
+    }
+  }
 
-    tail.on('error', () => {
-      // If tail fails (e.g., on Windows without Git Bash), just show the file content
-      console.log('Note: Install Git Bash or use a terminal that supports "tail" command for live log streaming')
-      console.log('You can manually view the log file at:', logFile)
-      const logContent = readFileSync(logFile, 'utf-8')
-      console.log(logContent)
-    })
-  } catch (err) {
-    console.error('Failed to stream logs:', err)
-    console.log(`You can manually view the log file at: ${logFile}`)
+  let stopped = false
+  const stop = () => {
+    if (stopped) return
+    stopped = true
+    closeSync(fd)
+    process.exit(0)
+  }
+  process.on('SIGINT', stop)
+  process.on('SIGTERM', stop)
+
+  // Poll for appended content. Polling is more reliable than fs.watch
+  // across platforms (especially Windows and network drives).
+  const POLL_MS = 500
+  while (!stopped) {
+    await new Promise((r) => setTimeout(r, POLL_MS))
+    try {
+      const newSize = statSync(filePath).size
+      if (newSize < size) {
+        // File was truncated/rotated; reopen from the start.
+        closeSync(fd)
+        fd = openSync(filePath, 'r')
+        size = 0
+        pos = 0
+      } else if (newSize > size) {
+        const chunk = Buffer.alloc(newSize - pos)
+        readSync(fd, chunk, 0, chunk.length, pos)
+        process.stdout.write(chunk.toString('utf-8'))
+        size = newSize
+        pos = newSize
+      }
+    } catch {
+      // File disappeared (e.g. removed during rotation); stop gracefully.
+      stop()
+    }
   }
 }
 
@@ -321,7 +357,7 @@ async function shellCommand() {
 
   // Read config to get host and port
   let host = 'localhost'
-  let port = 1234
+  let port = 9243
   let secure = false
 
   if (existsSync(CONFIG_FILE)) {
@@ -476,24 +512,31 @@ function ensureScriptDBDir() {
   }
 }
 
+// Normalize a path to forward slashes so it is safe to embed in a JS
+// template string (Windows backslashes would otherwise become escape
+// sequences). Node and PM2 accept forward slashes on every platform.
+function fp(p: string): string {
+  return p.replace(/\\/g, '/')
+}
+
 // Create or update ecosystem config in ~/.scriptdb/
 function ensureEcosystemConfig() {
   ensureScriptDBDir()
 
-  // Create bin directory if it doesn't exist
-  const binDir = join(SCRIPTDB_DIR, 'bin')
-  if (!existsSync(binDir)) {
-    mkdirSync(binDir, { recursive: true })
-  }
-
   if (!existsSync(ECOSYSTEM_FILE)) {
-    const exePath = join(binDir, 'scriptdb.exe')
+    // Point PM2 at the entry point that is actually running right now
+    // (dist/index.js, resolved through the npm/bun bin shim) and launch it
+    // via the same runtime. This works on every OS without relying on a
+    // platform-specific compiled binary or a shebang.
+    const entryPath = resolve(process.argv[1])
+    const interpreter = process.execPath
     const template = `module.exports = {
   apps: [{
     name: 'scriptdb',
-    script: '${exePath}',
+    script: '${fp(entryPath)}',
+    interpreter: '${fp(interpreter)}',
     args: 'start --force',
-    cwd: '${SCRIPTDB_DIR}',
+    cwd: '${fp(SCRIPTDB_DIR)}',
     instances: 1,
     autorestart: true,
     watch: false,
@@ -501,9 +544,9 @@ function ensureEcosystemConfig() {
     env: {
       NODE_ENV: 'production'
     },
-    error_file: '${join(SCRIPTDB_DIR, 'pm2-error.log')}',
-    out_file: '${join(SCRIPTDB_DIR, 'pm2-out.log')}',
-    log_file: '${join(SCRIPTDB_DIR, 'pm2-combined.log')}',
+    error_file: '${fp(join(SCRIPTDB_DIR, 'pm2-error.log'))}',
+    out_file: '${fp(join(SCRIPTDB_DIR, 'pm2-out.log'))}',
+    log_file: '${fp(join(SCRIPTDB_DIR, 'pm2-combined.log'))}',
     time: true,
     log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
     merge_logs: true
@@ -564,7 +607,7 @@ Configuration:
   Example config.json:
   {
     "host": "localhost",
-    "port": 1234,
+    "port": 9243,
     "users": [
       {
         "username": "admin",

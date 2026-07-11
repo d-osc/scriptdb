@@ -3,6 +3,7 @@ import vm from "node:vm";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { pathToFileURL } from "node:url";
 interface VMOptions {
     language?: 'ts' | 'js';
     registerModules?: { [key: string]: any };
@@ -81,7 +82,7 @@ export class VM {
         const dbResult = this.resolvePath(dbFiles, specifier);
         if (dbResult) {
             try {
-                const actualModule = await import(dbResult);
+                const actualModule = await import(pathToFileURL(dbResult).href);
                 const exportNames = Object.keys(actualModule);
                 return new vm.SyntheticModule(
                     exportNames,
@@ -104,7 +105,7 @@ export class VM {
             try {
                 // Import from scriptdb workspace node_modules
                 const modulePath = path.join(this.SCRIPTDB_DIR, 'node_modules', specifier);
-                const actualModule = await import(modulePath);
+                const actualModule = await import(pathToFileURL(modulePath).href);
                 const exportNames = Object.keys(actualModule);
                 return new vm.SyntheticModule(
                     exportNames,

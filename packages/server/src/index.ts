@@ -55,7 +55,7 @@ export async function server(): Promise<void> {
   console.log("Loading configuration...");
   let config: Config = {
     host: "localhost",
-    port: 1234,
+    port: 9243,
     users: [
       {
         username: "",
@@ -115,11 +115,11 @@ export async function server(): Promise<void> {
     const p = parseInt(config.port, 10);
     if (!Number.isNaN(p)) config.port = p;
   }
-  if (!Number.isFinite(config.port)) config.port = 1234;
+  if (!Number.isFinite(config.port)) config.port = 9243;
   // validate port range
   if (config.port < 1 || config.port > 65535) {
-    console.warn('Configured port out of range, falling back to 1234');
-    config.port = 1234;
+    console.warn('Configured port out of range, falling back to 9243');
+    config.port = 9243;
   }
   // Normalize users: allow a single object, array of objects, or array of strings
   if (!Array.isArray(config.users)) {

@@ -6,7 +6,7 @@ export const resolveHost = (host: string | undefined, fileConfig: FileConfig) =>
   host || fileConfig.host || 'localhost'
 
 export const resolvePort = (port: number | undefined, fileConfig: FileConfig) =>
-  Number.isFinite(Number(port)) ? Number(port) : fileConfig.port || 1234
+  Number.isFinite(Number(port)) ? Number(port) : fileConfig.port || 9243
 
 export const resolveSecure = (secure: boolean | undefined, fileConfig: FileConfig) =>
   secure !== undefined ? secure : (fileConfig.secure !== undefined ? fileConfig.secure : true)

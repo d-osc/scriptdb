@@ -61,7 +61,7 @@ export class BrowserClient {
   constructor(options: ClientOptions) {
     this.logger = options.logger || noopLogger;
     this.host = options.host || 'localhost';
-    this.port = options.port || 1234;
+    this.port = options.port || 9243;
     this.username = options.username || null;
     this.password = options.password || null;
     this.requestTimeout = Number.isFinite(options.requestTimeout) ? options.requestTimeout! : 120000; // 2 minutes default

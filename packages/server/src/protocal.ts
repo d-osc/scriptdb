@@ -463,9 +463,9 @@ export class Protocal {
         typeof options.vmWorkerPoolSize === "number"
           ? options.vmWorkerPoolSize
           : defaultVmPool;
-      
+
       for (let i = 0; i < vmPool; i++) {
-        const w = new Worker(path.join(__dirname, "vm-worker.js"));
+        const w = new Worker(path.join(__dirname, "workers", "vm-worker.js"));
         // init VM worker
         w.postMessage({
           id: `init-${i}`,
@@ -531,7 +531,7 @@ export class Protocal {
     
     if (validatorPoolSize > 0) {
       for (let i = 0; i < validatorPoolSize; i++) {
-        const vw = new Worker(path.join(__dirname, "validator-worker.js"));
+        const vw = new Worker(path.join(__dirname, "workers", "validator-worker.js"));
         vw.on("message", (m) => {
           const p = this._validatorPending.get(m.id);
           if (p) {
@@ -655,7 +655,7 @@ export class Protocal {
       );
       
       if (vmPending > vmWorkers * 2 && vmWorkers < vmMax) {
-        const w = new Worker(path.join(__dirname, "vm-worker.js"));
+        const w = new Worker(path.join(__dirname, "workers", "vm-worker.js"));
         w.postMessage({
           id: `init-auto-${Date.now()}`,
           action: "init",
@@ -908,7 +908,7 @@ export class Protocal {
         try {
           worker.terminate();
         } catch (e) {}
-        const replacementWorker = new Worker(path.join(__dirname, "vm-worker.js"));
+        const replacementWorker = new Worker(path.join(__dirname, "workers", "vm-worker.js"));
         replacementWorker.on("message", (message) => {
           const pending = this._vmPending.get(message.id);
           if (pending) {

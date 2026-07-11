@@ -1,5 +1,6 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { getHomeDir } from './homeDir'
 
 export type WorkspaceDependencyInfo = {
@@ -47,7 +48,7 @@ const inspectWorkspaceDependency = async (
 ): Promise<WorkspaceDependencyInfo> => {
   try {
     const modulePath = path.join(nodeModulesPath, name)
-    const actualModule = await import(modulePath)
+    const actualModule = await import(pathToFileURL(modulePath).href)
     const exportNames = Object.keys(actualModule).filter((exportName) => exportName !== 'default')
 
     return {
