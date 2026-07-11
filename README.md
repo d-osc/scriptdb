@@ -2,7 +2,7 @@
 
 A powerful script database management system with a monorepo architecture. ScriptDB provides a comprehensive solution for storing, managing, and executing TypeScript/JavaScript code snippets in a secure sandboxed environment.
 
-[![Version](https://img.shields.io/badge/version-1.1.3-blue)](https://github.com/your-username/scriptdb)
+[![Version](https://img.shields.io/badge/version-1.1.4-blue)](https://github.com/your-username/scriptdb)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 ## Overview
@@ -273,6 +273,7 @@ bun run start            # Start production server
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
 ### Recent Versions
+- **1.1.4** - Added WebSocket transport (`scriptdb+ws://` / `scriptdb+wss://`) to Node client
 - **1.1.3** - Added `execute()` method to browser-client
 - **1.1.1** - Added database content loading (`get-db`)
 - **1.1.0** - Added IP lockout configuration

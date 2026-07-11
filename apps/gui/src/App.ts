@@ -1,5 +1,5 @@
-import { div } from 'elit/el'
-import { createState, reactive } from 'elit/state'
+import { div } from '@elitjs/el'
+import { createState, reactive } from '@elitjs/state'
 import BrowserClient from '@scriptdb/browser-client'
 import type { DatabaseItem, EditorTab, OutputItem } from './types'
 

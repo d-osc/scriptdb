@@ -4,7 +4,7 @@
  */
 
 import type { EditorTab } from './types'
-import type { State } from 'elit'
+import type { State } from '@elitjs/core'
 import { sanitizeDatabaseName, confirmSanitizedName, showPrompt, type DialogCallbacks } from './utils'
 import BrowserClient from '@scriptdb/browser-client'
 import { loadDatabaseContent } from './database'
@@ -14,12 +14,14 @@ type DisposeTab = (tab: EditorTab) => void
 
 export async function createTabForDatabase(
   tabs: State<EditorTab[]>,
-  _selectedDb: State<string>,
+  selectedDb: State<string>,
   activeTabId: State<string>,
   client: BrowserClient | null,
   databaseName: string,
   activateTab: ActivateTab
 ) {
+  selectedDb.value = databaseName
+
   // Check if tab for this database already exists
   const existingTab = tabs.value.find(t => t.database === databaseName)
   if (existingTab) {

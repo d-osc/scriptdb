@@ -1,4 +1,4 @@
-import { CreateStyle } from 'elit/style'
+import { CreateStyle } from '@elitjs/style'
 
 // Application styles
 const css = new CreateStyle()

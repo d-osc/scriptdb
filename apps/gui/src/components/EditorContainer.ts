@@ -3,9 +3,9 @@
  * Contains editor tabs and editor
  */
 
-import { div, button, span } from 'elit/el'
-import { createState, reactive } from 'elit/state'
-import type { State } from 'elit'
+import { div, button, span } from '@elitjs/el'
+import { createState, reactive } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 import type { EditorTab } from '../types'
 import type BrowserClient from '@scriptdb/browser-client'
 

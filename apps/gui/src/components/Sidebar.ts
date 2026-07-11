@@ -3,9 +3,9 @@
  * Displays database list with create, rename, delete actions
  */
 
-import { aside, div, h3, ul, li, button, span, input } from 'elit/el'
-import { createState, reactive } from 'elit/state'
-import type { State } from 'elit'
+import { aside, div, h3, ul, li, button, span, input } from '@elitjs/el'
+import { createState, reactive } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 import type { DatabaseItem } from '../types'
 import { DatabaseIcon, PlusIcon, EditIcon, TrashIcon } from '../icons'
 

@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.4] - 2026-07-11
+
+### Added
+- **WebSocket transport for `@scriptdb/client`**
+  - Added `scriptdb+ws://` and `scriptdb+wss://` URI schemes for connecting through reverse proxies (Cloudflare Tunnel, nginx, Caddy)
+  - Lazy-loads the `ws` package so TCP-only users don't pay the dependency cost
+  - Transport-aware send/recv dispatch — existing TCP path stays byte-for-byte identical
+- Added `wsPath` option to `@scriptdb/browser-client` and unified its URI parser with the Node client
+
+### Fixed
+- Fixed CLI bundle inlining `ws` under Bun, which broke WebSocket handshake on the server-side proxy
+- Fixed `@scriptdb/browser-client` ignoring `secure: true` (was hardcoded to `ws://` instead of `wss://`)
+
 ## [1.1.3] - 2026-03-31
 
 ### Added
@@ -109,7 +122,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Fixed dialog overlay not disappearing after closing (CSS-based show/hide instead of conditional rendering)
-- Fixed type import errors by using `import type { State } from 'elit'`
+- Fixed type import errors by using `import type { State } from '@elitjs/core'`
 - Fixed context menu persistence when clicking "Save to Database"
 
 ## [1.0.9] - 2025-01-17

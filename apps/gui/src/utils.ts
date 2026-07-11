@@ -1,5 +1,5 @@
-import { div, span } from 'elit/el'
-import type { VNode } from 'elit'
+import { div, span } from '@elitjs/el'
+import type { VNode } from '@elitjs/core'
 
 /**
  * Sanitize database name to only contain alphanumeric, hyphens, and underscores

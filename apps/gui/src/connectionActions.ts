@@ -1,4 +1,4 @@
-import type { State } from 'elit'
+import type { State } from '@elitjs/core'
 import BrowserClient from '@scriptdb/browser-client'
 import type { DatabaseItem } from './types'
 

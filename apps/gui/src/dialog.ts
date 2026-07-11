@@ -3,8 +3,8 @@
  * Provides helper functions for showing dialogs and getting user confirmation
  */
 
-import { createState } from 'elit/state'
-import type { State } from 'elit'
+import { createState } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 import type { DialogCallbacks } from './utils'
 
 export interface ConfirmOptions {

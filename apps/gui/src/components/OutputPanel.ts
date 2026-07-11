@@ -3,9 +3,9 @@
  * Displays output and console logs with resize functionality
  */
 
-import { div, button, span, pre } from 'elit/el'
-import { reactive } from 'elit/state'
-import type { State } from 'elit'
+import { div, button, span, pre } from '@elitjs/el'
+import { reactive } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 import type { OutputItem } from '../types'
 import type { ConsoleLog } from '../console'
 import { renderInlineValue, renderTreeValue } from '../utils'

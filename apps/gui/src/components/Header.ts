@@ -3,9 +3,9 @@
  * Displays app title, version, connection info, and disconnect button
  */
 
-import { header, div, h1, span, button } from 'elit/el'
-import { reactive, createState } from 'elit/state'
-import type { State } from 'elit'
+import { header, div, h1, span, button } from '@elitjs/el'
+import { reactive, createState } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 import { DatabaseIcon } from '../icons'
 
 export interface HeaderProps {
@@ -37,7 +37,7 @@ export function Header({ connected, uri, onDisconnect }: HeaderProps) {
     div({ class: 'header-left' },
       DatabaseIcon(24),
       h1('ScriptDB'),
-      span({ class: 'version-badge' }, 'v1.1.3')
+      span({ class: 'version-badge' }, 'v1.1.4')
     ),
     div({ class: 'header-center' },
       reactive(displayText, (text) => text ? span({ class: 'connection-info' }, text) : span())

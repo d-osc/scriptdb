@@ -3,9 +3,9 @@
  * Handles initial connection to ScriptDB server
  */
 
-import { div, h1, p, label, input, button, span } from 'elit/el'
-import { reactive, createState, bindValue, bindChecked } from 'elit/state'
-import type { State } from 'elit'
+import { div, h1, p, label, input, button, span } from '@elitjs/el'
+import { reactive, createState, bindValue, bindChecked } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 
 export interface ConnectionModalProps {
   showModal: State<boolean>

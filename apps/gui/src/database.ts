@@ -5,7 +5,7 @@
 
 import BrowserClient from '@scriptdb/browser-client'
 import type { DatabaseItem } from './types'
-import type { State } from 'elit'
+import type { State } from '@elitjs/core'
 import { sanitizeDatabaseName, confirmSanitizedName, showPrompt, type DialogCallbacks } from './utils'
 
 export async function createDatabase(

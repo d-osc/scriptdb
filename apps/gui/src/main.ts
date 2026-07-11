@@ -1,6 +1,6 @@
-import { DomNode } from 'elit'
+import { render } from '@elitjs/dom';
 import App from './App'
 import './styles'
 
-const domNode = new DomNode()
-domNode.render('#root', App())
+
+render('#root', App())

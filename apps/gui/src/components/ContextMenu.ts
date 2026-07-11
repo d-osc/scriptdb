@@ -3,9 +3,9 @@
  * Right-click menu with editor actions
  */
 
-import { div, button, span } from 'elit/el'
-import { reactive } from 'elit/state'
-import type { State } from 'elit'
+import { div, button, span } from '@elitjs/el'
+import { reactive } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 import type BrowserClient from '@scriptdb/browser-client'
 import { PlayIcon } from '../icons'
 

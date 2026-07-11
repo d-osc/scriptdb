@@ -1,6 +1,6 @@
-import { div, h2, p, button, span } from 'elit/el'
-import { reactive } from 'elit/state'
-import type { State } from 'elit'
+import { div, h2, p, button, span } from '@elitjs/el'
+import { reactive } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 
 export interface DialogProps {
   show: State<boolean>

@@ -1,6 +1,6 @@
-import { div, h2, p, button, input as inputEl } from 'elit/el'
-import { createState, reactive } from 'elit/state'
-import type { State } from 'elit'
+import { div, h2, p, button, input as inputEl } from '@elitjs/el'
+import { createState, reactive } from '@elitjs/state'
+import type { State } from '@elitjs/core'
 
 export interface InputDialogProps {
   show: State<boolean>

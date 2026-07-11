@@ -1,4 +1,4 @@
-import type { State } from 'elit'
+import type { State } from '@elitjs/core'
 import type BrowserClient from '@scriptdb/browser-client'
 import type { OpenDialogOptions } from './dialog'
 import {

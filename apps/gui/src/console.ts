@@ -4,7 +4,7 @@
  */
 
 import type { OutputItem } from './types'
-import type { State } from 'elit'
+import type { State } from '@elitjs/core'
 
 export interface ConsoleLog {
   id: string

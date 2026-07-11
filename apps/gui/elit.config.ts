@@ -1,11 +1,7 @@
+import { defineConfig } from '@elitjs/config';
 import { client } from './src/index';
 
-export default {
-  resolve: {
-    alias: {
-      '@scriptdb/browser-client': '../../packages/browser-client/dist/index.mjs',
-    },
-  },
+export default defineConfig({
   dev: {
      port: 3000,
     host: 'localhost',
@@ -17,7 +13,7 @@ export default {
       ssr: () => client
     }]
   },
-  build: {
+  build: [{
     entry: './src/main.ts',
     outDir: './dist',
     outFile: 'main.js',
@@ -67,5 +63,5 @@ export default {
         to: 'assets/icon.png'
       }
     ]
-  }
-}
+  }]
+});

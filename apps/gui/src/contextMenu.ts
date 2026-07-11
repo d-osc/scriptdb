@@ -4,7 +4,7 @@
  */
 
 import type * as Monaco from 'monaco-editor'
-import type { State } from 'elit'
+import type { State } from '@elitjs/core'
 
 export interface ContextMenuState {
   show: State<boolean>

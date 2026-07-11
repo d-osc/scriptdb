@@ -1,5 +1,5 @@
-import { svgSvg, svgPath, svgLine, svgPolyline } from 'elit/el'
-import type { VNode } from 'elit'
+import { svgSvg, svgPath, svgLine, svgPolyline } from '@elitjs/el'
+import type { VNode } from '@elitjs/core'
 
 export function DatabaseIcon(size = 24): VNode {
   return svgSvg(

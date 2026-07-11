@@ -1,4 +1,4 @@
-import { div, html, head, body, title, link, script, meta } from 'elit';
+import { div, html, head, body, title, link, script, meta } from '@elitjs/el';
 
 export const client = html(
     head(
