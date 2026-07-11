@@ -42,17 +42,41 @@ client.close();
 new ScriptDBClient(uri, options?)
 ```
 
-- `uri` (string): Connection URI in format `scriptdb://host:port/database`
+- `uri` (string): Connection URI in format `scriptdb://host:port/database` (or `scriptdb+ws://` / `scriptdb+wss://` for WebSocket transport — see below)
 - `options` (ClientOptions, optional): Configuration options
 
 #### URI Format
 
-The URI follows the pattern: `scriptdb://[username:password@]host:port/database`
+The URI supports three protocol schemes:
+
+**TCP / TLS (default):**
+```
+scriptdb://[username:password@]host:port/database
+```
+- Uses raw TCP (`secure: false`) or TLS (`secure: true`)
+- Default port: `9243`
+- `pathname` is treated as the database name
 
 Examples:
 - `scriptdb://localhost:9243/mydb`
 - `scriptdb://user:pass@localhost:9243/mydb`
 - `scriptdb://example.com:8080/production`
+
+**WebSocket (for reverse proxies / Cloudflare Tunnel):**
+```
+scriptdb+ws://[username:password@]host[:port][/path]
+scriptdb+wss://[username:password@]host[:port][/path]
+```
+- `scriptdb+ws://` → plaintext WS (default port `80`)
+- `scriptdb+wss://` → WS over TLS (default port `443`)
+- `pathname` is the WS endpoint path (default `/`), **not** a database name
+- Speaks the same wire protocol as `@scriptdb/browser-client`, targets the server's WS proxy (default server port `9244`)
+- Required when connecting through Cloudflare Tunnel or any HTTP-only reverse proxy (raw TCP is not forwarded by most edge proxies)
+
+Examples:
+- `scriptdb+ws://localhost:9244` — direct to server WS proxy
+- `scriptdb+ws://user:pass@localhost:9244` — with credentials
+- `scriptdb+wss://user:pass@db.example.com` — through Cloudflare Tunnel / nginx / Caddy (port 443)
 
 ### Options
 
@@ -70,7 +94,8 @@ interface ClientOptions {
   maxPending?: number;           // Max concurrent requests (default: 100)
   maxQueue?: number;             // Max queued requests (default: 1000)
   maxMessageSize?: number;       // Max message size in bytes (default: 5MB)
-  signing?: {                    // Message signing options
+  transport?: 'tcp' | 'ws';      // Transport mode — URI scheme overrides this
+  signing?: {                    // Message signing options (TCP only)
     secret: string;
     algorithm?: string;          // Default: 'sha256'
   };

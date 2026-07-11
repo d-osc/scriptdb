@@ -47,35 +47,65 @@ client.close();
 ## Constructor
 
 ```typescript
+// URI form (recommended)
 new BrowserClient(uri: string, options?: ClientOptions)
+
+// Options-only form (backward compatible)
+new BrowserClient(options: ClientOptions)
 ```
 
 ### URI Format
 
-Supports multiple URI formats:
-- `scriptdb://localhost:9243`
-- `ws://localhost:9244`
-- `http://localhost:9243` (converted to scriptdb://)
+Three protocol schemes are supported:
 
-Credentials can be embedded in the URI:
-```typescript
-new BrowserClient('scriptdb://user:pass@localhost:9243')
+**`scriptdb://` — implicit WS proxy (default port 9243)**
+Connects to WebSocket proxy at `host:(TCP port + 1)`. Use when the browser reaches the server directly on the same host.
+
 ```
+scriptdb://[username:password@]host[:port]
+```
+
+- `scriptdb://localhost:9243` → `ws://localhost:9244`
+- `scriptdb://admin:pw@localhost:9243` → `ws://localhost:9244` with credentials
+- `scriptdb://localhost` → `ws://localhost:9244` (default port 9243, WS at +1)
+
+**`scriptdb+ws://` — direct plaintext WebSocket (default port 80)**
+For reverse proxies / tunnels without TLS. The port is the WS port directly.
+
+```
+scriptdb+ws://[username:password@]host[:port][/path]
+```
+
+- `scriptdb+ws://localhost:9244` → `ws://localhost:9244`
+- `scriptdb+ws://localhost` → `ws://localhost:80`
+- `scriptdb+ws://localhost/ws/path` → `ws://localhost:80/ws/path`
+
+**`scriptdb+wss://` — direct WebSocket over TLS (default port 443)**
+For Cloudflare Tunnel / nginx / Caddy with TLS termination.
+
+```
+scriptdb+wss://[username:password@]host[:port][/path]
+```
+
+- `scriptdb+wss://example.com` → `wss://example.com:443`
+- `scriptdb+wss://admin:pw@example.com:8443/ws` → `wss://example.com:8443/ws` with credentials
+
+> **Note**: `pathname` is the WS endpoint path (default `/`), not a database name.
 
 ### Options
 
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
-| `secure` | `boolean` | `true` | Use secure WebSocket (wss://) |
-| `username` | `string` | - | Username for authentication |
-| `password` | `string` | - | Password for authentication |
+| `host` | `string` | `localhost` | Server hostname (ignored if URI is provided) |
+| `port` | `number` | `9243` | TCP port (WS port computed as `port + 1` in options-only mode) |
+| `username` | `string` | - | Username (overrides URI credentials) |
+| `password` | `string` | - | Password (overrides URI credentials) |
+| `secure` | `boolean` | `false` | Use `wss://` instead of `ws://` (also sent in login payload as the secure-mode flag) |
+| `wsPath` | `string` | `/` | WS endpoint path (only for `scriptdb+ws://` / `scriptdb+wss://`) |
 | `requestTimeout` | `number` | `120000` | Request timeout in ms (0 = disabled) |
-| `retries` | `number` | `3` | Number of reconnection attempts |
-| `retryDelay` | `number` | `1000` | Initial retry delay in ms |
-| `maxPending` | `number` | `100` | Max concurrent pending requests |
-| `maxQueue` | `number` | `1000` | Max queued requests |
-| `logger` | `Logger` | - | Custom logger with debug/info/warn/error |
-| `tokenRefresh` | `function` | - | Async function to refresh expired tokens |
+| `logger` | `Logger` | - | Custom logger with `debug` / `info` / `warn` / `error` |
+
+Explicit options override URI-derived values.
 
 ## API Methods
 

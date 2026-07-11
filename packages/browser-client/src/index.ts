@@ -22,6 +22,8 @@ interface ClientOptions {
   logger?: Logger;
   requestTimeout?: number;
   secure?: boolean;
+  /** WebSocket endpoint path (only used for scriptdb+ws:// / scriptdb+wss:// URIs). Defaults to '/'. */
+  wsPath?: string;
 }
 
 interface PendingRequest {
@@ -53,19 +55,105 @@ export class BrowserClient {
   private requestTimeout: number;
   private secure: boolean;
 
+  /** Resolved WebSocket connection params — computed in constructor from URI scheme or options. */
+  private _wsHost: string;
+  private _wsPort: number;
+  private _wsSecure: boolean;
+  private _wsPath: string;
+
   private ws: WebSocket | null = null;
   private _connected: boolean = false;
   private _nextId: number = 1;
   private _pending: Map<number, PendingRequest> = new Map();
 
-  constructor(options: ClientOptions) {
-    this.logger = options.logger || noopLogger;
-    this.host = options.host || 'localhost';
-    this.port = options.port || 9243;
-    this.username = options.username || null;
-    this.password = options.password || null;
-    this.requestTimeout = Number.isFinite(options.requestTimeout) ? options.requestTimeout! : 120000; // 2 minutes default
-    this.secure = options.secure !== undefined ? options.secure : false;
+  /**
+   * Construct a browser client.
+   *
+   * Two forms accepted:
+   *   new BrowserClient(uri: string, options?)
+   *   new BrowserClient(options)
+   *
+   * URI schemes:
+   *   scriptdb://[user:pass@]host[:port]            → WS proxy at host:(TCP port + 1), default TCP port 9243
+   *   scriptdb+ws://[user:pass@]host[:port][/path]   → direct WS, default port 80
+   *   scriptdb+wss://[user:pass@]host[:port][/path]  → direct WSS (TLS), default port 443
+   *
+   * Explicit options override URI-derived values.
+   */
+  constructor(options: ClientOptions);
+  constructor(uri: string, options?: ClientOptions);
+  constructor(uriOrOptions: string | ClientOptions, options?: ClientOptions) {
+    const merged: ClientOptions = typeof uriOrOptions === 'string'
+      ? { ...BrowserClient._parseUri(uriOrOptions), ...(options || {}) }
+      : uriOrOptions;
+
+    this.logger = merged.logger || noopLogger;
+    this.host = merged.host || 'localhost';
+    this.username = merged.username || null;
+    this.password = merged.password || null;
+    this.requestTimeout = Number.isFinite(merged.requestTimeout) ? merged.requestTimeout! : 120000;
+    this.secure = merged.secure !== undefined ? merged.secure : false;
+
+    // Resolve WS connection params. Default behavior (options-only mode): WS proxy at port+1.
+    // _wsSecure follows `secure` flag (also affects login payload semantics elsewhere).
+    const tcpPort = Number.isFinite(merged.port) ? merged.port! : 9243;
+    this.port = tcpPort;
+    this._wsHost = merged.host || 'localhost';
+    this._wsPath = merged.wsPath || '/';
+
+    // If URI specified a scheme, _parseUri sets _wsPortOverride / _wsSecureOverride via merged fields
+    // We re-derive from merged values so explicit options override URI-derived ones.
+    const wsPortOpt = (merged as any)._wsPort;
+    const wsSecureOpt = (merged as any)._wsSecure;
+    this._wsPort = Number.isFinite(wsPortOpt) ? wsPortOpt : tcpPort + 1;
+    this._wsSecure = wsSecureOpt !== undefined ? wsSecureOpt : this.secure;
+  }
+
+  /**
+   * Parse a scriptdb:// / scriptdb+ws:// / scriptdb+wss:// URI into ClientOptions-like fields.
+   * Side-effects: sets _wsPort and _wsSecure on the returned object to drive connect().
+   */
+  private static _parseUri(uri: string): Partial<ClientOptions> & { _wsPort?: number; _wsSecure?: boolean } {
+    let parsed: URL;
+    try {
+      parsed = new URL(uri);
+    } catch {
+      throw new Error(`Invalid URI: ${uri}`);
+    }
+
+    const protocol = parsed.protocol || '';
+    if (protocol !== 'scriptdb:' && protocol !== 'scriptdb+ws:' && protocol !== 'scriptdb+wss:') {
+      throw new Error('URI must use scriptdb://, scriptdb+ws://, or scriptdb+wss:// protocol');
+    }
+
+    const result: Partial<ClientOptions> & { _wsPort?: number; _wsSecure?: boolean } = {
+      host: parsed.hostname || undefined,
+      username: parsed.username || undefined,
+      password: parsed.password || undefined,
+    };
+
+    if (protocol === 'scriptdb:') {
+      // TCP-style URI: WS proxy is implicit at port+1. Default TCP port 9243 → WS port 9244.
+      const tcpPort = parsed.port ? parseInt(parsed.port, 10) : 9243;
+      result.port = tcpPort;
+      result._wsPort = tcpPort + 1;
+      result._wsSecure = undefined; // fall back to options.secure / false
+    } else if (protocol === 'scriptdb+ws:') {
+      // Direct WS — port is the WS port itself. Default 80.
+      const wsPort = parsed.port ? parseInt(parsed.port, 10) : 80;
+      result.port = wsPort;
+      result._wsPort = wsPort;
+      result._wsSecure = false;
+      result.wsPath = parsed.pathname && parsed.pathname.length > 0 ? parsed.pathname : '/';
+    } else {
+      // scriptdb+wss: — direct WSS (TLS). Default 443.
+      const wssPort = parsed.port ? parseInt(parsed.port, 10) : 443;
+      result.port = wssPort;
+      result._wsPort = wssPort;
+      result._wsSecure = true;
+      result.wsPath = parsed.pathname && parsed.pathname.length > 0 ? parsed.pathname : '/';
+    }
+    return result;
   }
 
   /**
@@ -80,8 +168,8 @@ export class BrowserClient {
    */
   async connect(): Promise<BrowserClient> {
     return new Promise((resolve, reject) => {
-      const wsPort = this.port + 1;
-      const wsUrl = `ws://${this.host}:${wsPort}`;
+      const scheme = this._wsSecure ? 'wss' : 'ws';
+      const wsUrl = `${scheme}://${this._wsHost}:${this._wsPort}${this._wsPath}`;
       this.logger.info?.('Connecting to', wsUrl);
 
       try {

@@ -170,11 +170,15 @@ ScriptDB uses a URI format for connections:
 
 ```
 scriptdb://[username:password@]host:port/
+scriptdb+ws://[username:password@]host[:port][/path]   # WebSocket (reverse proxy / Cloudflare Tunnel)
+scriptdb+wss://[username:password@]host[:port][/path]  # WebSocket over TLS
 ```
 
 Examples:
-- `scriptdb://localhost:9243/` - Anonymous connection
-- `scriptdb://admin:admin123@localhost:9243/` - Authenticated connection
+- `scriptdb://localhost:9243/` - Anonymous connection (raw TCP)
+- `scriptdb://admin:admin123@localhost:9243/` - Authenticated connection (raw TCP)
+- `scriptdb+ws://localhost:9244/` - Direct to server WS proxy (TCP server port + 1)
+- `scriptdb+wss://admin:admin123@db.example.com/` - Through Cloudflare Tunnel / reverse proxy
 
 ## Configuration
 

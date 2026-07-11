@@ -31,6 +31,7 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/lru-cache": "^7.10.10",
     "@types/node": "^24.10.1",
+    "@types/ws": "^8.5.10",
     "@typescript-eslint/eslint-plugin": "^6.0.0",
     "@typescript-eslint/parser": "^6.0.0",
     "bun-types": "latest",
@@ -41,6 +42,7 @@
     "bcryptjs": "^3.0.3",
     "bottleneck": "^2.19.5",
     "jsonwebtoken": "^9.0.2",
-    "lru-cache": "^11.2.2"
+    "lru-cache": "^11.2.2",
+    "ws": "^8.18.0"
   }
 }

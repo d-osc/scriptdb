@@ -9,7 +9,7 @@ export default defineConfig({
   clean: true,
   target: 'es2020',
   outDir: 'dist',
-  external: ['@scriptdb/*', 'bun'],
+  external: ['@scriptdb/*', 'bun', 'ws'],
   esbuildOptions(options) {
     options.banner = {
       js: '#!/usr/bin/env node',

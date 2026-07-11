@@ -48,6 +48,7 @@ interface ClientOptions {
     username?: string;
     password?: string;
     tokenRefresh?: () => Promise<{ token: string; expiresAt?: number }>;
+    transport?: 'tcp' | 'ws';
 }
 
 interface PendingRequest {
@@ -100,7 +101,9 @@ export class ScriptDBClient {
     private host: string = '';
     private port: number = 0;
     private database: string | null = null;
-    private client: net.Socket | tls.TLSSocket | null = null;
+    private client: any = null;
+    private transport: 'tcp' | 'ws' = 'tcp';
+    private wsPath: string = '/';
     private buffer: Buffer = Buffer.alloc(0);
     private _nextId: number = 1;
     private _pending: Map<number, PendingRequest> = new Map();
@@ -215,9 +218,18 @@ export class ScriptDBClient {
             throw new Error("Invalid uri");
         }
 
-        // Validate protocol
-        if (parsed.protocol !== "scriptdb:") {
-            throw new Error("URI must use scriptdb:// protocol");
+        // Validate protocol — accept scriptdb:, scriptdb+ws:, scriptdb+wss:
+        const protocol = parsed.protocol || "";
+        if (protocol !== "scriptdb:" && protocol !== "scriptdb+ws:" && protocol !== "scriptdb+wss:") {
+            throw new Error("URI must use scriptdb://, scriptdb+ws://, or scriptdb+wss:// protocol");
+        }
+
+        // Resolve transport: URI scheme wins over options.transport
+        if (protocol === "scriptdb+ws:" || protocol === "scriptdb+wss:") {
+            this.transport = "ws";
+            this.secure = protocol === "scriptdb+wss:";
+        } else if (typeof this.options.transport === "string") {
+            this.transport = this.options.transport;
         }
 
         this.uri = uri;
@@ -248,11 +260,23 @@ export class ScriptDBClient {
             this.uri = uri;
         }
         this.host = parsed.hostname || "localhost";
-        this.port = parsed.port ? parseInt(parsed.port, 10) : 9243;
-        this.database =
-            parsed.pathname && parsed.pathname.length > 1
-                ? parsed.pathname.slice(1)
-                : null;
+        if (this.transport === "ws") {
+            // WS defaults: 80 for ws://, 443 for wss:// (reverse-proxy friendly)
+            // pathname is the WS endpoint path, not a database name
+            if (parsed.port) {
+                this.port = parseInt(parsed.port, 10);
+            } else {
+                this.port = this.secure ? 443 : 80;
+            }
+            this.wsPath = parsed.pathname && parsed.pathname.length > 0 ? parsed.pathname : "/";
+            this.database = null;
+        } else {
+            this.port = parsed.port ? parseInt(parsed.port, 10) : 9243;
+            this.database =
+                parsed.pathname && parsed.pathname.length > 1
+                    ? parsed.pathname.slice(1)
+                    : null;
+        }
 
         // internal state
         this.client = null;
@@ -338,6 +362,16 @@ export class ScriptDBClient {
     connect() {
         // avoid double connect
         if (this._connecting) return this._connecting;
+
+        if (this.transport === 'ws') {
+            this._connecting = new Promise((resolve, reject) => {
+                this._wsConnect(resolve, reject);
+            }).catch((err) => {
+                this._connecting = null;
+                throw err;
+            });
+            return this._connecting;
+        }
 
         this._connecting = new Promise((resolve, reject) => {
             const opts = { host: this.host, port: this.port };
@@ -430,8 +464,97 @@ export class ScriptDBClient {
         return this._connecting;
     }
 
+    /**
+     * WebSocket transport: open connection, authenticate, wire message handlers.
+     * Lazy-loads `ws` so TCP-only users don't pay the dep cost.
+     */
+    private async _wsConnect(resolve: (v: any) => void, reject: (e: any) => void) {
+        let WebSocketImpl: any;
+        try {
+            WebSocketImpl = (await import('ws')).default;
+        } catch (e: any) {
+            const err = new Error(
+                "WebSocket transport requires the 'ws' package. Install it with `bun add ws` or `npm install ws`."
+            );
+            this._connecting = null;
+            reject(err);
+            return;
+        }
+
+        const url = `${this.secure ? 'wss' : 'ws'}://${this.host}:${this.port}${this.wsPath}`;
+        this.logger?.info?.(`Connecting via WebSocket to ${url}`);
+        let ws: any;
+        try {
+            ws = new WebSocketImpl(url);
+        } catch (e: any) {
+            this._connecting = null;
+            reject(e);
+            return;
+        }
+        this.client = ws as any;
+
+        const onError = (err: Error) => {
+            this.logger?.error?.("WebSocket error:", err && err.message ? err.message : err);
+            this._handleDisconnect(err);
+        };
+        const onClose = () => {
+            this.logger?.info?.("WebSocket closed");
+            this._handleDisconnect(null);
+        };
+        const onOpen = () => {
+            this.logger?.info?.("WebSocket connected");
+            this._connected = true;
+            this._currentRetries = 0;
+            this._setupWsListeners();
+            this.authenticate()
+                .then(() => {
+                    this._processQueue();
+                    resolve(this);
+                })
+                .catch((err: any) => {
+                    reject(err);
+                });
+        };
+
+        ws.on('open', onOpen);
+        ws.on('error', onError);
+        ws.on('close', onClose);
+    }
+
+    /**
+     * WebSocket message handler — one WS text message = one parsed JSON object.
+     * Reuses _handleMessage so all routing logic stays transport-agnostic.
+     */
+    private _setupWsListeners() {
+        if (!this.client) return;
+        const ws = this.client as any;
+        ws.on('message', (raw: Buffer | ArrayBuffer | Buffer[]) => {
+            if (this._destroyed) return;
+            let text: string;
+            if (Buffer.isBuffer(raw)) {
+                text = raw.toString('utf8');
+            } else if (raw instanceof ArrayBuffer) {
+                text = Buffer.from(raw).toString('utf8');
+            } else if (Array.isArray(raw)) {
+                text = Buffer.concat(raw as Buffer[]).toString('utf8');
+            } else {
+                text = String(raw);
+            }
+            let msg: any;
+            try {
+                msg = JSON.parse(text);
+            } catch (e: any) {
+                this.logger?.warn?.('Received malformed WS message:', e && e.message ? e.message : e);
+                return;
+            }
+            if (!msg || typeof msg !== 'object') return;
+            this._handleMessage(msg);
+        });
+    }
+
     _setupListeners() {
         if (!this.client) return;
+        if (this.transport === 'ws') return; // WS listeners wired in _setupWsListeners
         console.log("ScriptDBClient _setupListeners: called, client exists:", !!this.client);
         // clear any previous data listeners and reset buffer
         this.client.removeAllListeners("data");
@@ -442,7 +565,7 @@ export class ScriptDBClient {
         // Parser depends on framing
         if (this.frame === "length-prefix") {
             // length-prefixed framing: [uint32BE length][payload]
-            this.client.on("data", (chunk) => {
+            this.client.on("data", (chunk: Buffer) => {
                 if (!Buffer.isBuffer(chunk)) {
                     try {
                         chunk = Buffer.from(chunk);
@@ -500,7 +623,7 @@ export class ScriptDBClient {
         } else {
             // Buffer-aware NDJSON parser: avoid repeated string concatenation
             console.log("ScriptDBClient _setupListeners: Setting up NDJSON data listener");
-            this.client.on("data", (chunk) => {
+            this.client.on("data", (chunk: Buffer) => {
                 console.log("ScriptDBClient: Received data chunk, length:", chunk.length);
                 if (!Buffer.isBuffer(chunk)) {
                     try {
@@ -594,6 +717,31 @@ export class ScriptDBClient {
                 }
             });
         }
+    }
+
+    /**
+     * Transport-aware send: builds the payload object from base + id + token,
+     * then dispatches to TCP (framed buffer via _buildFinalBuffer) or WS (raw JSON text frame).
+     * Note: signing is TCP-only (server wsProxy doesn't process signed envelopes).
+     */
+    async _sendPayload(payloadBase: Message, id: number): Promise<void> {
+        if (this.transport === 'ws') {
+            if (!this.client || !this._connected)
+                throw new Error("Not connected");
+            const payloadObj: Message = Object.assign(
+                { id, action: payloadBase.action },
+                payloadBase.data !== undefined ? { data: payloadBase.data } : {}
+            );
+            if (this.token) payloadObj.token = this.token;
+            const ws = this.client as any;
+            return new Promise((resolve, reject) => {
+                ws.send(JSON.stringify(payloadObj), (err?: Error) => {
+                    if (err) reject(err); else resolve();
+                });
+            });
+        }
+        const buf = this._buildFinalBuffer(payloadBase, id);
+        return this._write(buf);
     }
 
     // build the final buffer for sending using current token and signing settings
@@ -710,10 +858,17 @@ export class ScriptDBClient {
 
         return new Promise((resolve, reject) => {
             const id = this._nextId++;
+            // For WS transport, wsProxy expects `secure` flag in login data
+            // (`secure: true` = authenticated mode, `secure: false` = anonymous).
+            // TCP path omits it (TCP server handles auth differently).
+            const loginData: any = { username: this.username, password: this.password };
+            if (this.transport === 'ws') {
+                loginData.secure = !!(this.username && this.password);
+            }
             const payload: Message = {
                 id,
                 action: "login",
-                data: { username: this.username, password: this.password },
+                data: loginData,
             };
 
             // create a timer only when requestTimeout is enabled (>0)
@@ -744,14 +899,30 @@ export class ScriptDBClient {
             });
 
             try {
-                // use _write to respect backpressure
-                const buf = Buffer.from(JSON.stringify(payload) + "\n", "utf8");
-                this._write(buf).catch((err: any) => {
-                    if (timer) clearTimeout(timer);
-                    this._pending.delete(id);
-                    this._authenticating = false;
-                    reject(err);
-                });
+                // Transport-aware send. Auth payload already has id+action+data,
+                // and transport=ws needs raw JSON (no token, no signing, no NDJSON newline).
+                if (this.transport === 'ws') {
+                    if (!this.client || !this._connected)
+                        throw new Error("Not connected");
+                    const ws = this.client as any;
+                    ws.send(JSON.stringify(payload), (err?: Error) => {
+                        if (err) {
+                            if (timer) clearTimeout(timer);
+                            this._pending.delete(id);
+                            this._authenticating = false;
+                            reject(err);
+                        }
+                    });
+                } else {
+                    // use _write to respect backpressure
+                    const buf = Buffer.from(JSON.stringify(payload) + "\n", "utf8");
+                    this._write(buf).catch((err: any) => {
+                        if (timer) clearTimeout(timer);
+                        this._pending.delete(id);
+                        this._authenticating = false;
+                        reject(err);
+                    });
+                }
             } catch (e: any) {
                 clearTimeout(timer);
                 this._pending.delete(id);
@@ -774,12 +945,12 @@ export class ScriptDBClient {
     }
 
     // internal write helper that respects backpressure
-    _write(buf: any) {
-        return new Promise((resolve, reject) => {
+    _write(buf: any): Promise<void> {
+        return new Promise<void>((resolve, reject) => {
             if (!this.client || !this._connected)
                 return reject(new Error("Not connected"));
             try {
-                const ok = this.client.write(buf, (err) => {
+                const ok = this.client.write(buf, (err: any) => {
                     if (err) return reject(err);
                     resolve(undefined);
                 });
@@ -813,23 +984,11 @@ export class ScriptDBClient {
                 }
             }
 
-            // build final buffer at send time so token is fresh and we don't store tokens in queue
-            let buf;
-            try {
-                buf = this._buildFinalBuffer(payloadBase, id);
-            } catch (e) {
-                clearTimeout(timer);
-                try {
-                    reject(e);
-                } catch (er) { }
-                continue;
-            }
-
             // register pending before writing so that responses arriving quickly are handled
             this._pending.set(id, { resolve, reject, timer });
-            // write with backpressure
+            // send via transport-aware dispatch (builds buffer for TCP, raw JSON for WS)
             try {
-                await this._write(buf);
+                await this._sendPayload(payloadBase, id);
             } catch (e) {
                 clearTimeout(timer);
                 this._pending.delete(id);
@@ -892,18 +1051,10 @@ export class ScriptDBClient {
                 return;
             }
 
-            // build final buffer now using current token
-            let finalBuf;
-            try {
-                finalBuf = this._buildFinalBuffer(payloadBase, id);
-            } catch (e) {
-                clearTimeout(timer);
-                return reject(e);
-            }
-
+            // register pending before writing so that responses arriving quickly are handled
             this._pending.set(id, { resolve, reject, timer });
-            // write with backpressure handling
-            this._write(finalBuf).catch((e) => {
+            // send via transport-aware dispatch (builds buffer for TCP, raw JSON for WS)
+            this._sendPayload(payloadBase, id).catch((e) => {
                 if (timer) clearTimeout(timer);
                 this._pending.delete(id);
                 reject(e);
@@ -953,7 +1104,10 @@ export class ScriptDBClient {
         });
         this._pendingQueue = [];
         try {
-            if (this.client) this.client.destroy();
+            if (this.client) {
+                if (this.transport === 'ws') (this.client as any).terminate();
+                else (this.client as any).destroy();
+            }
         } catch (e: any) { }
         this.client = null;
     }
@@ -1042,10 +1196,19 @@ export class ScriptDBClient {
     close() {
         if (!this.client) return;
         try {
-            this.client.removeAllListeners("data");
-            this.client.removeAllListeners("error");
-            this.client.removeAllListeners("close");
-            this.client.end();
+            if (this.transport === 'ws') {
+                const ws = this.client as any;
+                ws.removeAllListeners("message");
+                ws.removeAllListeners("error");
+                ws.removeAllListeners("close");
+                ws.removeAllListeners("open");
+                ws.close();
+            } else {
+                this.client.removeAllListeners("data");
+                this.client.removeAllListeners("error");
+                this.client.removeAllListeners("close");
+                (this.client as any).end();
+            }
         } catch (e: any) { }
         this.client = null;
     }
