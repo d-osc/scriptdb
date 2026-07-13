@@ -2,34 +2,12 @@ import type {
   CriticalSocketCommandSender,
   SocketCommandSender,
 } from "./socketProtocol";
+import { executeApiHandler } from "./executeApiHandler";
 
 const API_NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
-const MAX_RESULT_JSON = 256 * 1024;
 
 type ApisStorageLike = {
   getFile: (filePath: string) => Promise<{ success: boolean; content?: string; message?: string }>;
-};
-
-// Note: do NOT use `export default await __handler(__input)` here — top-level await
-// crashes Bun's vm.SourceTextModule silently (process exits with no error message).
-// The consumer below awaits the namespace value if it's thenable instead.
-const buildRunnerForInline = (userCode: string, inputJson: string): string => {
-  const transformed = userCode.replace(/export\s+default\s+/, "const __handler = ");
-  return `${transformed}\nconst __input = ${inputJson}\nif (typeof __handler !== "function") {\n  throw new Error("Default export must be a function")\n}\nexport default __handler(__input)\n`;
-};
-
-const buildRunnerForScriptRef = (database: string, fn: string, inputJson: string): string => {
-  return `import { ${fn} as __handler } from ${JSON.stringify(database)}\nconst __input = ${inputJson}\nif (typeof __handler !== "function") {\n  throw new Error("Imported ${fn} from ${database} is not a function")\n}\nexport default __handler(__input)\n`;
-};
-
-const truncate = (value: any): any => {
-  try {
-    const json = JSON.stringify(value);
-    if (json.length <= MAX_RESULT_JSON) return value;
-    return json.slice(0, MAX_RESULT_JSON) + "...[TRUNC]";
-  } catch {
-    return "[UNSERIALIZABLE_RESULT]";
-  }
 };
 
 export async function handleRunApiCommand(params: {
@@ -89,18 +67,6 @@ export async function handleRunApiCommand(params: {
     }
 
     const input = data.input ?? null;
-    let inputJson: string;
-    try {
-      inputJson = JSON.stringify(input);
-    } catch {
-      sendWithBackpressure({
-        id: object.id,
-        command: "run-api",
-        message: "ERROR",
-        data: { ok: false, error: "Input is not JSON-serializable", logs: [], durationMs: 0 },
-      });
-      return false;
-    }
 
     const storage = apisStorage as ApisStorageLike;
     const fileResult = await storage.getFile(`${name}.json`);
@@ -128,7 +94,7 @@ export async function handleRunApiCommand(params: {
     }
 
     const handler = definition?.handler;
-    if (!handler || (handler.kind !== "script-ref" && handler.kind !== "inline")) {
+    if (!handler || handler.kind !== "inline") {
       sendWithBackpressure({
         id: object.id,
         command: "run-api",
@@ -138,52 +104,21 @@ export async function handleRunApiCommand(params: {
       return false;
     }
 
-    const runnerCode = handler.kind === "script-ref"
-      ? buildRunnerForScriptRef(handler.database, handler.function, inputJson)
-      : buildRunnerForInline(handler.code || "", inputJson);
+    const run = hasVmWorkers && typeof runVmWorker === "function"
+      ? (runnerCode: string) => runVmWorker(runnerCode)
+      : undefined;
 
-    const start = Date.now();
-    const runPromise = hasVmWorkers
-      ? runVmWorker(runnerCode)
-      : Promise.resolve(vm.run(runnerCode, undefined));
-
-    Promise.resolve(runPromise)
-      .then(async (result: any) => {
-        const durationMs = Date.now() - start;
-        let output = result?.namespace?.default;
-        if (output && typeof (output as any).then === "function") {
-          output = await output;
-        }
-        const logs = Array.isArray(result?.logs) ? result.logs : [];
-        try {
-          sendWithBackpressure({
-            id: object.id,
-            command: "run-api",
-            message: "OK",
-            data: { ok: true, result: truncate(output), logs, durationMs },
-          });
-        } catch (e) {
-          console.error("run-api: failed to send OK response:", e);
-        }
-      })
-      .catch((err: any) => {
-        const durationMs = Date.now() - start;
-        try {
-          sendWithBackpressure({
-            id: object.id,
-            command: "run-api",
-            message: "ERROR",
-            data: {
-              ok: false,
-              error: (err && err.message) || String(err),
-              logs: [],
-              durationMs,
-            },
-          });
-        } catch (e) {
-          console.error("run-api: failed to send ERROR response:", e);
-        }
+    const result = await executeApiHandler({ vm, code: handler.code, input, run });
+    try {
+      sendWithBackpressure({
+        id: object.id,
+        command: "run-api",
+        message: result.ok ? "OK" : "ERROR",
+        data: result,
       });
+    } catch (e) {
+      console.error("run-api: failed to send response:", e);
+    }
   } catch (err) {
     try {
       await sendCritical({

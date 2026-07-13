@@ -6,6 +6,7 @@ import { Storage } from "@scriptdb/storage";
 import { getHomeDir } from "./utils/homeDir";
 import { setupDir } from "./utils/setupDir";
 import { createWebSocketProxy } from "./wsProxy";
+import { startApiHttpServer } from "./utils/apiHttpServer";
 import SystemModuleResolver from "@scriptdb/system-modules";
 
 // Type definitions
@@ -19,6 +20,7 @@ interface User {
 interface Config {
   host: string;
   port: number;
+  apiPort?: number;
   users: User[];
   folder: string;
   secure?: boolean;
@@ -27,6 +29,7 @@ interface Config {
 interface ParsedConfig {
   host?: string;
   port?: number;
+  apiPort?: number;
   users?: User[] | string[] | User;
   folder?: string;
   secure?: boolean;
@@ -78,6 +81,7 @@ export async function server(): Promise<void> {
         const allowed: Partial<Config> = {};
         if (typeof parsedConfig.host === 'string') allowed.host = parsedConfig.host;
         if (parsedConfig.port !== undefined) allowed.port = parsedConfig.port;
+        if (parsedConfig.apiPort !== undefined) allowed.apiPort = parsedConfig.apiPort;
         if (parsedConfig.users !== undefined) {
           // Normalize users to User[] format
           if (Array.isArray(parsedConfig.users)) {
@@ -120,6 +124,12 @@ export async function server(): Promise<void> {
   if (config.port < 1 || config.port > 65535) {
     console.warn('Configured port out of range, falling back to 9243');
     config.port = 9243;
+  }
+  // API HTTP server defaults to port + 2 (database on N, WS proxy on N+1, APIs on N+2)
+  if (config.apiPort === undefined) config.apiPort = config.port + 2;
+  if (config.apiPort < 1 || config.apiPort > 65535) {
+    console.warn('Configured apiPort out of range, falling back to', config.port + 2);
+    config.apiPort = config.port + 2;
   }
   // Normalize users: allow a single object, array of objects, or array of strings
   if (!Array.isArray(config.users)) {
@@ -254,6 +264,23 @@ export async function server(): Promise<void> {
     console.log(`WebSocket proxy started on port ${wsPort}`);
   } catch (err) {
     console.warn("Failed to start WebSocket proxy (browser support disabled)", err);
+  }
+
+  // Start HTTP server for user-defined APIs (separate port from the database protocol)
+  try {
+    if (!apisStorage) {
+      exitWithError("APIs storage was not initialized");
+    }
+    const apisStorageReady = apisStorage as NonNullable<typeof apisStorage>;
+    startApiHttpServer({
+      host: config.host,
+      port: config.apiPort as number,
+      vm,
+      apisStorage: apisStorageReady,
+    });
+    console.log(`API HTTP server started on ${config.host}:${config.apiPort}`);
+  } catch (err) {
+    console.warn("Failed to start API HTTP server (API support disabled)", err);
   }
 }
 

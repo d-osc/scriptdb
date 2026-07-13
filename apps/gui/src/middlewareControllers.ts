@@ -20,12 +20,12 @@ export function createMiddlewareController(params: {
 }) {
   const refresh = async (clientInstance: BrowserClient) => {
     await loadMiddlewareFn(clientInstance, params.middleware)
-    if (params.selectedMiddleware.value) {
-      const stillExists = params.middleware.value.some(m => m.name === params.selectedMiddleware.value)
-      if (!stillExists) {
-        params.selectedMiddleware.value = ''
-        params.activeDefinition.value = null
-      }
+    const stillExists = params.selectedMiddleware.value
+      ? params.middleware.value.some(m => m.name === params.selectedMiddleware.value)
+      : false
+    if (!stillExists) {
+      params.selectedMiddleware.value = ''
+      params.activeDefinition.value = null
     }
   }
 

@@ -20,13 +20,14 @@ export function createApiController(params: {
 }) {
   const refresh = async (clientInstance: BrowserClient) => {
     await loadApisFn(clientInstance, params.apis)
-    // If the currently selected API no longer exists, clear it.
-    if (params.selectedApi.value) {
-      const stillExists = params.apis.value.some(a => a.name === params.selectedApi.value)
-      if (!stillExists) {
-        params.selectedApi.value = ''
-        params.activeDefinition.value = null
-      }
+    // Clear editor state when there's no valid selected API. Covers both "selected
+    // but no longer exists" and "selected was already cleared by deleteApi".
+    const stillExists = params.selectedApi.value
+      ? params.apis.value.some(a => a.name === params.selectedApi.value)
+      : false
+    if (!stillExists) {
+      params.selectedApi.value = ''
+      params.activeDefinition.value = null
     }
   }
 
@@ -87,24 +88,6 @@ export function createApiController(params: {
         return next
       } catch {
         return null
-      }
-    },
-    runApi: async (name: string, input: unknown): Promise<{ ok: boolean; result?: any; error?: string; logs: any[]; durationMs: number }> => {
-      if (!params.client.value) {
-        return { ok: false, error: 'Not connected', logs: [], durationMs: 0 }
-      }
-      try {
-        const response = await params.client.value.runApi(name, input)
-        const data = response?.data ?? response
-        return {
-          ok: !!data?.ok,
-          result: data?.result,
-          error: data?.error,
-          logs: Array.isArray(data?.logs) ? data.logs : [],
-          durationMs: typeof data?.durationMs === 'number' ? data.durationMs : 0
-        }
-      } catch (error: any) {
-        return { ok: false, error: error?.message || String(error), logs: [], durationMs: 0 }
       }
     }
   }

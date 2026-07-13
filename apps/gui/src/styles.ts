@@ -2062,6 +2062,350 @@ css.add({
     minWidth: '48px'
   },
 
+  // ===== Postman-like Run UI =====
+  '.pm-url-bar': {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'stretch',
+    padding: '8px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px'
+  },
+
+  '.pm-method-badge': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '0 12px',
+    borderRadius: '4px',
+    fontWeight: 700,
+    fontSize: '0.78rem',
+    letterSpacing: '0.04em',
+    minWidth: '64px',
+    color: '#fff',
+    backgroundColor: 'var(--accent)',
+    flexShrink: 0
+  },
+
+  '.pm-method-badge.method-get': { backgroundColor: '#2563eb' },
+  '.pm-method-badge.method-post': { backgroundColor: '#16a34a' },
+  '.pm-method-badge.method-put': { backgroundColor: '#d97706' },
+  '.pm-method-badge.method-patch': { backgroundColor: '#7c3aed' },
+  '.pm-method-badge.method-delete': { backgroundColor: '#dc2626' },
+
+  '.pm-url-input-wrap': {
+    flex: 1,
+    display: 'flex',
+    alignItems: 'stretch'
+  },
+
+  '.pm-url-input': {
+    flex: 1,
+    width: '100%',
+    padding: '0 12px',
+    backgroundColor: 'var(--bg-input)',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    font: 'inherit',
+    fontFamily: 'var(--font-mono, ui-monospace, monospace)',
+    fontSize: '0.85rem',
+    outline: 'none'
+  },
+
+  '.pm-url-input:focus': {
+    borderColor: 'var(--accent)'
+  },
+
+  '.pm-send-btn': {
+    padding: '0 20px',
+    borderRadius: '4px',
+    fontWeight: 600,
+    fontSize: '0.85rem',
+    cursor: 'pointer',
+    border: 'none',
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    flexShrink: 0
+  },
+
+  '.pm-send-btn:hover': {
+    backgroundColor: 'var(--accent-hover, var(--accent))'
+  },
+
+  '.pm-send-btn:disabled': {
+    opacity: 0.5,
+    cursor: 'not-allowed'
+  },
+
+  '.pm-request': {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0
+  },
+
+  '.pm-request-tabs': {
+    borderBottom: '1px solid var(--border-subtle)',
+    flexShrink: 0
+  },
+
+  '.pm-tab-count': {
+    marginLeft: '6px',
+    color: 'var(--text-muted)',
+    fontSize: '0.75rem'
+  },
+
+  '.pm-section': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    padding: '12px 4px'
+  },
+
+  '.pm-section-group': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px'
+  },
+
+  '.pm-section-title': {
+    fontSize: '0.75rem',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.06em'
+  },
+
+  '.pm-kv-row': {
+    display: 'grid',
+    gridTemplateColumns: '180px 1fr',
+    gap: '8px',
+    alignItems: 'center'
+  },
+
+  '.pm-kv-key': {
+    fontFamily: 'var(--font-mono, ui-monospace, monospace)',
+    fontSize: '0.83rem',
+    color: 'var(--text-primary)',
+    padding: '4px 8px',
+    backgroundColor: 'var(--bg-hover)',
+    borderRadius: '3px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+
+  '.pm-kv-value': {
+    width: '100%',
+    padding: '4px 8px',
+    backgroundColor: 'var(--bg-input)',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '3px',
+    font: 'inherit',
+    fontSize: '0.85rem',
+    outline: 'none'
+  },
+
+  '.pm-kv-value:focus': {
+    borderColor: 'var(--accent)'
+  },
+
+  '.pm-hint': {
+    fontSize: '0.78rem',
+    color: 'var(--text-muted)',
+    padding: '8px 10px',
+    backgroundColor: 'var(--bg-hover)',
+    borderRadius: '4px',
+    lineHeight: 1.5
+  },
+
+  '.pm-empty': {
+    padding: '24px 12px',
+    color: 'var(--text-muted)',
+    fontSize: '0.85rem',
+    textAlign: 'center',
+    backgroundColor: 'var(--bg-hover)',
+    borderRadius: '4px'
+  },
+
+  '.pm-body-pane': {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minHeight: 0,
+    paddingTop: '8px'
+  },
+
+  '.pm-body-toolbar': {
+    display: 'flex',
+    gap: '6px',
+    marginBottom: '6px'
+  },
+
+  '.pm-body-tag': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    padding: '2px 8px',
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-muted)',
+    fontSize: '0.72rem',
+    fontWeight: 600,
+    borderRadius: '3px'
+  },
+
+  '.pm-body-tag-lang': {
+    color: 'var(--accent)',
+    backgroundColor: 'rgba(99, 102, 241, 0.1)'
+  },
+
+  '.pm-body-editor': {
+    flex: 1,
+    minHeight: '160px',
+    resize: 'vertical',
+    fontFamily: 'var(--font-mono, ui-monospace, monospace)',
+    fontSize: '0.85rem',
+    lineHeight: 1.6
+  },
+
+  '.pm-headers-pane': {
+    paddingTop: '8px'
+  },
+
+  '.pm-headers-schema': {
+    padding: '10px 12px',
+    backgroundColor: 'var(--bg-input)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    fontFamily: 'var(--font-mono, ui-monospace, monospace)',
+    fontSize: '0.83rem',
+    color: 'var(--text-primary)',
+    whiteSpace: 'pre-wrap',
+    margin: 0
+  },
+
+  '.pm-response': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    padding: '12px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    marginTop: '8px',
+    minHeight: '200px'
+  },
+
+  '.pm-response-header': {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: '12px',
+    flexShrink: 0
+  },
+
+  '.pm-response-title': {
+    fontSize: '0.85rem',
+    fontWeight: 600,
+    color: 'var(--text-primary)'
+  },
+
+  '.pm-response-meta': {
+    display: 'flex',
+    gap: '10px',
+    alignItems: 'center',
+    fontSize: '0.78rem',
+    color: 'var(--text-muted)'
+  },
+
+  '.pm-status-badge': {
+    display: 'inline-flex',
+    padding: '2px 8px',
+    borderRadius: '3px',
+    fontSize: '0.72rem',
+    fontWeight: 700,
+    color: '#fff'
+  },
+
+  '.pm-status-ok': { backgroundColor: '#16a34a' },
+  '.pm-status-fail': { backgroundColor: '#dc2626' },
+
+  '.pm-response-empty': {
+    padding: '32px 16px',
+    color: 'var(--text-muted)',
+    fontSize: '0.85rem',
+    textAlign: 'center'
+  },
+
+  '.pm-response-error': {
+    margin: 0
+  },
+
+  '.pm-response-body': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    flex: 1,
+    minHeight: 0
+  },
+
+  '.pm-response-tabs': {
+    borderBottom: '1px solid var(--border-subtle)',
+    flexShrink: 0
+  },
+
+  '.pm-response-output': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    flex: 1,
+    minHeight: 0
+  },
+
+  '.pm-response-toolbar': {
+    display: 'flex',
+    gap: '4px',
+    flexShrink: 0
+  },
+
+  '.pm-format-btn': {
+    padding: '3px 10px',
+    fontSize: '0.72rem',
+    cursor: 'pointer',
+    backgroundColor: 'transparent',
+    color: 'var(--text-muted)',
+    border: '1px solid transparent',
+    borderRadius: '3px'
+  },
+
+  '.pm-format-btn:hover': {
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-primary)'
+  },
+
+  '.pm-format-btn.active': {
+    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+    color: 'var(--accent)',
+    borderColor: 'rgba(99, 102, 241, 0.3)'
+  },
+
+  '.pm-response-output-body': {
+    flex: 1,
+    minHeight: '120px',
+    padding: '10px 12px',
+    backgroundColor: 'var(--bg-input)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    fontFamily: 'var(--font-mono, ui-monospace, monospace)',
+    fontSize: '0.83rem',
+    color: 'var(--text-primary)',
+    whiteSpace: 'pre-wrap',
+    overflow: 'auto',
+    margin: 0
+  },
+
   '.api-btn': {
     padding: '6px 14px',
     borderRadius: '4px',
@@ -2180,6 +2524,7 @@ css.add({
   '.api-schemas': {
     flex: 1,
     display: 'flex',
+    flexDirection: 'column',
     gap: '16px',
     minHeight: 0,
     alignItems: 'stretch'
@@ -2736,6 +3081,110 @@ css.add({
     borderRadius: '4px',
     fontSize: '12px',
     cursor: 'pointer'
+  },
+
+  '.api-params': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px'
+  },
+
+  '.api-params-tabs': {
+    alignSelf: 'flex-start'
+  },
+
+  '.api-params-empty': {
+    padding: '12px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-tertiary)',
+    fontSize: '0.85rem',
+    fontStyle: 'italic'
+  },
+
+  '.api-params-table': {
+    display: 'flex',
+    flexDirection: 'column',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    overflow: 'hidden',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.api-params-row': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(120px, 1fr) minmax(110px, 0.8fr) 80px minmax(120px, 1.2fr) 32px',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '6px 8px',
+    borderBottom: '1px solid var(--border-subtle)'
+  },
+
+  '.api-params-row:last-child': {
+    borderBottom: 'none'
+  },
+
+  '.api-params-header': {
+    backgroundColor: 'var(--bg-active)',
+    fontSize: '0.7rem',
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px',
+    fontWeight: 600
+  },
+
+  '.api-params-header .api-params-cell': {
+    padding: '2px 4px'
+  },
+
+  '.api-params-cell': {
+    minWidth: 0
+  },
+
+  '.api-params-cell input, .api-params-cell select': {
+    width: '100%',
+    padding: '4px 6px',
+    fontSize: '0.85rem'
+  },
+
+  '.api-params-checkbox': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  '.api-params-checkbox input': {
+    width: 'auto'
+  },
+
+  '.api-params-remove': {
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    padding: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    lineHeight: 0
+  },
+
+  '.api-params-remove:hover': {
+    color: 'var(--danger, #d33)'
+  },
+
+  '.api-btn-ghost': {
+    alignSelf: 'flex-start',
+    backgroundColor: 'transparent',
+    borderColor: 'var(--border-subtle)',
+    color: 'var(--text-secondary)',
+    borderStyle: 'dashed'
+  },
+
+  '.api-btn-ghost:hover': {
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)'
   }
 })
 

@@ -36,26 +36,34 @@ export type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export const API_METHODS: ApiMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
-export interface ApiHandlerScriptRef {
-  kind: 'script-ref'
-  database: string
-  function: string
+export const BODY_METHODS: ApiMethod[] = ['POST', 'PUT', 'PATCH']
+
+export type ApiParamType = 'string' | 'number' | 'boolean' | 'uuid' | 'date' | 'email'
+
+export const API_PARAM_TYPES: ApiParamType[] = ['string', 'number', 'boolean', 'uuid', 'date', 'email']
+
+export interface ApiParam {
+  name: string
+  type: ApiParamType
+  required: boolean
+  description?: string
 }
 
-export interface ApiHandlerInline {
+export interface ApiHandler {
   kind: 'inline'
   code: string
 }
-
-export type ApiHandler = ApiHandlerScriptRef | ApiHandlerInline
 
 export interface ApiDefinition {
   name: string
   description?: string
   method: ApiMethod
   path: string
-  inputSchema?: object
-  outputSchema?: object
+  inputSchema?: string
+  outputSchema?: string
+  headers?: string
+  queryParams?: ApiParam[]
+  pathParams?: ApiParam[]
   handler: ApiHandler
   middleware?: string[]
   createdAt: string

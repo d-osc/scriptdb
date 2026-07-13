@@ -4,26 +4,30 @@ type ApiMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 const ALLOWED_METHODS: ApiMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
-type ApiHandlerScriptRef = {
-  kind: 'script-ref'
-  database: string
-  function: string
-}
+const ALLOWED_PARAM_TYPES: string[] = ['string', 'number', 'boolean', 'uuid', 'date', 'email']
 
-type ApiHandlerInline = {
+type ApiHandler = {
   kind: 'inline'
   code: string
 }
 
-type ApiHandler = ApiHandlerScriptRef | ApiHandlerInline
+interface ApiParam {
+  name: string
+  type: string
+  required: boolean
+  description?: string
+}
 
 interface ApiDefinition {
   name: string
   description?: string
   method: ApiMethod
   path: string
-  inputSchema?: object
-  outputSchema?: object
+  inputSchema?: string
+  outputSchema?: string
+  headers?: string
+  queryParams?: ApiParam[]
+  pathParams?: ApiParam[]
   handler: ApiHandler
   middleware: string[]
   createdAt: string
@@ -120,12 +124,16 @@ const validateDefinition = (def: any): ApiDefinition => {
     throw new Error('definition.description must be a string')
   }
 
-  if (def.inputSchema !== undefined && (typeof def.inputSchema !== 'object' || def.inputSchema === null)) {
-    throw new Error('definition.inputSchema must be an object')
+  if (def.inputSchema !== undefined && typeof def.inputSchema !== 'string') {
+    throw new Error('definition.inputSchema must be a string')
   }
 
-  if (def.outputSchema !== undefined && (typeof def.outputSchema !== 'object' || def.outputSchema === null)) {
-    throw new Error('definition.outputSchema must be an object')
+  if (def.outputSchema !== undefined && typeof def.outputSchema !== 'string') {
+    throw new Error('definition.outputSchema must be a string')
+  }
+
+  if (def.headers !== undefined && typeof def.headers !== 'string') {
+    throw new Error('definition.headers must be a string')
   }
 
   const handler = def.handler
@@ -133,14 +141,7 @@ const validateDefinition = (def: any): ApiDefinition => {
     throw new Error('definition.handler is required')
   }
 
-  if (handler.kind === 'script-ref') {
-    if (typeof handler.database !== 'string' || !handler.database) {
-      throw new Error('handler.database is required for script-ref')
-    }
-    if (typeof handler.function !== 'string' || !handler.function) {
-      throw new Error('handler.function is required for script-ref')
-    }
-  } else if (handler.kind === 'inline') {
+  if (handler.kind === 'inline') {
     if (typeof handler.code !== 'string') {
       throw new Error('handler.code must be a string for inline')
     }
@@ -161,6 +162,9 @@ const validateDefinition = (def: any): ApiDefinition => {
     middleware = def.middleware
   }
 
+  const queryParams = validateParams(def.queryParams, 'definition.queryParams')
+  const pathParams = validateParams(def.pathParams, 'definition.pathParams')
+
   return {
     name,
     description: typeof def.description === 'string' ? def.description : undefined,
@@ -168,11 +172,50 @@ const validateDefinition = (def: any): ApiDefinition => {
     path,
     inputSchema: def.inputSchema,
     outputSchema: def.outputSchema,
+    headers: def.headers,
+    queryParams,
+    pathParams,
     handler,
     middleware,
     createdAt: typeof def.createdAt === 'string' ? def.createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString()
   }
+}
+
+const validateParams = (value: unknown, label: string): ApiParam[] => {
+  if (value === undefined) return []
+  if (!Array.isArray(value)) {
+    throw new Error(`${label} must be an array`)
+  }
+  const result: ApiParam[] = []
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object') {
+      throw new Error(`${label} entries must be objects`)
+    }
+    const name = requireNonEmptyString((entry as any).name, `${label}.name`)
+    if (!API_NAME_PATTERN.test(name) && !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name)) {
+      throw new Error(`${label}.name contains invalid characters`)
+    }
+    const type = requireNonEmptyString((entry as any).type, `${label}.type`)
+    if (!ALLOWED_PARAM_TYPES.includes(type)) {
+      throw new Error(`${label}.type must be one of: ${ALLOWED_PARAM_TYPES.join(', ')}`)
+    }
+    const required = (entry as any).required
+    if (required !== undefined && typeof required !== 'boolean') {
+      throw new Error(`${label}.required must be a boolean`)
+    }
+    const description = (entry as any).description
+    if (description !== undefined && typeof description !== 'string') {
+      throw new Error(`${label}.description must be a string`)
+    }
+    result.push({
+      name,
+      type,
+      required: required === true,
+      ...(typeof description === 'string' ? { description } : {})
+    })
+  }
+  return result
 }
 
 const buildInitialDefinition = (name: string, username: string): ApiDefinition => {
@@ -186,6 +229,11 @@ const buildInitialDefinition = (name: string, username: string): ApiDefinition =
       kind: 'inline',
       code: `// Handler for ${name}\n// Available bindings: input, db, request\nexport default function handler(input) {\n  return { ok: true }\n}\n`
     },
+    inputSchema: `// Body shape for ${name}\ninterface Body {\n  // id: string\n  // name?: string\n}\n`,
+    outputSchema: `// Response shape for ${name}\ninterface Response {\n  // ok: boolean\n  // data?: unknown\n}\n`,
+    headers: `// Request headers for ${name}\ninterface Headers {\n  // Authorization: string\n  // 'Content-Type'?: string\n}\n`,
+    queryParams: [],
+    pathParams: [],
     middleware: [],
     createdAt: now,
     updatedAt: now
