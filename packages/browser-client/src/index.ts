@@ -5,7 +5,7 @@
  * The proxy handles all communication with the ScriptDB server using @scriptdb/client.
  */
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'list-apis' | 'create-api' | 'get-api' | 'save-api' | 'remove-api' | 'run-api' | 'list-middleware' | 'create-middleware' | 'get-middleware' | 'save-middleware' | 'remove-middleware';
 
 interface Logger {
   debug?: (...args: any[]) => void;
@@ -484,6 +484,83 @@ export class BrowserClient {
    */
   async getInfo(): Promise<any> {
     return this.sendRequest('get-info', {});
+  }
+
+  /**
+   * List API definitions
+   */
+  async listApis(): Promise<any> {
+    return this.sendRequest('list-apis', {});
+  }
+
+  /**
+   * Create a new API definition with defaults
+   */
+  async createApi(name: string): Promise<any> {
+    return this.sendRequest('create-api', { name });
+  }
+
+  /**
+   * Get a full API definition
+   */
+  async getApi(name: string): Promise<any> {
+    return this.sendRequest('get-api', { name });
+  }
+
+  /**
+   * Save (upsert) an API definition
+   */
+  async saveApi(name: string, definition: any): Promise<any> {
+    return this.sendRequest('save-api', { name, definition });
+  }
+
+  /**
+   * Remove an API definition
+   */
+  async removeApi(name: string): Promise<any> {
+    return this.sendRequest('remove-api', { name });
+  }
+
+  /**
+   * Run an API handler directly with the given input and return its result.
+   */
+  async runApi(name: string, input?: unknown): Promise<any> {
+    return this.sendRequest('run-api', { name, input });
+  }
+
+  /**
+   * List middleware definitions
+   */
+  async listMiddleware(): Promise<any> {
+    return this.sendRequest('list-middleware', {});
+  }
+
+  /**
+   * Create a new middleware definition with defaults
+   */
+  async createMiddleware(name: string): Promise<any> {
+    return this.sendRequest('create-middleware', { name });
+  }
+
+  /**
+   * Get a full middleware definition
+   */
+  async getMiddleware(name: string): Promise<any> {
+    return this.sendRequest('get-middleware', { name });
+  }
+
+  /**
+   * Save (upsert) a middleware definition
+   */
+  async saveMiddleware(name: string, definition: any): Promise<any> {
+    return this.sendRequest('save-middleware', { name, definition });
+  }
+
+  /**
+   * Remove a middleware definition
+   */
+  async removeMiddleware(name: string): Promise<any> {
+    return this.sendRequest('remove-middleware', { name });
   }
 
   /**

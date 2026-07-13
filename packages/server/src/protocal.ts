@@ -25,6 +25,7 @@ import {
   dispatchSocketCommand,
 } from "./utils/socketCommandDispatch";
 import { handleScriptCodeCommand as runScriptCodeCommand } from "./utils/scriptCodeCommand";
+import { handleRunApiCommand as runRunApiCommand } from "./utils/runApiCommand";
 import {
   createSocketSenders,
   sendSocketError,
@@ -138,6 +139,8 @@ interface ProtocalOptions {
   runTimeoutMs?: number;
   autoscaleIntervalMs?: number;
   storage?: any;
+  apisStorage?: any;
+  middlewareStorage?: any;
 }
 
 const fileConfig: FileConfig = loadFileConfig();
@@ -198,6 +201,12 @@ export class Protocal {
   
   // Storage
   storage: any;
+
+  // API definitions storage (separate repoPath under <scriptdbRoot>/apis/)
+  apisStorage: any;
+
+  // Middleware definitions storage (separate repoPath under <scriptdbRoot>/middleware/)
+  middlewareStorage: any;
   
   // Alerting
   alertPendingThreshold: number;
@@ -435,6 +444,8 @@ export class Protocal {
 
     // attach optional storage instance if provided (so server.metrics can reference compact state)
     this.storage = options.storage || null;
+    this.apisStorage = options.apisStorage || null;
+    this.middlewareStorage = options.middlewareStorage || null;
 
     // alerting thresholds
     this.alertPendingThreshold =
@@ -1130,8 +1141,12 @@ export class Protocal {
             this.handleLoginCommand(commandParams),
           handleScriptCodeCommand: (commandParams) =>
             this.handleScriptCodeCommand(commandParams),
+          handleRunApiCommand: (commandParams) =>
+            this.handleRunApiCommand(commandParams),
           secret: this.getEffectiveSecret(),
           storage: this.storage,
+          apisStorage: this.apisStorage,
+          middlewareStorage: this.middlewareStorage,
           host: this.host,
           port: this.port,
           secure: this.secure,
@@ -1268,6 +1283,22 @@ export class Protocal {
       runVmWorker: (payload) => this.runVmWorker(payload),
       sanitizeScriptResult: (result, databaseName) =>
         this.sanitizeScriptResult(result, databaseName),
+    });
+  }
+
+  private async handleRunApiCommand(params: {
+    object: any;
+    sendWithBackpressure: SocketCommandSender;
+    sendCritical: CriticalSocketCommandSender;
+  }): Promise<boolean> {
+    return runRunApiCommand({
+      ...params,
+      vm: this.vm,
+      hasVmWorkers: this._vmWorkers.length > 0,
+      verifyScriptCommandAccess: (object) =>
+        this.verifyScriptCommandAccess(object),
+      runVmWorker: (payload) => this.runVmWorker(payload),
+      apisStorage: this.apisStorage,
     });
   }
 

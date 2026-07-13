@@ -1,7 +1,7 @@
 import { div } from '@elitjs/el'
 import { createState, reactive } from '@elitjs/state'
 import BrowserClient from '@scriptdb/browser-client'
-import type { DatabaseItem, EditorTab, OutputItem } from './types'
+import type { ApiDefinition, ApiItem, DatabaseItem, EditorTab, MiddlewareDefinition, MiddlewareItem, OutputItem } from './types'
 
 // Import components
 import { renderConnectionModal } from './connection'
@@ -17,9 +17,21 @@ import { OutputPanel } from './components/OutputPanel'
 import { ContextMenu } from './components/ContextMenu'
 import { Dialog } from './components/Dialog'
 import { InputDialog } from './components/InputDialog'
+import { ActivityBar } from './components/ActivityBar'
+import type { ViewId } from './components/ActivityBar'
+import { HomePage } from './components/HomePage'
+import { ServicePage } from './components/ServicePage'
+import { MiddlewarePage } from './components/MiddlewarePage'
+import { SettingsPage } from './components/SettingsPage'
 import { createDialogCallbacks, openDialog } from './dialog'
 import { createMonacoManager } from './monacoManager'
 import { createDatabaseController, createTabController } from './workspaceControllers'
+import { createApiController } from './apiControllers'
+import { createMiddlewareController } from './middlewareControllers'
+import { loadApis as loadApisAction, loadApiDefinition } from './api'
+import { sanitizeApiName } from './api'
+import { loadMiddleware as loadMiddlewareAction, loadMiddlewareDefinition, sanitizeMiddlewareName } from './middleware'
+import { confirmSanitizedName, showPrompt } from './utils'
 
 // Import extracted modules
 import type { ConsoleLog } from './console'
@@ -52,6 +64,16 @@ function App() {
   const output = createState('')
   const client = createState<BrowserClient | null>(null)
   const connecting = createState(false)
+
+  // API Management States
+  const apis = createState<ApiItem[]>([])
+  const selectedApi = createState('')
+  const activeApiDefinition = createState<ApiDefinition | null>(null)
+
+  // Middleware Management States
+  const middleware = createState<MiddlewareItem[]>([])
+  const selectedMiddleware = createState('')
+  const activeMiddlewareDefinition = createState<MiddlewareDefinition | null>(null)
 
   // Dialog States
   const showDialog = createState(false)
@@ -137,6 +159,13 @@ function App() {
   // Track expanded state for objects/arrays in console
   const expandedObjects = createState<Record<string, boolean>>({})
 
+  // Activity Bar States
+  const themeMode = createState<'dark' | 'light'>(
+    (typeof localStorage !== 'undefined' &&
+      (localStorage.getItem('scriptdb-theme') as 'dark' | 'light')) || 'dark'
+  )
+  const activeView = createState<ViewId>('home')
+
   // Store output as array with expanded state
   const outputItems = createState<OutputItem[]>([])
   const monacoManager = createMonacoManager({
@@ -193,7 +222,9 @@ function App() {
         })
       },
       refreshDatabases: loadDatabases,
-      refreshWorkspaceTypes: monacoManager.updateWorkspacePackageTypeDefinitions
+      refreshWorkspaceTypes: monacoManager.updateWorkspacePackageTypeDefinitions,
+      refreshApis: loadApisList,
+      refreshMiddleware: loadMiddlewareList
     })
   }
 
@@ -207,6 +238,12 @@ function App() {
       showModal,
       resetWorkspaceTypes: monacoManager.resetWorkspacePackageTypeDefinitions
     })
+    apis.value = []
+    selectedApi.value = ''
+    activeApiDefinition.value = null
+    middleware.value = []
+    selectedMiddleware.value = ''
+    activeMiddlewareDefinition.value = null
   }
 
   const loadDatabases = async (clientInstance: BrowserClient) => {
@@ -216,6 +253,14 @@ function App() {
       output,
       refreshDatabaseTypes: monacoManager.updateDatabaseTypeDefinitions
     })
+  }
+
+  const loadApisList = async (clientInstance: BrowserClient) => {
+    await loadApisAction(clientInstance, apis)
+  }
+
+  const loadMiddlewareList = async (clientInstance: BrowserClient) => {
+    await loadMiddlewareAction(clientInstance, middleware)
   }
 
   // ===== DATABASE FUNCTIONS =====
@@ -229,6 +274,108 @@ function App() {
     loadDatabases,
     dialogCallbacks
   })
+
+  // ===== API FUNCTIONS =====
+  const apiController = createApiController({
+    client,
+    apis,
+    selectedApi,
+    activeDefinition: activeApiDefinition,
+    output,
+    dialogCallbacks
+  })
+
+  const selectApi = async (name: string) => {
+    selectedApi.value = name
+    await apiController.loadActiveDefinition()
+  }
+
+  const renameApi = async (oldName: string) => {
+    const handleNewName = (newNameRaw: string) => {
+      if (!newNameRaw) return
+      const newName = newNameRaw.trim()
+      if (!newName || newName === oldName) return
+      const sanitized = sanitizeApiName(newName)
+
+      const doRename = async () => {
+        const clientInstance = client.value
+        if (!clientInstance) return
+        try {
+          const current = await loadApiDefinition(clientInstance, oldName).catch(() => null)
+          if (!current) {
+            output.value = `Failed to rename: API "${oldName}" not found`
+            return
+          }
+          const renamed: ApiDefinition = { ...current, name: sanitized }
+          await apiController.saveActiveApi(renamed)
+          await apiController.deleteApi(oldName)
+          selectedApi.value = sanitized
+          await apiController.loadActiveDefinition()
+        } catch (error: any) {
+          output.value = `Failed to rename API: ${error.message}`
+        }
+      }
+
+      if (sanitized === newName) {
+        void doRename()
+        return
+      }
+      confirmSanitizedName(newName, sanitized, () => { void doRename() }, undefined, dialogCallbacks)
+    }
+
+    showPrompt(`Rename API "${oldName}" to:`, oldName, handleNewName, dialogCallbacks)
+  }
+
+  // ===== MIDDLEWARE FUNCTIONS =====
+  const middlewareController = createMiddlewareController({
+    client,
+    middleware,
+    selectedMiddleware,
+    activeDefinition: activeMiddlewareDefinition,
+    output,
+    dialogCallbacks
+  })
+
+  const selectMiddleware = async (name: string) => {
+    selectedMiddleware.value = name
+    await middlewareController.loadActiveDefinition()
+  }
+
+  const renameMiddleware = async (oldName: string) => {
+    const handleNewName = (newNameRaw: string) => {
+      if (!newNameRaw) return
+      const newName = newNameRaw.trim()
+      if (!newName || newName === oldName) return
+      const sanitized = sanitizeMiddlewareName(newName)
+
+      const doRename = async () => {
+        const clientInstance = client.value
+        if (!clientInstance) return
+        try {
+          const current = await loadMiddlewareDefinition(clientInstance, oldName).catch(() => null)
+          if (!current) {
+            output.value = `Failed to rename: middleware "${oldName}" not found`
+            return
+          }
+          const renamed: MiddlewareDefinition = { ...current, name: sanitized }
+          await middlewareController.saveActiveMiddleware(renamed)
+          await middlewareController.deleteMiddleware(oldName)
+          selectedMiddleware.value = sanitized
+          await middlewareController.loadActiveDefinition()
+        } catch (error: any) {
+          output.value = `Failed to rename middleware: ${error.message}`
+        }
+      }
+
+      if (sanitized === newName) {
+        void doRename()
+        return
+      }
+      confirmSanitizedName(newName, sanitized, () => { void doRename() }, undefined, dialogCallbacks)
+    }
+
+    showPrompt(`Rename middleware "${oldName}" to:`, oldName, handleNewName, dialogCallbacks)
+  }
   const {
     createNewTab,
     closeTab,
@@ -340,6 +487,40 @@ function App() {
     window.addEventListener('click', closeContextMenu)
   }
 
+  // ===== ACTIVITY BAR HANDLERS =====
+  const toggleTheme = () => {
+    themeMode.value = themeMode.value === 'dark' ? 'light' : 'dark'
+  }
+
+  const selectView = (view: ViewId) => {
+    activeView.value = view
+  }
+
+  // Apply theme to document root + persist
+  const applyTheme = (mode: 'dark' | 'light') => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.setAttribute('data-theme', mode)
+    }
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem('scriptdb-theme', mode)
+    }
+    monacoManager.setTheme(mode)
+  }
+
+  applyTheme(themeMode.value)
+  themeMode.subscribe(applyTheme)
+
+  // Toggle view visibility by swapping `hidden` class on `.view` elements.
+  // We don't re-render the views (which would unmount the Monaco editor + output panel);
+  // instead they all live in the DOM at once and we just hide the inactive ones.
+  activeView.subscribe((view) => {
+    if (typeof document === 'undefined') return
+    document.querySelectorAll('.view').forEach((el) => {
+      const elView = Array.from(el.classList).find(c => c.startsWith('view-') && c !== 'view-hidden')?.replace('view-', '')
+      el.classList.toggle('hidden', elView !== view)
+    })
+  })
+
   // ===== MAIN APP RENDER =====
   return div({ class: 'app' },
     // Connection Modal
@@ -360,53 +541,110 @@ function App() {
       onDisconnect: disconnect
     }),
 
-    // Main Content
+    // Main Content — render all 4 views once so editor/output don't unmount on view switch.
+    // Visibility is toggled by swapping the `hidden` class on `.view` wrappers (see subscribe below).
     reactive(connected, (conn) => conn ? div({ class: 'main-content' },
-      // Sidebar
-      Sidebar({
-        databases,
-        selectedDb,
-        onCreateDatabase: createDatabase,
-        onRenameDatabase: renameDatabase,
-        onDeleteDatabase: deleteDatabase,
-        onLoadDatabase: loadDatabaseInNewTab
-      }),
+      div({ class: `view view-home${activeView.value === 'home' ? '' : ' hidden'}` },
+        HomePage({
+          connected,
+          uri,
+          onConnect: () => { showModal.value = true }
+        })
+      ),
+      div({ class: `view view-database${activeView.value === 'database' ? '' : ' hidden'}` },
+        div({ class: 'database-workspace' },
+          Sidebar({
+            databases,
+            selectedDb,
+            onCreateDatabase: createDatabase,
+            onRenameDatabase: renameDatabase,
+            onDeleteDatabase: deleteDatabase,
+            onLoadDatabase: loadDatabaseInNewTab
+          }),
+          div({ class: 'editor-column' },
+            EditorContainer({
+              tabs,
+              activeTabId,
+              client,
+              recentlyClosedTabs,
+              showOutputPanel,
+              onInitEditor: initEditor,
+              onCloseTab: closeTab,
+              onSwitchTab: switchTab,
+              onRenameTab: (tabId) => renameTab(tabId),
+              onExecuteCode: executeCode,
+              onDragStart: handleDragStart,
+              onDragOver: handleDragOver,
+              onDrop: handleDrop,
+              onDragEnd: handleDragEnd,
+              onReopenClosedTab: reopenClosedTab,
+              onToggleOutputPanel: toggleOutputPanel,
+              onCreateTab: createNewTab
+            }),
+            OutputPanel({
+              showOutputPanel,
+              outputPanelHeight,
+              activeOutputTab,
+              outputItems,
+              consoleLogs,
+              expandedObjects,
+              onResizeMouseDown: handleResizeMouseDown,
+              onToggleOutputPanel: toggleOutputPanel,
+              onClearConsoleLogs: clearConsoleLogs,
+              onToggleConsoleLog: toggleConsoleLog,
+              onToggleConsoleObjectExpand: toggleConsoleObjectExpand,
+              onToggleOutputObjectExpand: toggleOutputObjectExpand
+            })
+          )
+        )
+      ),
+      div({ class: `view view-service${activeView.value === 'service' ? '' : ' hidden'}` },
+        ServicePage({
+          apis,
+          selectedApi,
+          activeDefinition: activeApiDefinition,
+          databases,
+          middleware,
+          onSelectApi: selectApi,
+          onCreateApi: apiController.createApi,
+          onRenameApi: renameApi,
+          onDeleteApi: apiController.deleteApi,
+          onSaveApi: apiController.saveActiveApi,
+          onRunApi: apiController.runApi,
+          onMountInlineEditor: monacoManager.mountApiInlineEditor,
+          onUnmountInlineEditor: monacoManager.unmountApiInlineEditor,
+          onSetInlineContent: monacoManager.setApiInlineContent,
+          onGetInlineValue: monacoManager.getApiInlineValue,
+          onDisposeInlineModel: monacoManager.disposeApiModel
+        })
+      ),
+      div({ class: `view view-middleware${activeView.value === 'middleware' ? '' : ' hidden'}` },
+        MiddlewarePage({
+          middleware,
+          selectedMiddleware,
+          activeDefinition: activeMiddlewareDefinition,
+          onSelectMiddleware: selectMiddleware,
+          onCreateMiddleware: middlewareController.createMiddleware,
+          onRenameMiddleware: renameMiddleware,
+          onDeleteMiddleware: middlewareController.deleteMiddleware,
+          onSaveMiddleware: middlewareController.saveActiveMiddleware,
+          onMountInlineEditor: monacoManager.mountMiddlewareInlineEditor,
+          onUnmountInlineEditor: monacoManager.unmountMiddlewareInlineEditor,
+          onGetInlineValue: monacoManager.getMiddlewareInlineValue,
+          onDisposeInlineModel: monacoManager.disposeMiddlewareModel
+        })
+      ),
+      div({ class: `view view-settings${activeView.value === 'settings' ? '' : ' hidden'}` },
+        SettingsPage({
+          themeMode,
+          onToggleTheme: toggleTheme
+        })
+      ),
 
-      // Editor Container
-      EditorContainer({
-        tabs,
-        activeTabId,
-        client,
-        recentlyClosedTabs,
-        showOutputPanel,
-        onInitEditor: initEditor,
-        onCloseTab: closeTab,
-        onSwitchTab: switchTab,
-        onRenameTab: (tabId) => renameTab(tabId),
-        onExecuteCode: executeCode,
-        onDragStart: handleDragStart,
-        onDragOver: handleDragOver,
-        onDrop: handleDrop,
-        onDragEnd: handleDragEnd,
-        onReopenClosedTab: reopenClosedTab,
-        onToggleOutputPanel: toggleOutputPanel,
-        onCreateTab: createNewTab
-      }),
-
-      // Output Panel
-      OutputPanel({
-        showOutputPanel,
-        outputPanelHeight,
-        activeOutputTab,
-        outputItems,
-        consoleLogs,
-        expandedObjects,
-        onResizeMouseDown: handleResizeMouseDown,
-        onToggleOutputPanel: toggleOutputPanel,
-        onClearConsoleLogs: clearConsoleLogs,
-        onToggleConsoleLog: toggleConsoleLog,
-        onToggleConsoleObjectExpand: toggleConsoleObjectExpand,
-        onToggleOutputObjectExpand: toggleOutputObjectExpand
+      // Activity Bar (right icon menu)
+      ActivityBar({
+        activeView,
+        onSelectView: selectView
       })
     ) : div({ class: 'main-content empty' },
       div({ class: 'empty-state' }, 'Connect to a server to get started')

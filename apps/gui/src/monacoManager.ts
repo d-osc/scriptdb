@@ -21,6 +21,8 @@ type MonacoManagerOptions = {
   onModelContentChange: (params: { modelUri?: string; content: string }) => void
 }
 
+type ApiInlineChangeHandler = (content: string) => void
+
 const createTabModelUri = (tab: Pick<EditorTab, 'id' | 'label'>) => {
   const safeLabel = (tab.label || 'script')
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
@@ -38,6 +40,15 @@ export function createMonacoManager(options: MonacoManagerOptions) {
   let workspacePackageTypeLib: Monaco.IDisposable | null = null
   let suppressEditorDirtyTracking = 0
   let editorInstance: Monaco.editor.IStandaloneCodeEditor | null = null
+  let apiInlineEditor: Monaco.editor.IStandaloneCodeEditor | null = null
+  let apiInlineChangeSubscription: Monaco.IDisposable | null = null
+  let apiInlineChangeHandler: ApiInlineChangeHandler | null = null
+
+  // TODO: unify with api inline editor — duplicated for safety while the pattern settles.
+  let middlewareInlineEditor: Monaco.editor.IStandaloneCodeEditor | null = null
+  let middlewareInlineChangeSubscription: Monaco.IDisposable | null = null
+  let middlewareInlineChangeHandler: ApiInlineChangeHandler | null = null
+  let lastMiddlewareMountKey: string | null = null
 
   const ensureRuntimeTypeDefinitions = () => {
     if (!monaco || runtimeGlobalsLib) return
@@ -108,6 +119,242 @@ export function createMonacoManager(options: MonacoManagerOptions) {
 
     const model = monaco.editor.getModel(monaco.Uri.parse(tab.modelUri))
     model?.dispose()
+  }
+
+  const ensureApiModel = (name: string, nextContent: string) => {
+    if (!monaco) return null
+
+    const modelUri = `inmemory:///apis/${name}/handler.ts`
+    const uri = monaco.Uri.parse(modelUri)
+    let model = monaco.editor.getModel(uri)
+
+    if (!model) {
+      model = monaco.editor.createModel(nextContent, 'typescript', uri)
+    } else if (model.getValue() !== nextContent) {
+      withSuppressedDirtyTracking(() => {
+        model!.setValue(nextContent)
+      })
+    }
+
+    return model
+  }
+
+  const disposeApiModel = (name: string) => {
+    if (!monaco) return
+    const uri = monaco.Uri.parse(`inmemory:///apis/${name}/handler.ts`)
+    monaco.editor.getModel(uri)?.dispose()
+  }
+
+  const mountApiInlineEditor = (
+    container: HTMLElement,
+    name: string,
+    nextContent: string,
+    onChange: ApiInlineChangeHandler
+  ) => {
+    if (!monaco) return
+
+    ensureRuntimeTypeDefinitions()
+
+    const model = ensureApiModel(name, nextContent)!
+    if (!model) return
+
+    if (!apiInlineEditor) {
+      const newEditor = monaco.editor.create(container, {
+        model,
+        theme: currentTheme,
+        minimap: { enabled: false },
+        fontSize: 14,
+        lineNumbers: 'on',
+        automaticLayout: true,
+        contextmenu: false,
+        scrollBeyondLastLine: false,
+        padding: { top: 8, bottom: 8 }
+      })
+
+      apiInlineChangeSubscription = newEditor.onDidChangeModelContent(() => {
+        if (suppressEditorDirtyTracking > 0) return
+        apiInlineChangeHandler?.(newEditor.getValue())
+      })
+
+      apiInlineEditor = newEditor
+    } else {
+      if (apiInlineEditor.getModel() !== model) {
+        apiInlineEditor.setModel(model)
+      }
+      if (model.getValue() !== nextContent) {
+        withSuppressedDirtyTracking(() => {
+          model.setValue(nextContent)
+        })
+      }
+      // If the container changed (e.g. reactive re-mount), attach existing editor to it
+      if (apiInlineEditor.getContainerDomNode() !== container) {
+        // Monaco has no native re-parent; fall back to creating a fresh editor bound to the same model.
+        apiInlineChangeSubscription?.dispose()
+        apiInlineChangeSubscription = null
+        apiInlineEditor.dispose()
+        apiInlineEditor = null
+        const newEditor = monaco.editor.create(container, {
+          model,
+          theme: currentTheme,
+          minimap: { enabled: false },
+          fontSize: 14,
+          lineNumbers: 'on',
+          automaticLayout: true,
+          contextmenu: false,
+          scrollBeyondLastLine: false,
+          padding: { top: 8, bottom: 8 }
+        })
+        apiInlineChangeSubscription = newEditor.onDidChangeModelContent(() => {
+          if (suppressEditorDirtyTracking > 0) return
+          apiInlineChangeHandler?.(newEditor.getValue())
+        })
+        apiInlineEditor = newEditor
+      }
+    }
+
+    apiInlineChangeHandler = onChange
+  }
+
+  const setApiInlineContent = (name: string, nextContent: string) => {
+    if (!apiInlineEditor || !monaco) return
+    const model = ensureApiModel(name, nextContent)!
+    if (!model) return
+    if (apiInlineEditor.getModel() !== model) {
+      apiInlineEditor.setModel(model)
+    }
+    if (model.getValue() !== nextContent) {
+      withSuppressedDirtyTracking(() => {
+        model.setValue(nextContent)
+      })
+    }
+  }
+
+  const getApiInlineValue = () => apiInlineEditor?.getValue() || ''
+
+  const unmountApiInlineEditor = () => {
+    apiInlineChangeSubscription?.dispose()
+    apiInlineChangeSubscription = null
+    apiInlineChangeHandler = null
+    apiInlineEditor?.dispose()
+    apiInlineEditor = null
+  }
+
+  // TODO: unify with api inline editor — duplicated for safety while the pattern settles.
+  const ensureMiddlewareModel = (name: string, nextContent: string) => {
+    if (!monaco) return null
+
+    const modelUri = `inmemory:///middleware/${name}/code.ts`
+    const uri = monaco.Uri.parse(modelUri)
+    let model = monaco.editor.getModel(uri)
+
+    if (!model) {
+      model = monaco.editor.createModel(nextContent, 'typescript', uri)
+    } else if (model.getValue() !== nextContent) {
+      withSuppressedDirtyTracking(() => {
+        model!.setValue(nextContent)
+      })
+    }
+
+    return model
+  }
+
+  const disposeMiddlewareModel = (name: string) => {
+    if (!monaco) return
+    const uri = monaco.Uri.parse(`inmemory:///middleware/${name}/code.ts`)
+    monaco.editor.getModel(uri)?.dispose()
+  }
+
+  const mountMiddlewareInlineEditor = (
+    container: HTMLElement,
+    name: string,
+    nextContent: string,
+    onChange: ApiInlineChangeHandler
+  ) => {
+    if (!monaco) return
+
+    ensureRuntimeTypeDefinitions()
+
+    const model = ensureMiddlewareModel(name, nextContent)!
+    if (!model) return
+
+    // Guard against duplicate mount calls (reactive re-renders can fire ref many times).
+    // If the existing editor already serves this name in a still-attached container,
+    // just refresh the change handler and bail.
+    if (
+      middlewareInlineEditor &&
+      lastMiddlewareMountKey === name &&
+      middlewareInlineEditor.getContainerDomNode()?.isConnected
+    ) {
+      middlewareInlineChangeHandler = onChange
+      return
+    }
+
+    lastMiddlewareMountKey = name
+
+    if (!middlewareInlineEditor) {
+      const newEditor = monaco.editor.create(container, {
+        model,
+        theme: currentTheme,
+        minimap: { enabled: false },
+        fontSize: 14,
+        lineNumbers: 'on',
+        automaticLayout: true,
+        contextmenu: false,
+        scrollBeyondLastLine: false,
+        padding: { top: 8, bottom: 8 }
+      })
+
+      middlewareInlineChangeSubscription = newEditor.onDidChangeModelContent(() => {
+        if (suppressEditorDirtyTracking > 0) return
+        middlewareInlineChangeHandler?.(newEditor.getValue())
+      })
+
+      middlewareInlineEditor = newEditor
+    } else {
+      if (middlewareInlineEditor.getModel() !== model) {
+        middlewareInlineEditor.setModel(model)
+      }
+      if (model && model.getValue() !== nextContent) {
+        withSuppressedDirtyTracking(() => {
+          model.setValue(nextContent)
+        })
+      }
+      if (middlewareInlineEditor.getContainerDomNode() !== container) {
+        middlewareInlineChangeSubscription?.dispose()
+        middlewareInlineChangeSubscription = null
+        middlewareInlineEditor.dispose()
+        middlewareInlineEditor = null
+        const newEditor = monaco.editor.create(container, {
+          model,
+          theme: currentTheme,
+          minimap: { enabled: false },
+          fontSize: 14,
+          lineNumbers: 'on',
+          automaticLayout: true,
+          contextmenu: false,
+          scrollBeyondLastLine: false,
+          padding: { top: 8, bottom: 8 }
+        })
+        middlewareInlineChangeSubscription = newEditor.onDidChangeModelContent(() => {
+          if (suppressEditorDirtyTracking > 0) return
+          middlewareInlineChangeHandler?.(newEditor.getValue())
+        })
+        middlewareInlineEditor = newEditor
+      }
+    }
+
+    middlewareInlineChangeHandler = onChange
+  }
+
+  const getMiddlewareInlineValue = () => middlewareInlineEditor?.getValue() || ''
+
+  const unmountMiddlewareInlineEditor = () => {
+    middlewareInlineChangeSubscription?.dispose()
+    middlewareInlineChangeSubscription = null
+    middlewareInlineChangeHandler = null
+    middlewareInlineEditor?.dispose()
+    middlewareInlineEditor = null
+    lastMiddlewareMountKey = null
   }
 
   const resetWorkspacePackageTypeDefinitions = () => {
@@ -215,7 +462,7 @@ export function createMonacoManager(options: MonacoManagerOptions) {
     const initialModel = activeTab ? ensureTabModel(activeTab) : null
     const newEditor = monaco.editor.create(container, {
       model: initialModel,
-      theme: 'vs-dark',
+      theme: currentTheme,
       minimap: { enabled: true },
       fontSize: 14,
       lineNumbers: 'on',
@@ -241,12 +488,43 @@ export function createMonacoManager(options: MonacoManagerOptions) {
     editorInstance = newEditor
   }
 
+  let currentTheme: 'vs' | 'vs-dark' = 'vs-dark'
+
+  const getMonaco = (): typeof Monaco | null => {
+    if (typeof monaco !== 'undefined' && monaco) return monaco
+    if (typeof window !== 'undefined') {
+      const w = window as unknown as { monaco?: typeof Monaco }
+      if (w.monaco) return w.monaco
+    }
+    return null
+  }
+
+  const setTheme = (mode: 'dark' | 'light') => {
+    currentTheme = mode === 'dark' ? 'vs-dark' : 'vs'
+    const instance = getMonaco()
+    if (instance) {
+      instance.editor.setTheme(currentTheme)
+    }
+  }
+
   return {
     getEditor,
     getValue,
     initEditor,
+    setTheme,
     openTabInEditor,
     disposeTabModel,
+    mountApiInlineEditor,
+    unmountApiInlineEditor,
+    setApiInlineContent,
+    getApiInlineValue,
+    ensureApiModel,
+    disposeApiModel,
+    mountMiddlewareInlineEditor,
+    unmountMiddlewareInlineEditor,
+    getMiddlewareInlineValue,
+    ensureMiddlewareModel,
+    disposeMiddlewareModel,
     resetWorkspacePackageTypeDefinitions,
     updateWorkspacePackageTypeDefinitions,
     updateDatabaseTypeDefinitions

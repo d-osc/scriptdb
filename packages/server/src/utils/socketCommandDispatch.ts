@@ -4,6 +4,8 @@ import {
   dispatchDatabaseInfoCommand,
   type MetricsSnapshot,
 } from "./databaseInfoDispatch";
+import { dispatchApiInfoCommand } from "./apiInfoDispatch";
+import { dispatchMiddlewareInfoCommand } from "./middlewareInfoDispatch";
 import {
   sendUnknownCommandAndClose,
   type CriticalSocketCommandSender,
@@ -23,6 +25,12 @@ type ScriptCodeCommandHandler = (params: {
   sendCritical: CriticalSocketCommandSender;
 }) => Promise<boolean>;
 
+type RunApiCommandHandler = (params: {
+  object: any;
+  sendWithBackpressure: SocketCommandSender;
+  sendCritical: CriticalSocketCommandSender;
+}) => Promise<boolean>;
+
 export async function dispatchSocketCommand(params: {
   object: any;
   socket: net.Socket | tls.TLSSocket;
@@ -30,8 +38,11 @@ export async function dispatchSocketCommand(params: {
   sendCritical: CriticalSocketCommandSender;
   handleLoginCommand: LoginCommandHandler;
   handleScriptCodeCommand: ScriptCodeCommandHandler;
+  handleRunApiCommand: RunApiCommandHandler;
   secret: string;
   storage: any;
+  apisStorage: any;
+  middlewareStorage: any;
   host: string;
   port: number;
   secure: boolean;
@@ -44,8 +55,11 @@ export async function dispatchSocketCommand(params: {
     sendCritical,
     handleLoginCommand,
     handleScriptCodeCommand,
+    handleRunApiCommand,
     secret,
     storage,
+    apisStorage,
+    middlewareStorage,
     host,
     port,
     secure,
@@ -79,6 +93,18 @@ export async function dispatchSocketCommand(params: {
       }
       return false;
 
+    case "run-api":
+      if (
+        await handleRunApiCommand({
+          object,
+          sendWithBackpressure,
+          sendCritical,
+        })
+      ) {
+        return true;
+      }
+      return false;
+
     default:
       if (
         await dispatchDatabaseInfoCommand({
@@ -91,6 +117,30 @@ export async function dispatchSocketCommand(params: {
           port,
           secure,
           metrics,
+        })
+      ) {
+        return false;
+      }
+
+      if (
+        await dispatchApiInfoCommand({
+          object,
+          commandOrAction,
+          sendWithBackpressure,
+          secret,
+          apisStorage,
+        })
+      ) {
+        return false;
+      }
+
+      if (
+        await dispatchMiddlewareInfoCommand({
+          object,
+          commandOrAction,
+          sendWithBackpressure,
+          secret,
+          middlewareStorage,
         })
       ) {
         return false;

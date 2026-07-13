@@ -20,6 +20,8 @@ export async function connectToServer(params: {
   openConnectionError: OpenConnectionError
   refreshDatabases: (client: BrowserClient) => Promise<void>
   refreshWorkspaceTypes: RefreshWorkspaceTypes
+  refreshApis?: (client: BrowserClient) => Promise<void>
+  refreshMiddleware?: (client: BrowserClient) => Promise<void>
 }) {
   const {
     uri,
@@ -33,7 +35,9 @@ export async function connectToServer(params: {
     connecting,
     openConnectionError,
     refreshDatabases,
-    refreshWorkspaceTypes
+    refreshWorkspaceTypes,
+    refreshApis,
+    refreshMiddleware
   } = params
 
   try {
@@ -70,6 +74,12 @@ export async function connectToServer(params: {
     output.value = 'Connected successfully!'
     await refreshDatabases(newClient)
     await refreshWorkspaceTypes(newClient)
+    if (refreshApis) {
+      await refreshApis(newClient)
+    }
+    if (refreshMiddleware) {
+      await refreshMiddleware(newClient)
+    }
   } catch (error: any) {
     output.value = `Connection failed: ${error.message}`
     openConnectionError(error.message)

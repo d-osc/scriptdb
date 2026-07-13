@@ -143,12 +143,26 @@ export async function server(): Promise<void> {
   // Ensure the configured folder exists and is a directory
   const baseDir: string = path.resolve(basePath, String(config.folder || "databases")); // โฟลเดอร์ที่อนุญาต
   const pluginDir: string = path.resolve(basePath, "plugins"); // โฟลเดอร์ที่อนุญาตสำหรับปลั๊กอิน
+  const apisDir: string = path.resolve(basePath, "apis"); // โฟลเดอร์เก็บ API definitions
+  const middlewareDir: string = path.resolve(basePath, "middleware"); // โฟลเดอร์เก็บ middleware definitions
   try {
     if (!fs.existsSync(baseDir)) {
       fs.mkdirSync(baseDir, { recursive: true });
       console.log(`Created folder for databases at ${baseDir}`);
     } else if (!fs.statSync(baseDir).isDirectory()) {
       exitWithError(`Configured folder exists but is not a directory: ${baseDir}`);
+    }
+    if (!fs.existsSync(apisDir)) {
+      fs.mkdirSync(apisDir, { recursive: true });
+      console.log(`Created folder for APIs at ${apisDir}`);
+    } else if (!fs.statSync(apisDir).isDirectory()) {
+      exitWithError(`Configured folder exists but is not a directory: ${apisDir}`);
+    }
+    if (!fs.existsSync(middlewareDir)) {
+      fs.mkdirSync(middlewareDir, { recursive: true });
+      console.log(`Created folder for middleware at ${middlewareDir}`);
+    } else if (!fs.statSync(middlewareDir).isDirectory()) {
+      exitWithError(`Configured folder exists but is not a directory: ${middlewareDir}`);
     }
   } catch (err) {
     exitWithError("Failed to ensure database folder exists", err);
@@ -173,10 +187,20 @@ export async function server(): Promise<void> {
 
   // Initialize Storage with git at basePath (not baseDir)
   let storage: Storage | null = null;
+  let apisStorage: Storage | null = null;
+  let middlewareStorage: Storage | null = null;
   try {
     storage = new Storage(baseDir, basePath); // Pass basePath as gitRoot
     await storage.initialize();
     console.log(`Storage initialized at ${baseDir} (git at ${basePath})`);
+
+    apisStorage = new Storage(apisDir, basePath);
+    await apisStorage.initialize();
+    console.log(`APIs storage initialized at ${apisDir} (git at ${basePath})`);
+
+    middlewareStorage = new Storage(middlewareDir, basePath);
+    await middlewareStorage.initialize();
+    console.log(`Middleware storage initialized at ${middlewareDir} (git at ${basePath})`);
   } catch (err) {
     exitWithError("Failed to initialize Storage", err);
   }
@@ -184,6 +208,12 @@ export async function server(): Promise<void> {
   // Ensure storage was initialized
   if (!storage) {
     exitWithError("Storage was not initialized");
+  }
+  if (!apisStorage) {
+    exitWithError("APIs storage was not initialized");
+  }
+  if (!middlewareStorage) {
+    exitWithError("Middleware storage was not initialized");
   }
 
   let scriptDBServer: any;
@@ -194,6 +224,8 @@ export async function server(): Promise<void> {
       users: config.users,
       vm: vm,
       storage: storage,
+      apisStorage: apisStorage,
+      middlewareStorage: middlewareStorage,
     });
     if (typeof scriptDBServer.start !== "function") {
       exitWithError("Protocal.start is not a function");

@@ -195,11 +195,24 @@ export async function setupDir() {
     const servicesDir = path.join(scriptdbDir, "services");
     const clientsDir = path.join(scriptdbDir, "clients");
     const binDir = path.join(scriptdbDir, "bin");
+    const apisDir = path.join(scriptdbDir, "apis");
+    const middlewareDir = path.join(scriptdbDir, "middleware");
     const configFile = path.join(scriptdbDir, "config.json");
     const gitignoreFile = path.join(scriptdbDir, ".gitignore");
     const packageJsonFile = path.join(scriptdbDir, "package.json");
     const tsconfigFile = path.join(scriptdbDir, "tsconfig.json");
     const ecosystemFile = path.join(scriptdbDir, "ecosystem.config.js");
+
+    // Always ensure the apis directory exists (added after initial setup logic);
+    // older installs won't have it but isFullySetup check would otherwise short-circuit.
+    if (fs.existsSync(scriptdbDir) && !fs.existsSync(apisDir)) {
+        fs.mkdirSync(apisDir, { recursive: true });
+    }
+
+    // Same defensive mkdir for middleware (added when middleware feature landed).
+    if (fs.existsSync(scriptdbDir) && !fs.existsSync(middlewareDir)) {
+        fs.mkdirSync(middlewareDir, { recursive: true });
+    }
 
     // Check if all required files and directories exist
     const isFullySetup = fs.existsSync(scriptdbDir) &&
@@ -207,6 +220,7 @@ export async function setupDir() {
         fs.existsSync(servicesDir) &&
         fs.existsSync(clientsDir) &&
         fs.existsSync(binDir) &&
+        fs.existsSync(apisDir) &&
         fs.existsSync(configFile) &&
         fs.existsSync(gitignoreFile) &&
         fs.existsSync(packageJsonFile) &&
@@ -226,6 +240,7 @@ export async function setupDir() {
         fs.mkdirSync(servicesDir, { recursive: true });
         fs.mkdirSync(clientsDir, { recursive: true });
         fs.mkdirSync(binDir, { recursive: true });
+        fs.mkdirSync(apisDir, { recursive: true });
         fs.writeFileSync(configFile, JSON.stringify(configDefault, null, 2), "utf8");
         fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
         fs.writeFileSync(packageJsonFile, pkgData, "utf8");
@@ -250,6 +265,10 @@ export async function setupDir() {
 
         if (!fs.existsSync(binDir)) {
             fs.mkdirSync(binDir, { recursive: true });
+        }
+
+        if (!fs.existsSync(apisDir)) {
+            fs.mkdirSync(apisDir, { recursive: true });
         }
 
         // Ensure all required files exist

@@ -5,7 +5,7 @@ const css = new CreateStyle()
 
 // Global styles
 css.add({
-  // Root variables
+  // Root variables — dark theme defaults
   ':root': {
     fontFamily: 'Inter, system-ui, Avenir, Helvetica, Arial, sans-serif',
     lineHeight: 1.5,
@@ -15,7 +15,96 @@ css.add({
     fontSynthesis: 'none',
     textRendering: 'optimizeLegibility',
     WebkitFontSmoothing: 'antialiased',
-    MozOsxFontSmoothing: 'grayscale'
+    MozOsxFontSmoothing: 'grayscale',
+    // Theme tokens
+    '--bg-app': '#242424',
+    '--bg-panel': '#1a1a1a',
+    '--bg-panel-inset': '#2a2a2a',
+    '--bg-editor': '#1e1e1e',
+    '--bg-header': '#1a1a1a',
+    '--bg-hover': '#2a2a2a',
+    '--bg-editor-header': '#2d2d30',
+    '--bg-tab': '#202124',
+    '--bg-tab-hover': '#292a2d',
+    '--bg-tab-active': '#1e1e1e',
+    '--text-tab': 'rgba(255, 255, 255, 0.5)',
+    '--text-tab-hover': 'rgba(255, 255, 255, 0.85)',
+    '--text-tab-active': '#ffffff',
+    '--border-subtle': '#333',
+    '--border-strong': '#454545',
+    '--text-primary': 'rgba(255, 255, 255, 0.87)',
+    '--text-muted': 'rgba(255, 255, 255, 0.6)',
+    '--text-faint': 'rgba(255, 255, 255, 0.4)',
+    '--text-on-accent': '#ffffff',
+    '--accent': '#007acc',
+    '--accent-hover': '#1177bb',
+    '--success': '#4caf50',
+    '--success-hover': '#66bb6a',
+    '--danger': '#f44336',
+    '--danger-hover': '#da190b',
+    '--warning': '#ff9800',
+    '--bg-input': '#3c3c3c',
+    '--bg-badge': '#2a2a2a',
+    '--bg-overlay': 'rgba(0, 0, 0, 0.75)',
+    '--shadow-modal': '0 8px 32px rgba(0, 0, 0, 0.4)',
+    '--shadow-overlay': 'rgba(0, 0, 0, 0.5)',
+    // Syntax highlight (tree view)
+    '--syntax-text': '#d4d4d4',
+    '--syntax-key': '#9cdcfe',
+    '--syntax-string': '#ce9178',
+    '--syntax-number': '#b5cea8',
+    '--syntax-boolean': '#569cd6',
+    '--syntax-null': '#569cd6',
+    '--syntax-bracket': '#ffd700',
+    '--syntax-preview': '#808080',
+    '--syntax-prompt': '#4caf50'
+  },
+
+  // Light theme overrides
+  '[data-theme="light"]': {
+    color: 'rgba(0, 0, 0, 0.87)',
+    backgroundColor: '#f8f9fa',
+    '--bg-app': '#f8f9fa',
+    '--bg-panel': '#ffffff',
+    '--bg-panel-inset': '#f0f2f5',
+    '--bg-editor': '#ffffff',
+    '--bg-header': '#fbfbfb',
+    '--bg-hover': '#eaecef',
+    '--bg-editor-header': '#ececee',
+    '--bg-tab': '#e8eaed',
+    '--bg-tab-hover': '#dadce0',
+    '--bg-tab-active': '#ffffff',
+    '--text-tab': 'rgba(0, 0, 0, 0.55)',
+    '--text-tab-hover': 'rgba(0, 0, 0, 0.85)',
+    '--text-tab-active': '#000000',
+    '--border-subtle': '#e0e2e6',
+    '--border-strong': '#c4c7cc',
+    '--text-primary': 'rgba(0, 0, 0, 0.87)',
+    '--text-muted': 'rgba(0, 0, 0, 0.6)',
+    '--text-faint': 'rgba(0, 0, 0, 0.4)',
+    '--text-on-accent': '#ffffff',
+    '--accent': '#0078d4',
+    '--accent-hover': '#106ebe',
+    '--success': '#107c10',
+    '--success-hover': '#0e6e0e',
+    '--danger': '#d13438',
+    '--danger-hover': '#a4262c',
+    '--warning': '#ca5010',
+    '--bg-input': '#ffffff',
+    '--bg-badge': '#f0f2f5',
+    '--bg-overlay': 'rgba(0, 0, 0, 0.45)',
+    '--shadow-modal': '0 8px 32px rgba(0, 0, 0, 0.12)',
+    '--shadow-overlay': 'rgba(0, 0, 0, 0.25)',
+    // Syntax highlight (light variant — VS Code Light+)
+    '--syntax-text': '#1e1e1e',
+    '--syntax-key': '#0451a5',
+    '--syntax-string': '#a31515',
+    '--syntax-number': '#098658',
+    '--syntax-boolean': '#0000ff',
+    '--syntax-null': '#0000ff',
+    '--syntax-bracket': '#1e1e1e',
+    '--syntax-preview': '#6a9955',
+    '--syntax-prompt': '#107c10'
   },
 
   // Global reset
@@ -32,8 +121,8 @@ css.add({
     width: '100%',
     height: '100%',
     overflow: 'hidden',
-    backgroundColor: '#242424',
-    color: 'rgba(255, 255, 255, 0.87)'
+    backgroundColor: 'var(--bg-app)',
+    color: 'var(--text-primary)'
   },
 
   'body': {
@@ -47,7 +136,7 @@ css.add({
     width: '100%',
     height: '100vh',
     overflow: 'hidden',
-    backgroundColor: '#242424',
+    backgroundColor: 'var(--bg-app)',
     display: 'flex',
     flexDirection: 'column'
   },
@@ -120,13 +209,13 @@ css.add({
   },
 
   '.connection-modal': {
-    backgroundColor: '#252526',
+    backgroundColor: 'var(--bg-panel)',
     borderRadius: '8px',
     padding: '2rem',
     maxWidth: '480px',
     width: '90%',
-    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
-    border: '1px solid #3c3c3c'
+    boxShadow: 'var(--shadow-modal)',
+    border: '1px solid var(--border-subtle)'
   },
 
   '.modal-header': {
@@ -138,11 +227,11 @@ css.add({
     fontSize: '1.5rem',
     marginBottom: '0.5rem',
     fontWeight: 500,
-    color: '#ffffff'
+    color: 'var(--text-primary)'
   },
 
   '.modal-header p': {
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'var(--text-muted)',
     fontSize: '0.875rem',
     margin: 0
   },
@@ -162,26 +251,26 @@ css.add({
   '.form-section label': {
     fontWeight: 400,
     fontSize: '0.813rem',
-    color: 'rgba(255, 255, 255, 0.7)'
+    color: 'var(--text-muted)'
   },
 
   '.form-section input[type="text"], .form-section input[type="password"], .form-section input[type="number"]': {
     padding: '0.5rem 0.75rem',
     fontSize: '0.875rem',
     borderRadius: '4px',
-    backgroundColor: '#3c3c3c',
-    border: '1px solid #3c3c3c',
-    color: '#ffffff',
+    backgroundColor: 'var(--bg-input)',
+    border: '1px solid var(--border-strong)',
+    color: 'var(--text-primary)',
     outline: 'none',
     transition: 'border-color 0.15s'
   },
 
   '.form-section input[type="text"]:focus, .form-section input[type="password"]:focus, .form-section input[type="number"]:focus': {
-    borderColor: '#007acc'
+    borderColor: 'var(--accent)'
   },
 
   '.form-section input[type="text"]::placeholder, .form-section input[type="password"]::placeholder, .form-section input[type="number"]::placeholder': {
-    color: 'rgba(255, 255, 255, 0.4)'
+    color: 'var(--text-faint)'
   },
 
   '.form-section .checkbox-label': {
@@ -191,7 +280,7 @@ css.add({
     cursor: 'pointer',
     fontWeight: 400,
     fontSize: '0.875rem',
-    color: 'rgba(255, 255, 255, 0.85)',
+    color: 'var(--text-primary)',
     userSelect: 'none'
   },
 
@@ -222,8 +311,8 @@ css.add({
   '.btn-primary': {
     width: '100%',
     padding: '0.625rem 1rem',
-    backgroundColor: '#0e639c',
-    color: '#ffffff',
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)',
     border: 'none',
     borderRadius: '4px',
     fontSize: '0.875rem',
@@ -233,12 +322,12 @@ css.add({
   },
 
   '.btn-primary:hover:not(:disabled)': {
-    backgroundColor: '#1177bb'
+    backgroundColor: 'var(--accent-hover)'
   },
 
   '.btn-primary:disabled': {
-    backgroundColor: '#3c3c3c',
-    color: 'rgba(255, 255, 255, 0.5)',
+    backgroundColor: 'var(--bg-input)',
+    color: 'var(--text-faint)',
     cursor: 'not-allowed'
   },
 
@@ -248,8 +337,8 @@ css.add({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '1rem 1.5rem',
-    backgroundColor: '#1a1a1a',
-    borderBottom: '1px solid #333'
+    backgroundColor: 'var(--bg-header)',
+    borderBottom: '1px solid var(--border-subtle)'
   },
 
   '.header-left': {
@@ -268,12 +357,12 @@ css.add({
     display: 'inline-flex',
     alignItems: 'center',
     padding: '0.25rem 0.5rem',
-    backgroundColor: '#2a2a2a',
+    backgroundColor: 'var(--bg-badge)',
     borderRadius: '4px',
     fontSize: '0.75rem',
-    color: '#4caf50',
+    color: 'var(--success)',
     fontWeight: 600,
-    border: '1px solid #333'
+    border: '1px solid var(--border-subtle)'
   },
 
   '.header-center': {
@@ -287,10 +376,10 @@ css.add({
     display: 'inline-flex',
     alignItems: 'center',
     padding: '0.35rem 0.75rem',
-    backgroundColor: '#2a2a2a',
+    backgroundColor: 'var(--bg-badge)',
     borderRadius: '4px',
     fontSize: '0.9rem',
-    color: 'rgba(255, 255, 255, 0.7)'
+    color: 'var(--text-muted)'
   },
 
   '.header-right': {
@@ -303,8 +392,8 @@ css.add({
 
   '.disconnect-btn': {
     padding: '0.5rem 1rem',
-    backgroundColor: '#f44336',
-    color: 'white',
+    backgroundColor: 'var(--danger)',
+    color: 'var(--text-on-accent)',
     border: 'none',
     borderRadius: '4px',
     cursor: 'pointer',
@@ -313,7 +402,7 @@ css.add({
   },
 
   '.disconnect-btn:hover': {
-    backgroundColor: '#da190b'
+    backgroundColor: 'var(--danger-hover)'
   },
 
   // Main Content
@@ -325,8 +414,8 @@ css.add({
 
   '.sidebar': {
     width: '250px',
-    backgroundColor: '#1a1a1a',
-    borderRight: '1px solid #333',
+    backgroundColor: 'var(--bg-panel)',
+    borderRight: '1px solid var(--border-subtle)',
     display: 'flex',
     flexDirection: 'column'
   },
@@ -336,7 +425,7 @@ css.add({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '1rem',
-    borderBottom: '1px solid #333'
+    borderBottom: '1px solid var(--border-subtle)'
   },
 
   '.sidebar-header h3': {
@@ -349,7 +438,7 @@ css.add({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    color: '#4caf50',
+    color: 'var(--success)',
     backgroundColor: 'transparent',
     border: 'none',
     borderRadius: '4px',
@@ -359,7 +448,7 @@ css.add({
 
   '.sidebar-header button:hover': {
     backgroundColor: 'rgba(76, 175, 80, 0.1)',
-    color: '#66bb6a'
+    color: 'var(--success-hover)'
   },
 
   '.sidebar-search': {
@@ -369,20 +458,20 @@ css.add({
   '.search-input': {
     width: '100%',
     padding: '0.5rem',
-    backgroundColor: '#1a1a1a',
-    border: '1px solid #333',
+    backgroundColor: 'var(--bg-app)',
+    border: '1px solid var(--border-subtle)',
     borderRadius: '4px',
-    color: 'rgba(255, 255, 255, 0.87)',
+    color: 'var(--text-primary)',
     fontSize: '0.875rem'
   },
 
   '.search-input:focus': {
     outline: 'none',
-    borderColor: '#646cff'
+    borderColor: 'var(--accent)'
   },
 
   '.search-input::placeholder': {
-    color: 'rgba(255, 255, 255, 0.4)'
+    color: 'var(--text-faint)'
   },
 
   '.database-tree': {
@@ -396,16 +485,16 @@ css.add({
   },
 
   '.database-tree::-webkit-scrollbar-track': {
-    background: '#1a1a1a'
+    background: 'var(--bg-panel)'
   },
 
   '.database-tree::-webkit-scrollbar-thumb': {
-    background: '#4a4a4a',
+    background: 'var(--border-strong)',
     borderRadius: '4px'
   },
 
   '.database-tree::-webkit-scrollbar-thumb:hover': {
-    background: '#5a5a5a'
+    background: 'var(--text-muted)'
   },
 
   '.server-group-header': {
@@ -416,26 +505,26 @@ css.add({
     borderRadius: '4px',
     cursor: 'pointer',
     userSelect: 'none',
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    backgroundColor: 'var(--bg-hover)',
     marginBottom: '0.5rem',
     transition: 'background-color 0.2s'
   },
 
   '.server-group-header:hover': {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)'
+    backgroundColor: 'var(--bg-panel-inset)'
   },
 
   '.server-name': {
     flex: 1,
     fontSize: '0.9rem',
     fontWeight: 600,
-    color: '#4fc3f7'
+    color: 'var(--accent)'
   },
 
   '.db-count': {
     fontSize: '0.75rem',
-    color: 'rgba(255, 255, 255, 0.5)',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
+    color: 'var(--text-muted)',
+    backgroundColor: 'var(--bg-panel-inset)',
     padding: '0.125rem 0.5rem',
     borderRadius: '10px'
   },
@@ -463,17 +552,17 @@ css.add({
   },
 
   '.db-item:hover': {
-    backgroundColor: '#2a2a2a'
+    backgroundColor: 'var(--bg-hover)'
   },
 
   '.db-item.active': {
-    backgroundColor: '#333'
+    backgroundColor: 'var(--bg-panel-inset)'
   },
 
   '.db-expand-icon': {
     width: '12px',
     fontSize: '0.7rem',
-    color: '#888',
+    color: 'var(--text-muted)',
     cursor: 'pointer',
     display: 'inline-flex',
     alignItems: 'center',
@@ -486,7 +575,7 @@ css.add({
   },
 
   '.highlight': {
-    color: '#4fc3f7',
+    color: 'var(--accent)',
     fontWeight: 600
   },
 
@@ -508,18 +597,18 @@ css.add({
     cursor: 'pointer',
     display: 'flex',
     alignItems: 'center',
-    color: '#888',
+    color: 'var(--text-muted)',
     borderRadius: '3px',
     transition: 'all 0.2s'
   },
 
   '.db-actions button:first-child:hover': {
-    color: '#4caf50',
+    color: 'var(--success)',
     backgroundColor: 'rgba(76, 175, 80, 0.1)'
   },
 
   '.db-actions button:last-child:hover': {
-    color: '#f44336',
+    color: 'var(--danger)',
     backgroundColor: 'rgba(244, 67, 54, 0.1)'
   },
 
@@ -528,7 +617,7 @@ css.add({
     paddingTop: '0.25rem',
     paddingBottom: '0.5rem',
     fontSize: '0.8rem',
-    color: 'rgba(255, 255, 255, 0.6)'
+    color: 'var(--text-muted)'
   },
 
   '.db-detail-item': {
@@ -539,15 +628,15 @@ css.add({
   },
 
   '.db-detail-item:hover': {
-    backgroundColor: 'rgba(255, 255, 255, 0.03)'
+    backgroundColor: 'var(--bg-hover)'
   },
 
   '.db-detail-label': {
-    color: 'rgba(255, 255, 255, 0.5)'
+    color: 'var(--text-faint)'
   },
 
   '.db-detail-value': {
-    color: '#9cdcfe',
+    color: 'var(--accent)',
     fontWeight: 500
   },
 
@@ -559,12 +648,20 @@ css.add({
     overflow: 'hidden'
   },
 
+  '.editor-column': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    minWidth: 0
+  },
+
   '.editor-header': {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    backgroundColor: '#2d2d30',
-    borderBottom: '1px solid #252526',
+    backgroundColor: 'var(--bg-editor-header)',
+    borderBottom: '1px solid var(--border-subtle)',
     height: '37px',
     paddingTop: '4px'
   },
@@ -597,12 +694,12 @@ css.add({
     alignItems: 'center',
     gap: '8px',
     padding: '0 16px',
-    background: '#202124',
+    background: 'var(--bg-tab)',
     border: 'none',
     cursor: 'pointer',
     whiteSpace: 'nowrap',
     transition: 'all 0.08s ease',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--text-tab)',
     fontSize: '13px',
     position: 'relative',
     height: '32px',
@@ -621,7 +718,7 @@ css.add({
     height: '8px',
     background: 'transparent',
     borderBottomRightRadius: '8px',
-    boxShadow: '4px 0 0 0 #202124',
+    boxShadow: '4px 0 0 0 var(--bg-tab)',
     display: 'none'
   },
 
@@ -634,18 +731,18 @@ css.add({
     height: '8px',
     background: 'transparent',
     borderBottomLeftRadius: '8px',
-    boxShadow: '-4px 0 0 0 #202124',
+    boxShadow: '-4px 0 0 0 var(--bg-tab)',
     display: 'none'
   },
 
   '.editor-tab:hover': {
-    background: '#292a2d',
-    color: 'rgba(255, 255, 255, 0.8)'
+    background: 'var(--bg-tab-hover)',
+    color: 'var(--text-tab-hover)'
   },
 
   '.editor-tab.active': {
-    background: '#1e1e1e',
-    color: '#ffffff',
+    background: 'var(--bg-tab-active)',
+    color: 'var(--text-tab-active)',
     zIndex: 1
   },
 
@@ -655,11 +752,11 @@ css.add({
 
   '.editor-tab.active::before, .editor-tab.active::after': {
     display: 'block',
-    boxShadow: '4px 0 0 0 #1e1e1e'
+    boxShadow: '4px 0 0 0 var(--bg-tab-active)'
   },
 
   '.editor-tab.active::after': {
-    boxShadow: '-4px 0 0 0 #1e1e1e'
+    boxShadow: '-4px 0 0 0 var(--bg-tab-active)'
   },
 
   '.tab-label': {
@@ -678,23 +775,23 @@ css.add({
     width: '16px',
     height: '16px',
     padding: 0,
-    background: '#0e639c',
+    background: 'var(--accent)',
     border: 'none',
     borderRadius: '2px',
     cursor: 'pointer',
     transition: 'all 0.08s ease',
-    color: 'white',
+    color: 'var(--text-on-accent)',
     flexShrink: 0
   },
 
   '.tab-execute-btn:hover:not(:disabled)': {
-    background: '#1177bb'
+    background: 'var(--accent-hover)'
   },
 
   '.tab-execute-btn:disabled': {
     opacity: 0.3,
     cursor: 'not-allowed',
-    background: '#3a3a3a'
+    background: 'var(--border-strong)'
   },
 
   '.tab-close': {
@@ -719,7 +816,7 @@ css.add({
   },
 
   '.tab-close:hover': {
-    background: 'rgba(255, 255, 255, 0.15)'
+    background: 'var(--bg-hover)'
   },
 
   '.new-tab-btn': {
@@ -733,7 +830,7 @@ css.add({
     border: 'none',
     borderRadius: '4px',
     cursor: 'pointer',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--text-muted)',
     transition: 'all 0.08s ease',
     flexShrink: 0,
     marginLeft: '4px',
@@ -741,8 +838,8 @@ css.add({
   },
 
   '.new-tab-btn:hover': {
-    background: 'rgba(255, 255, 255, 0.08)',
-    color: 'rgba(255, 255, 255, 0.9)'
+    background: 'var(--bg-hover)',
+    color: 'var(--text-primary)'
   },
 
   '.editor': {
@@ -774,7 +871,7 @@ css.add({
     display: 'flex',
     flexDirection: 'column',
     overflow: 'hidden',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: 'var(--bg-editor)',
     position: 'relative'
   },
 
@@ -856,8 +953,8 @@ css.add({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '0.15rem 0.5rem',
-    backgroundColor: '#252526',
-    borderTop: '1px solid #333',
+    backgroundColor: 'var(--bg-editor-header)',
+    borderTop: '1px solid var(--border-subtle)',
     minHeight: '20px',
     gap: '1rem',
     zIndex: 100
@@ -886,17 +983,17 @@ css.add({
 
   '.recently-closed-label': {
     fontSize: '0.6rem',
-    color: 'rgba(255, 255, 255, 0.4)',
+    color: 'var(--text-faint)',
     whiteSpace: 'nowrap'
   },
 
   '.recently-closed-tab': {
     padding: '0.05rem 0.35rem',
     fontSize: '0.6rem',
-    backgroundColor: '#1a1a1a',
-    border: '1px solid #2a2a2a',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
     borderRadius: '2px',
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'var(--text-muted)',
     cursor: 'pointer',
     transition: 'all 0.15s',
     whiteSpace: 'nowrap',
@@ -904,18 +1001,18 @@ css.add({
   },
 
   '.recently-closed-tab:hover': {
-    backgroundColor: '#2a2a2a',
-    borderColor: '#3a3a3a',
-    color: '#ffffff'
+    backgroundColor: 'var(--bg-hover)',
+    borderColor: 'var(--border-strong)',
+    color: 'var(--text-primary)'
   },
 
   '.bottom-bar-btn': {
     padding: '0.1rem 0.4rem',
     fontSize: '0.65rem',
-    backgroundColor: '#1a1a1a',
-    border: '1px solid #3a3a3a',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-strong)',
     borderRadius: '2px',
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'var(--text-muted)',
     cursor: 'pointer',
     transition: 'all 0.15s',
     whiteSpace: 'nowrap',
@@ -923,15 +1020,15 @@ css.add({
   },
 
   '.bottom-bar-btn:hover': {
-    backgroundColor: '#2a2a2a',
-    borderColor: '#4a4a4a',
-    color: 'rgba(255, 255, 255, 0.9)'
+    backgroundColor: 'var(--bg-hover)',
+    borderColor: 'var(--accent)',
+    color: 'var(--text-primary)'
   },
 
   '.bottom-bar-btn.active': {
-    backgroundColor: '#264f78',
-    borderColor: '#264f78',
-    color: '#ffffff'
+    backgroundColor: 'var(--accent)',
+    borderColor: 'var(--accent)',
+    color: 'var(--text-on-accent)'
   },
 
   '.bottom-bar-btn.icon-only': {
@@ -946,19 +1043,17 @@ css.add({
 
   // Output Panel
   '.output-panel': {
-    position: 'fixed',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    borderTop: '1px solid #333',
+    flexShrink: 0,
+    borderTop: '1px solid var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel)',
     display: 'flex',
     flexDirection: 'column',
-    zIndex: 50
+    overflow: 'hidden'
   },
 
   '.resize-bar': {
-    position: 'absolute',
-    top: '-2px',
+    position: 'relative',
+    top: '0',
     left: 0,
     right: 0,
     height: '6px',
@@ -970,13 +1065,15 @@ css.add({
   },
 
   '.resize-bar:hover': {
-    backgroundColor: 'rgba(14, 99, 156, 0.5)',
+    backgroundColor: 'var(--accent)',
+    opacity: 0.5,
     height: '6px',
     top: '-3px'
   },
 
   '.resize-bar:active': {
-    backgroundColor: '#0e639c'
+    backgroundColor: 'var(--accent)',
+    opacity: 0.9
   },
 
   '.output-header': {
@@ -984,8 +1081,8 @@ css.add({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: '0.25rem 0.75rem',
-    backgroundColor: '#252526',
-    borderBottom: '1px solid #333',
+    backgroundColor: 'var(--bg-editor-header)',
+    borderBottom: '1px solid var(--border-subtle)',
     minHeight: '28px'
   },
 
@@ -1005,7 +1102,7 @@ css.add({
     backgroundColor: 'transparent',
     border: '1px solid transparent',
     borderRadius: '3px 3px 0 0',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--text-muted)',
     cursor: 'pointer',
     fontSize: '0.7rem',
     transition: 'all 0.15s',
@@ -1013,22 +1110,22 @@ css.add({
   },
 
   '.output-tab:hover': {
-    color: 'rgba(255, 255, 255, 0.8)',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)'
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)'
   },
 
   '.output-tab.active': {
-    color: '#ffffff',
-    backgroundColor: '#1e1e1e',
-    borderColor: '#3a3a3a'
+    color: 'var(--text-tab-active)',
+    backgroundColor: 'var(--bg-tab-active)',
+    borderColor: 'var(--border-strong)'
   },
 
   '.clear-shell-btn': {
     padding: '0.15rem 0.5rem',
-    backgroundColor: '#2a2a2a',
-    border: '1px solid #3a3a3a',
+    backgroundColor: 'var(--bg-badge)',
+    border: '1px solid var(--border-strong)',
     borderRadius: '2px',
-    color: 'rgba(255, 255, 255, 0.6)',
+    color: 'var(--text-muted)',
     cursor: 'pointer',
     fontSize: '0.65rem',
     transition: 'all 0.15s',
@@ -1036,8 +1133,8 @@ css.add({
   },
 
   '.clear-shell-btn:hover': {
-    backgroundColor: '#3a3a3a',
-    color: '#ffffff'
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-primary)'
   },
 
   '.toggle-output-btn': {
@@ -1050,7 +1147,7 @@ css.add({
     backgroundColor: 'transparent',
     border: 'none',
     borderRadius: '2px',
-    color: 'rgba(255, 255, 255, 0.5)',
+    color: 'var(--text-muted)',
     cursor: 'pointer',
     fontSize: '1rem',
     lineHeight: 1,
@@ -1058,8 +1155,8 @@ css.add({
   },
 
   '.toggle-output-btn:hover': {
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-    color: '#ffffff'
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-primary)'
   },
 
   '.output': {
@@ -1068,8 +1165,8 @@ css.add({
     overflow: 'auto',
     fontFamily: "'Courier New', monospace",
     fontSize: '0.9rem',
-    backgroundColor: '#0a0a0a',
-    color: '#0f0',
+    backgroundColor: 'var(--bg-editor)',
+    color: 'var(--syntax-prompt)',
     whiteSpace: 'pre-wrap',
     wordWrap: 'break-word',
     margin: 0
@@ -1080,7 +1177,7 @@ css.add({
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: 'var(--bg-editor)',
     overflow: 'hidden'
   },
 
@@ -1097,14 +1194,14 @@ css.add({
   },
 
   '.shell-command': {
-    color: '#4caf50',
+    color: 'var(--syntax-prompt)',
     marginBottom: '0.25rem',
     fontWeight: 600
   },
 
   '.shell-output': {
-    color: 'rgba(255, 255, 255, 0.9)',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-panel-inset)',
     padding: '0.5rem',
     borderRadius: '4px',
     marginLeft: '1rem',
@@ -1118,7 +1215,7 @@ css.add({
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: 'var(--bg-editor)',
     overflow: 'hidden'
   },
 
@@ -1127,7 +1224,7 @@ css.add({
     flex: 1,
     display: 'flex',
     flexDirection: 'column',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: 'var(--bg-editor)',
     overflow: 'auto',
     maxHeight: '100%'
   },
@@ -1144,10 +1241,10 @@ css.add({
   '.console-select': {
     padding: '0.15rem 0.5rem',
     fontSize: '0.65rem',
-    backgroundColor: '#2a2a2a',
-    border: '1px solid #3a3a3a',
+    backgroundColor: 'var(--bg-hover)',
+    border: '1px solid var(--border-strong)',
     borderRadius: '2px',
-    color: 'rgba(255, 255, 255, 0.8)',
+    color: 'var(--text-primary)',
     minWidth: '80px',
     lineHeight: 1.3
   },
@@ -1192,11 +1289,11 @@ css.add({
   },
 
   '.console-log-header:hover': {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)'
+    backgroundColor: 'var(--bg-hover)'
   },
 
   '.console-expand-icon': {
-    color: '#888',
+    color: 'var(--text-muted)',
     fontSize: '0.6rem',
     display: 'inline-flex',
     alignItems: 'center',
@@ -1205,11 +1302,11 @@ css.add({
 
   '.console-log-type': {
     fontWeight: 600,
-    color: '#aaa'
+    color: 'var(--text-muted)'
   },
 
   '.console-log-time': {
-    color: '#666',
+    color: 'var(--text-faint)',
     fontSize: '0.65rem'
   },
 
@@ -1222,11 +1319,11 @@ css.add({
   '.console-log-item': {
     margin: 0,
     padding: '0.25rem 0.5rem',
-    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+    backgroundColor: 'var(--bg-panel-inset)',
     borderRadius: '2px',
     whiteSpace: 'pre-wrap',
     wordWrap: 'break-word',
-    color: 'rgba(255, 255, 255, 0.85)',
+    color: 'var(--text-primary)',
     fontSize: '0.75rem',
     lineHeight: 1.4
   },
@@ -1247,11 +1344,11 @@ css.add({
   },
 
   '.console-object-header:hover': {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)'
+    backgroundColor: 'var(--bg-hover)'
   },
 
   '.console-object-preview': {
-    color: '#9cdcfe',
+    color: 'var(--accent)',
     fontSize: '0.75rem',
     fontStyle: 'italic'
   },
@@ -1262,7 +1359,7 @@ css.add({
     fontSize: '0.8rem',
     lineHeight: '1.5',
     padding: '0.5rem',
-    color: '#d4d4d4',
+    color: 'var(--syntax-text)',
     userSelect: 'text',
     overflowY: 'auto',
     overflowX: 'auto',
@@ -1279,24 +1376,24 @@ css.add({
   },
 
   '.tree-node:hover': {
-    backgroundColor: 'rgba(255, 255, 255, 0.05)'
+    backgroundColor: 'var(--bg-hover)'
   },
 
   '.tree-expand-icon': {
     width: '12px',
-    color: '#cccccc',
+    color: 'var(--text-muted)',
     fontSize: '0.7rem',
     display: 'inline-block',
     textAlign: 'center'
   },
 
   '.tree-bracket': {
-    color: '#ffd700',
+    color: 'var(--syntax-bracket)',
     fontWeight: 'bold'
   },
 
   '.tree-preview': {
-    color: '#808080',
+    color: 'var(--syntax-preview)',
     fontStyle: 'italic',
     fontSize: '0.75rem',
     marginLeft: '0.25rem'
@@ -1311,29 +1408,29 @@ css.add({
   },
 
   '.tree-key': {
-    color: '#9cdcfe',
+    color: 'var(--syntax-key)',
     fontWeight: '500'
   },
 
   '.tree-string': {
-    color: '#ce9178'
+    color: 'var(--syntax-string)'
   },
 
   '.tree-number': {
-    color: '#b5cea8'
+    color: 'var(--syntax-number)'
   },
 
   '.tree-boolean': {
-    color: '#569cd6'
+    color: 'var(--syntax-boolean)'
   },
 
   '.tree-null': {
-    color: '#569cd6',
+    color: 'var(--syntax-null)',
     fontStyle: 'italic'
   },
 
   '.tree-undefined': {
-    color: '#569cd6',
+    color: 'var(--syntax-null)',
     fontStyle: 'italic'
   },
 
@@ -1342,12 +1439,12 @@ css.add({
     alignItems: 'center',
     gap: '0.5rem',
     padding: '0.75rem 1rem',
-    backgroundColor: '#1a1a1a',
-    borderTop: '1px solid #333'
+    backgroundColor: 'var(--bg-panel)',
+    borderTop: '1px solid var(--border-subtle)'
   },
 
   '.shell-prompt': {
-    color: '#4caf50',
+    color: 'var(--syntax-prompt)',
     fontFamily: "'Courier New', monospace",
     fontSize: '1rem',
     fontWeight: 600
@@ -1356,17 +1453,17 @@ css.add({
   '.shell-input': {
     flex: 1,
     padding: '0.5rem',
-    backgroundColor: '#0a0a0a',
-    border: '1px solid #333',
+    backgroundColor: 'var(--bg-editor)',
+    border: '1px solid var(--border-subtle)',
     borderRadius: '4px',
-    color: '#ffffff',
+    color: 'var(--text-primary)',
     fontFamily: "'Courier New', monospace",
     fontSize: '0.9rem',
     outline: 'none'
   },
 
   '.shell-input:focus': {
-    borderColor: '#4caf50'
+    borderColor: 'var(--success)'
   },
 
   // Empty state
@@ -1374,21 +1471,21 @@ css.add({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#1a1a1a'
+    backgroundColor: 'var(--bg-panel)'
   },
 
   '.empty-state': {
-    color: 'rgba(255, 255, 255, 0.4)',
+    color: 'var(--text-faint)',
     fontSize: '1.2rem'
   },
 
   // Context Menu
   '.context-menu': {
     position: 'fixed',
-    backgroundColor: '#252526',
-    border: '1px solid #454545',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-strong)',
     borderRadius: '4px',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.5)',
+    boxShadow: 'var(--shadow-modal)',
     padding: '4px',
     zIndex: 10000,
     minWidth: '150px'
@@ -1403,7 +1500,7 @@ css.add({
     backgroundColor: 'transparent',
     border: 'none',
     borderRadius: '2px',
-    color: 'rgba(255, 255, 255, 0.9)',
+    color: 'var(--text-primary)',
     fontSize: '13px',
     cursor: 'pointer',
     transition: 'background-color 0.1s',
@@ -1411,11 +1508,11 @@ css.add({
   },
 
   '.context-menu-item:hover:not(:disabled)': {
-    backgroundColor: '#0e639c'
+    backgroundColor: 'var(--accent)'
   },
 
   '.context-menu-item:disabled': {
-    color: 'rgba(255, 255, 255, 0.3)',
+    color: 'var(--text-faint)',
     cursor: 'not-allowed'
   },
 
@@ -1425,8 +1522,1220 @@ css.add({
 
   '.context-menu-separator': {
     height: '1px',
-    backgroundColor: '#454545',
+    backgroundColor: 'var(--border-strong)',
     margin: '4px 0'
+  },
+
+  // Activity Bar (right icon sidebar)
+  '.activity-bar': {
+    width: '48px',
+    flexShrink: 0,
+    backgroundColor: 'var(--bg-panel)',
+    borderLeft: '1px solid var(--border-subtle)',
+    display: 'flex',
+    flexDirection: 'column',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '8px 0'
+  },
+
+  '.activity-bar-top, .activity-bar-bottom': {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '4px'
+  },
+
+  '.activity-item': {
+    width: '40px',
+    height: '40px',
+    padding: '0',
+    border: 'none',
+    borderRadius: '6px',
+    background: 'transparent',
+    color: 'var(--text-muted)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    cursor: 'pointer',
+    transition: 'background-color 0.15s, color 0.15s'
+  },
+
+  '.activity-item:hover': {
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-primary)',
+    borderColor: 'transparent'
+  },
+
+  '.activity-item:focus, .activity-item:focus-visible': {
+    outline: 'none',
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.activity-item.active': {
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)',
+    boxShadow: 'inset 2px 0 0 0 var(--accent)'
+  },
+
+  // Database workspace — sidebar + editor-column row (only in database view)
+  '.database-workspace': {
+    flex: 1,
+    display: 'flex',
+    overflow: 'hidden',
+    minWidth: 0
+  },
+
+  // Service workspace — sidebar + content row (mirrors database-workspace)
+  '.service-workspace': {
+    flex: 1,
+    display: 'flex',
+    overflow: 'hidden',
+    minWidth: 0
+  },
+
+  '.service-sidebar': {
+    flexShrink: 0
+  },
+
+  '.api-tree': {
+    flex: 1,
+    overflowY: 'auto',
+    overflowX: 'hidden',
+    padding: '0.5rem'
+  },
+
+  '.api-tree-empty': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '32px 16px',
+    color: 'var(--text-muted)',
+    fontSize: '0.9rem',
+    textAlign: 'center'
+  },
+
+  '.api-tree-empty-text': {
+    color: 'var(--text-muted)'
+  },
+
+  '.api-list': {
+    listStyle: 'none',
+    margin: 0,
+    padding: 0
+  },
+
+  '.api-item-wrapper': {
+    marginBottom: '0.125rem'
+  },
+
+  '.api-item': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '0.5rem',
+    padding: '0.5rem',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    color: 'var(--text-primary)',
+    transition: 'background-color 0.2s',
+    userSelect: 'none'
+  },
+
+  '.api-item:hover': {
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.api-item.active': {
+    backgroundColor: 'var(--bg-panel-inset)'
+  },
+
+  '.api-method-badge': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '52px',
+    padding: '2px 6px',
+    borderRadius: '3px',
+    fontSize: '0.7rem',
+    fontWeight: 600,
+    letterSpacing: '0.5px',
+    color: '#fff',
+    flexShrink: 0
+  },
+
+  '.method-get': { backgroundColor: '#2563eb' },
+  '.method-post': { backgroundColor: '#16a34a' },
+  '.method-put': { backgroundColor: '#ea580c' },
+  '.method-patch': { backgroundColor: '#9333ea' },
+  '.method-delete': { backgroundColor: '#dc2626' },
+
+  '.api-info': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0
+  },
+
+  '.api-path': {
+    fontSize: '0.85rem',
+    color: 'var(--text-primary)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+
+  '.api-desc': {
+    fontSize: '0.75rem',
+    color: 'var(--text-muted)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+
+  '.api-name-muted': {
+    fontSize: '0.75rem',
+    color: 'var(--text-muted)',
+    fontStyle: 'italic'
+  },
+
+  '.api-actions': {
+    display: 'flex',
+    gap: '0.25rem',
+    opacity: 0,
+    transition: 'opacity 0.15s'
+  },
+
+  '.api-item:hover .api-actions, .api-item.active .api-actions': {
+    opacity: 1
+  },
+
+  '.api-actions button': {
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+    padding: '4px',
+    borderRadius: '3px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  '.api-actions button:hover': {
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  // ===== API EDITOR =====
+  '.api-editor': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    backgroundColor: 'var(--bg-app)',
+    color: 'var(--text-primary)',
+    minWidth: 0,
+    minHeight: 0,
+    padding: '16px 20px',
+    gap: '12px'
+  },
+
+  '.api-editor-empty': {
+    padding: '0',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  '.api-empty-state': {
+    margin: 'auto',
+    textAlign: 'center',
+    color: 'var(--text-muted)',
+    padding: '64px 32px'
+  },
+
+  '.api-editor-header': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    flexShrink: 0
+  },
+
+  '.api-editor-title-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    flex: 1,
+    minWidth: 0,
+    flexWrap: 'wrap'
+  },
+
+  '.api-editor-title': {
+    fontSize: '20px',
+    margin: '0',
+    fontWeight: 600
+  },
+
+  '.api-editor-path': {
+    fontFamily: 'monospace',
+    fontSize: '0.9rem',
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-panel-inset)',
+    padding: '3px 8px',
+    borderRadius: '3px',
+    whiteSpace: 'nowrap'
+  },
+
+  '.api-editor-desc': {
+    fontSize: '0.8rem',
+    color: 'var(--text-muted)',
+    fontStyle: 'italic',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    minWidth: 0,
+    flex: '0 1 auto',
+    maxWidth: '300px'
+  },
+
+  '.api-editor-actions': {
+    display: 'flex',
+    gap: '8px',
+    flexShrink: 0
+  },
+
+  '.api-editor-tab-container': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    gap: '0'
+  },
+
+  '.api-editor-tabs': {
+    display: 'flex',
+    borderBottom: '1px solid var(--border-subtle)',
+    gap: '0',
+    flexShrink: 0
+  },
+
+  '.api-editor-tab': {
+    padding: '8px 16px',
+    background: 'transparent',
+    border: 'none',
+    cursor: 'pointer',
+    fontSize: '0.9rem',
+    color: 'var(--text-muted)',
+    borderBottom: '2px solid transparent',
+    marginBottom: '-1px',
+    fontFamily: 'inherit'
+  },
+
+  '.api-editor-tab:hover': {
+    color: 'var(--text-primary)'
+  },
+
+  '.api-editor-tab.active': {
+    color: 'var(--text-primary)',
+    borderBottom: '2px solid var(--accent)',
+    fontWeight: 500
+  },
+
+  '.api-tab-pane': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    paddingTop: '16px',
+    gap: '12px'
+  },
+
+  '.api-tab-route': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px'
+  },
+
+  '.api-tab-handler': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    minHeight: 0
+  },
+
+  '.api-handler-inline-field': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0
+  },
+
+  '.api-handler-inline-field .api-form-textarea': {
+    flex: 1,
+    minHeight: 0,
+    resize: 'none'
+  },
+
+  '.api-inline-editor-host': {
+    flex: 1,
+    minHeight: 0,
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    overflow: 'hidden',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.api-run-pane': {
+    gap: '12px'
+  },
+
+  '.api-run-toolbar': {
+    display: 'flex',
+    gap: '12px',
+    alignItems: 'center',
+    flexShrink: 0
+  },
+
+  '.api-run-toolbar-label': {
+    fontSize: '0.75rem',
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px',
+    marginRight: 'auto'
+  },
+
+  '.api-run-split': {
+    flex: 1,
+    display: 'flex',
+    gap: '16px',
+    minHeight: 0
+  },
+
+  '.api-run-col': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+    minWidth: 0,
+    minHeight: 0
+  },
+
+  '.api-run-col .api-form-textarea': {
+    flex: 1,
+    minHeight: 0,
+    resize: 'none'
+  },
+
+  '.api-run-output-body': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+    minHeight: 0,
+    overflow: 'auto',
+    padding: '12px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.api-run-output-field': {
+    flex: '0 0 auto',
+    maxHeight: '50%'
+  },
+
+  '.api-run-output-field .api-form-textarea': {
+    flex: '0 0 auto',
+    maxHeight: '100%',
+    minHeight: '80px',
+    resize: 'none'
+  },
+
+  '.api-run-placeholder': {
+    margin: 'auto',
+    textAlign: 'center',
+    color: 'var(--text-muted)',
+    fontSize: '0.85rem',
+    fontStyle: 'italic',
+    padding: '24px'
+  },
+
+  '.api-run-actions': {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'center'
+  },
+
+  '.api-run-result': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    padding: '12px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.api-run-result.error': {
+    borderColor: 'rgba(220, 38, 38, 0.5)',
+    backgroundColor: 'rgba(220, 38, 38, 0.05)'
+  },
+
+  '.api-run-meta': {
+    display: 'flex',
+    gap: '12px',
+    alignItems: 'center'
+  },
+
+  '.api-run-status': {
+    fontSize: '0.85rem',
+    fontWeight: 600,
+    padding: '2px 8px',
+    borderRadius: '3px'
+  },
+
+  '.api-run-status.ok': {
+    backgroundColor: 'rgba(22, 163, 74, 0.15)',
+    color: '#16a34a'
+  },
+
+  '.api-run-status.fail': {
+    backgroundColor: 'rgba(220, 38, 38, 0.15)',
+    color: '#dc2626'
+  },
+
+  '.api-run-logs': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    padding: '8px',
+    backgroundColor: 'var(--bg-panel-inset)',
+    borderRadius: '4px',
+    maxHeight: '200px',
+    overflow: 'auto'
+  },
+
+  '.api-run-log-entry': {
+    display: 'flex',
+    gap: '8px',
+    alignItems: 'flex-start',
+    fontSize: '0.8rem',
+    fontFamily: 'monospace'
+  },
+
+  '.api-run-log-text': {
+    margin: '0',
+    flex: '1',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word',
+    color: 'var(--text-primary)'
+  },
+
+  '.api-run-log-level-log': {
+    color: 'var(--text-muted)',
+    fontWeight: 600,
+    minWidth: '48px'
+  },
+
+  '.api-run-log-level-info': {
+    color: '#2563eb',
+    fontWeight: 600,
+    minWidth: '48px'
+  },
+
+  '.api-run-log-level-warn': {
+    color: '#ea580c',
+    fontWeight: 600,
+    minWidth: '48px'
+  },
+
+  '.api-run-log-level-error': {
+    color: '#dc2626',
+    fontWeight: 600,
+    minWidth: '48px'
+  },
+
+  '.api-run-log-level-debug': {
+    color: 'var(--text-muted)',
+    fontWeight: 600,
+    minWidth: '48px'
+  },
+
+  '.api-btn': {
+    padding: '6px 14px',
+    borderRadius: '4px',
+    fontSize: '0.85rem',
+    fontWeight: 500,
+    cursor: 'pointer',
+    border: '1px solid var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-primary)'
+  },
+
+  '.api-btn:hover': {
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.api-btn-primary': {
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    borderColor: 'var(--accent)'
+  },
+
+  '.api-btn-primary:hover': {
+    backgroundColor: 'var(--accent-hover, var(--accent))'
+  },
+
+  '.api-btn-danger': {
+    backgroundColor: 'transparent',
+    color: '#dc2626',
+    borderColor: 'rgba(220, 38, 38, 0.5)'
+  },
+
+  '.api-btn-danger:hover': {
+    backgroundColor: 'rgba(220, 38, 38, 0.1)'
+  },
+
+  '.api-error': {
+    padding: '10px 12px',
+    borderRadius: '4px',
+    backgroundColor: 'rgba(220, 38, 38, 0.1)',
+    color: '#dc2626',
+    fontSize: '0.85rem',
+    border: '1px solid rgba(220, 38, 38, 0.3)',
+    flexShrink: 0
+  },
+
+  '.api-form-row': {
+    display: 'flex',
+    gap: '12px',
+    alignItems: 'flex-start'
+  },
+
+  '.api-form-field': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    minWidth: 0
+  },
+
+  '.api-form-field-grow': {
+    flex: 1,
+    minWidth: 0
+  },
+
+  '.api-form-label': {
+    fontSize: '0.75rem',
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px'
+  },
+
+  '.api-form-input, .api-form-select': {
+    padding: '6px 8px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-primary)',
+    fontSize: '0.9rem',
+    fontFamily: 'inherit'
+  },
+
+  '.api-form-input:focus, .api-form-select:focus, .api-form-textarea:focus': {
+    outline: 'none',
+    borderColor: 'var(--accent)'
+  },
+
+  '.api-form-textarea': {
+    padding: '8px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-primary)',
+    fontSize: '0.9rem',
+    fontFamily: 'inherit',
+    resize: 'vertical',
+    width: '100%',
+    boxSizing: 'border-box'
+  },
+
+  '.api-form-code': {
+    fontFamily: 'monospace',
+    fontSize: '0.85rem',
+    minHeight: '120px'
+  },
+
+  '.api-form-schema': {
+    fontFamily: 'monospace',
+    fontSize: '0.8rem',
+    minHeight: '120px'
+  },
+
+  '.api-form-schema.invalid': {
+    borderColor: '#dc2626',
+    backgroundColor: 'rgba(220, 38, 38, 0.05)'
+  },
+
+  '.api-schemas': {
+    flex: 1,
+    display: 'flex',
+    gap: '16px',
+    minHeight: 0,
+    alignItems: 'stretch'
+  },
+
+  '.api-schemas .api-form-field': {
+    flex: 1,
+    minHeight: 0
+  },
+
+  '.api-schemas .api-form-schema': {
+    flex: 1,
+    minHeight: 0,
+    resize: 'none'
+  },
+
+  '.api-section-title': {
+    fontSize: '1rem',
+    fontWeight: 600,
+    margin: '8px 0 0 0',
+    color: 'var(--text-primary)'
+  },
+
+  '.api-handler-toggle': {
+    display: 'inline-flex',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    overflow: 'hidden',
+    alignSelf: 'flex-start',
+    flexShrink: 0
+  },
+
+  '.api-tab': {
+    padding: '6px 14px',
+    background: 'transparent',
+    border: 'none',
+    cursor: 'pointer',
+    fontSize: '0.85rem',
+    color: 'var(--text-muted)'
+  },
+
+  '.api-tab.active': {
+    backgroundColor: 'var(--accent)',
+    color: '#fff'
+  },
+
+  '.api-meta': {
+    display: 'flex',
+    gap: '16px',
+    flexWrap: 'wrap',
+    flexShrink: 0
+  },
+
+  '.api-meta-item': {
+    fontSize: '0.75rem',
+    color: 'var(--text-muted)'
+  },
+
+  '.service-content': {
+    flex: 1,
+    display: 'flex',
+    overflow: 'hidden',
+    backgroundColor: 'var(--bg-app)',
+    color: 'var(--text-primary)',
+    minWidth: 0,
+    minHeight: 0
+  },
+
+  // View wrapper — one per top-level page (Home / Database / Service / Settings).
+  // All views live in the DOM at once; inactive ones get `.hidden`.
+  '.view': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
+    minWidth: 0,
+    minHeight: 0
+  },
+
+  '.view.hidden': {
+    display: 'none'
+  },
+
+  // Generic page (Home / Service / Settings)
+  '.page': {
+    flex: 1,
+    overflow: 'auto',
+    backgroundColor: 'var(--bg-app)',
+    color: 'var(--text-primary)',
+    minWidth: 0
+  },
+
+  '.page-inner': {
+    maxWidth: '780px',
+    margin: '0 auto',
+    padding: '48px 32px'
+  },
+
+  '.page-title': {
+    fontSize: '28px',
+    fontWeight: 600,
+    marginBottom: '8px',
+    color: 'var(--text-primary)'
+  },
+
+  '.page-subtitle': {
+    fontSize: '15px',
+    color: 'var(--text-muted)',
+    marginBottom: '32px',
+    lineHeight: 1.6
+  },
+
+  '.page-placeholder': {
+    marginTop: '24px',
+    padding: '32px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '8px',
+    textAlign: 'center' as const
+  },
+
+  '.page-placeholder-text': {
+    fontSize: '16px',
+    fontWeight: 500,
+    color: 'var(--text-primary)',
+    marginBottom: '8px'
+  },
+
+  '.page-placeholder-hint': {
+    fontSize: '13px',
+    color: 'var(--text-muted)',
+    lineHeight: 1.5
+  },
+
+  // Home page
+  '.home-card': {
+    padding: '24px',
+    marginBottom: '20px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.home-card.success': {
+    borderColor: '#4caf50'
+  },
+
+  '.home-card-title': {
+    fontSize: '16px',
+    fontWeight: 600,
+    marginBottom: '8px',
+    color: 'var(--text-primary)'
+  },
+
+  '.home-card-text': {
+    fontSize: '14px',
+    color: 'var(--text-primary)',
+    marginBottom: '8px',
+    lineHeight: 1.6
+  },
+
+  '.home-card-hint': {
+    fontSize: '13px',
+    color: 'var(--text-muted)',
+    lineHeight: 1.5
+  },
+
+  '.home-card code': {
+    backgroundColor: 'var(--bg-hover)',
+    padding: '2px 6px',
+    borderRadius: '4px',
+    fontSize: '13px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace'
+  },
+
+  '.home-connect-btn': {
+    marginTop: '8px',
+    padding: '10px 20px',
+    border: 'none',
+    borderRadius: '6px',
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)',
+    fontSize: '14px',
+    fontWeight: 500,
+    cursor: 'pointer'
+  },
+
+  '.home-connect-btn:hover': {
+    filter: 'brightness(1.1)'
+  },
+
+  '.home-list': {
+    listStyle: 'none',
+    padding: 0,
+    margin: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px'
+  },
+
+  '.home-list-item': {
+    fontSize: '14px',
+    color: 'var(--text-primary)',
+    lineHeight: 1.6,
+    paddingLeft: '16px',
+    position: 'relative'
+  },
+
+  '.home-list-item::before': {
+    content: '"›"',
+    position: 'absolute',
+    left: 0,
+    color: 'var(--accent)'
+  },
+
+  '.home-list-item code': {
+    backgroundColor: 'var(--bg-hover)',
+    padding: '2px 6px',
+    borderRadius: '4px',
+    fontSize: '13px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace'
+  },
+
+  // Settings page
+  '.settings-section': {
+    padding: '20px 24px',
+    marginBottom: '20px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.settings-section-title': {
+    fontSize: '15px',
+    fontWeight: 600,
+    marginBottom: '16px',
+    color: 'var(--text-primary)'
+  },
+
+  '.settings-row': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '16px'
+  },
+
+  '.settings-row-text': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px'
+  },
+
+  '.settings-row-label': {
+    fontSize: '14px',
+    color: 'var(--text-primary)',
+    fontWeight: 500
+  },
+
+  '.settings-row-hint': {
+    fontSize: '12px',
+    color: 'var(--text-muted)'
+  },
+
+  '.settings-theme-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 12px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-primary)',
+    fontSize: '13px',
+    cursor: 'pointer'
+  },
+
+  '.settings-theme-btn:hover': {
+    borderColor: 'var(--accent)'
+  },
+
+  '.settings-about-text': {
+    fontSize: '14px',
+    color: 'var(--text-primary)',
+    lineHeight: 1.6
+  },
+
+  '.middleware-workspace': {
+    flex: 1,
+    display: 'flex',
+    minHeight: 0,
+    overflow: 'hidden'
+  },
+
+  '.middleware-sidebar': {
+    flex: '0 0 260px',
+    borderRight: '1px solid var(--border-subtle)'
+  },
+
+  '.middleware-content': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    overflow: 'hidden'
+  },
+
+  '.middleware-tree': {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '8px'
+  },
+
+  '.middleware-list': {
+    listStyle: 'none',
+    margin: 0,
+    padding: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px'
+  },
+
+  '.middleware-item-wrapper': {
+    listStyle: 'none'
+  },
+
+  '.middleware-item': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '8px 10px',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    border: '1px solid transparent',
+    transition: 'background-color 0.15s, border-color 0.15s'
+  },
+
+  '.middleware-item:hover': {
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.middleware-item.active': {
+    backgroundColor: 'var(--bg-active)',
+    borderColor: 'var(--accent)'
+  },
+
+  '.middleware-info': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px',
+    minWidth: 0
+  },
+
+  '.middleware-name': {
+    fontSize: '13px',
+    fontWeight: 500,
+    color: 'var(--text-primary)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+
+  '.middleware-desc': {
+    fontSize: '12px',
+    color: 'var(--text-secondary)',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  },
+
+  '.middleware-name-muted': {
+    fontSize: '11px',
+    color: 'var(--text-tertiary)'
+  },
+
+  '.middleware-actions': {
+    display: 'flex',
+    gap: '4px',
+    opacity: 0,
+    transition: 'opacity 0.15s'
+  },
+
+  '.middleware-item:hover .middleware-actions': {
+    opacity: 1
+  },
+
+  '.middleware-actions button': {
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    padding: '4px',
+    borderRadius: '4px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  '.middleware-actions button:hover': {
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-primary)'
+  },
+
+  '.middleware-tree-empty': {
+    padding: '24px 12px',
+    textAlign: 'center'
+  },
+
+  '.middleware-tree-empty-text': {
+    fontSize: '12px',
+    color: 'var(--text-tertiary)',
+    display: 'block'
+  },
+
+  '.middleware-editor': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    padding: '24px',
+    gap: '16px',
+    overflow: 'hidden',
+    minHeight: 0
+  },
+
+  '.middleware-editor-empty': {
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  '.middleware-empty-state': {
+    textAlign: 'center',
+    color: 'var(--text-secondary)'
+  },
+
+  '.middleware-editor-header': {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: '16px',
+    flexWrap: 'wrap'
+  },
+
+  '.middleware-editor-title-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    flexWrap: 'wrap'
+  },
+
+  '.middleware-editor-title': {
+    margin: 0
+  },
+
+  '.middleware-editor-desc': {
+    fontSize: '13px',
+    color: 'var(--text-secondary)'
+  },
+
+  '.middleware-editor-actions': {
+    display: 'flex',
+    gap: '8px'
+  },
+
+  '.middleware-editor-description-row': {
+    flex: '0 0 auto'
+  },
+
+  '.middleware-editor-code-field': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0
+  },
+
+  '.middleware-inline-editor-host': {
+    flex: 1,
+    minHeight: '320px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    overflow: 'hidden',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.middleware-chain': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '6px',
+    alignItems: 'center',
+    padding: '8px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.chain-item': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '4px 8px',
+    backgroundColor: 'var(--bg-active)',
+    border: '1px solid var(--accent)',
+    borderRadius: '4px',
+    fontSize: '12px',
+    color: 'var(--text-primary)'
+  },
+
+  '.chain-item-missing': {
+    backgroundColor: 'var(--bg-danger-soft, rgba(255, 0, 0, 0.08))',
+    borderColor: 'var(--danger, #d33)',
+    color: 'var(--danger, #d33)'
+  },
+
+  '.chain-item-index': {
+    fontSize: '10px',
+    color: 'var(--text-tertiary)',
+    fontWeight: 600
+  },
+
+  '.chain-item-name': {
+    fontWeight: 500
+  },
+
+  '.chain-item-remove': {
+    background: 'transparent',
+    border: 'none',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+    padding: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    lineHeight: 0
+  },
+
+  '.chain-item-remove:hover': {
+    color: 'var(--danger, #d33)'
+  },
+
+  '.chain-add': {
+    display: 'inline-flex',
+    alignItems: 'center'
+  },
+
+  '.chain-add-empty': {
+    fontSize: '12px',
+    color: 'var(--text-tertiary)',
+    fontStyle: 'italic'
+  },
+
+  '.chain-add-select': {
+    padding: '4px 8px',
+    backgroundColor: 'var(--bg-input)',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    fontSize: '12px',
+    cursor: 'pointer'
   }
 })
 

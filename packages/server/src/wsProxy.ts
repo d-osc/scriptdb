@@ -310,6 +310,77 @@ export class WebSocketProxy {
           });
           break;
 
+        case 'list-apis':
+          result = await client.execute({ action: 'list-apis' });
+          break;
+
+        case 'create-api':
+          result = await client.execute({
+            action: 'create-api',
+            data: { name: payload.name }
+          });
+          break;
+
+        case 'get-api':
+          result = await client.execute({
+            action: 'get-api',
+            data: { name: payload.name }
+          });
+          break;
+
+        case 'save-api':
+          result = await client.execute({
+            action: 'save-api',
+            data: { name: payload.name, definition: payload.definition }
+          });
+          break;
+
+        case 'remove-api':
+          result = await client.execute({
+            action: 'remove-api',
+            data: { name: payload.name }
+          });
+          break;
+
+        case 'list-middleware':
+          result = await client.execute({ action: 'list-middleware' });
+          break;
+
+        case 'create-middleware':
+          result = await client.execute({
+            action: 'create-middleware',
+            data: { name: payload.name }
+          });
+          break;
+
+        case 'get-middleware':
+          result = await client.execute({
+            action: 'get-middleware',
+            data: { name: payload.name }
+          });
+          break;
+
+        case 'save-middleware':
+          result = await client.execute({
+            action: 'save-middleware',
+            data: { name: payload.name, definition: payload.definition }
+          });
+          break;
+
+        case 'remove-middleware':
+          result = await client.execute({
+            action: 'remove-middleware',
+            data: { name: payload.name }
+          });
+          break;
+
+        case 'run-api':
+          result = await client.execute({
+            action: 'run-api',
+            data: { name: payload.name, input: payload.input }
+          });
+          break;
+
         case 'shell-command':
           if (!this.options.allowShellCommands) {
             throw new Error('Shell commands are disabled over the WebSocket proxy');
