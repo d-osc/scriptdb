@@ -141,6 +141,7 @@ interface ProtocalOptions {
   storage?: any;
   apisStorage?: any;
   middlewareStorage?: any;
+  pluginsStorage?: any;
 }
 
 const fileConfig: FileConfig = loadFileConfig();
@@ -207,6 +208,9 @@ export class Protocal {
 
   // Middleware definitions storage (separate repoPath under <scriptdbRoot>/middleware/)
   middlewareStorage: any;
+
+  // Plugin definitions storage (separate repoPath under <scriptdbRoot>/plugins/)
+  pluginsStorage: any;
   
   // Alerting
   alertPendingThreshold: number;
@@ -446,6 +450,7 @@ export class Protocal {
     this.storage = options.storage || null;
     this.apisStorage = options.apisStorage || null;
     this.middlewareStorage = options.middlewareStorage || null;
+    this.pluginsStorage = options.pluginsStorage || null;
 
     // alerting thresholds
     this.alertPendingThreshold =
@@ -1147,6 +1152,7 @@ export class Protocal {
           storage: this.storage,
           apisStorage: this.apisStorage,
           middlewareStorage: this.middlewareStorage,
+          pluginsStorage: this.pluginsStorage,
           host: this.host,
           port: this.port,
           secure: this.secure,

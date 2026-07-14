@@ -190,7 +190,7 @@ css.add({
   },
 
   // Fix reactive span wrappers
-  '#root > span, .app > span, .main-content > span, .editor-container > span, .sidebar > span, .header > span, .header-left > span, .header-right > span, .editor-header > span, .form-actions > span, .output-panel > span': {
+  '#root > span, .app > span, .main-content > span, .editor-container > span, .sidebar > span, .header > span, .header-left > span, .header-right > span, .editor-header > span, .form-actions > span, .output-panel > span, .oauth-login-section > span, .oauth-provider-grid > span': {
     display: 'contents'
   },
 
@@ -304,8 +304,153 @@ css.add({
     marginTop: '0.25rem'
   },
 
+  '.form-section .checkbox-label.disabled': {
+    color: 'var(--text-faint)',
+    cursor: 'not-allowed'
+  },
+
+  '.form-section .checkbox-label.disabled input[type="checkbox"]': {
+    cursor: 'not-allowed'
+  },
+
+  '.oauth-login-section': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px'
+  },
+
+  '.oauth-divider': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    color: 'var(--text-faint)',
+    fontSize: '10px',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em'
+  },
+
+  '.oauth-divider::before, .oauth-divider::after': {
+    content: '""',
+    flex: 1,
+    height: '1px',
+    backgroundColor: 'var(--border-subtle)'
+  },
+
+  '.oauth-provider-grid': {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '9px'
+  },
+
+  '.oauth-provider-btn': {
+    minHeight: '40px',
+    padding: '0 12px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    border: '1px solid var(--border-strong)',
+    borderRadius: '7px',
+    backgroundColor: 'var(--bg-input)',
+    color: 'var(--text-primary)',
+    cursor: 'pointer',
+    fontSize: '12px',
+    fontWeight: 600,
+    transition: 'border-color 150ms ease, background-color 150ms ease, transform 150ms ease'
+  },
+
+  '.oauth-provider-btn:hover:not(:disabled)': {
+    borderColor: 'color-mix(in srgb, var(--accent) 55%, var(--border-strong))',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 7%, var(--bg-input))',
+    transform: 'translateY(-1px)'
+  },
+
+  '.oauth-provider-btn:focus-visible': {
+    outline: '2px solid color-mix(in srgb, var(--accent) 55%, transparent)',
+    outlineOffset: '2px'
+  },
+
+  '.oauth-provider-btn:disabled': {
+    opacity: 0.48,
+    cursor: 'not-allowed'
+  },
+
+  '.oauth-provider-icon': {
+    width: '18px',
+    height: '18px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+
+  '.oauth-provider-icon.google-mark': {
+    borderRadius: '50%',
+    background: 'conic-gradient(from -45deg, #4285f4 0 25%, #34a853 0 43%, #fbbc05 0 68%, #ea4335 0 84%, #4285f4 0)',
+    color: '#fff',
+    fontSize: '11px',
+    fontWeight: 800,
+    lineHeight: 1
+  },
+
+  '.oauth-provider-hint': {
+    margin: '-2px 0 0',
+    color: 'var(--text-faint)',
+    fontSize: '10px',
+    lineHeight: 1.4,
+    textAlign: 'center'
+  },
+
+  '.oauth-provider-hint.error': {
+    color: 'var(--danger, #e06c75)'
+  },
+
+  '.oauth-provider-hint.warning': {
+    color: 'var(--warning, #d7a84b)'
+  },
+
+  '.signin-modal': {
+    maxWidth: '400px',
+    padding: '30px'
+  },
+
+  '.signin-modal-header': {
+    marginBottom: '22px'
+  },
+
+  '.signin-modal-header h1': {
+    fontSize: '22px',
+    fontWeight: 650
+  },
+
+  '.signin-provider-section': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px'
+  },
+
+  '.signin-provider-list': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px'
+  },
+
+  '.signin-provider-btn': {
+    width: '100%',
+    minHeight: '48px',
+    fontSize: '13px',
+    borderRadius: '8px'
+  },
+
   '.form-actions': {
-    marginTop: '0.5rem'
+    marginTop: '0.5rem',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px'
+  },
+
+  '.form-actions .btn-primary': {
+    flex: 1,
+    width: 'auto'
   },
 
   '.btn-primary': {
@@ -391,18 +536,110 @@ css.add({
   },
 
   '.disconnect-btn': {
-    padding: '0.5rem 1rem',
-    backgroundColor: 'var(--danger)',
-    color: 'var(--text-on-accent)',
-    border: 'none',
-    borderRadius: '4px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 12px',
+    backgroundColor: 'transparent',
+    color: 'var(--danger)',
+    border: '1px solid var(--danger)',
+    borderRadius: '6px',
     cursor: 'pointer',
-    fontSize: '0.9rem',
-    transition: 'background-color 0.2s'
+    fontSize: '13px',
+    fontWeight: 500,
+    fontFamily: 'inherit',
+    transition: 'background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease'
   },
 
   '.disconnect-btn:hover': {
-    backgroundColor: 'var(--danger-hover)'
+    backgroundColor: 'var(--danger)',
+    color: 'var(--text-on-accent)',
+    borderColor: 'var(--danger)'
+  },
+
+  '.disconnect-btn:active': {
+    backgroundColor: 'var(--danger-hover)',
+    borderColor: 'var(--danger-hover)'
+  },
+
+  '.disconnect-btn-text': {
+    lineHeight: 1
+  },
+
+  '.header-signin-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    padding: '7px 14px',
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)',
+    border: '1px solid var(--accent)',
+    borderRadius: '7px',
+    cursor: 'pointer',
+    fontSize: '13px',
+    fontWeight: 600,
+    fontFamily: 'inherit',
+    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.12)',
+    transition: 'filter 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease'
+  },
+
+  '.header-signin-btn:hover': {
+    filter: 'brightness(1.08)',
+    boxShadow: '0 3px 8px rgba(0, 0, 0, 0.16)',
+    transform: 'translateY(-1px)'
+  },
+
+  '.header-signin-btn:active': {
+    transform: 'translateY(0)'
+  },
+
+  '.header-signin-btn-text': {
+    lineHeight: 1
+  },
+
+  '.header-auth-session': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '10px',
+    minWidth: 0,
+    margin: 0,
+    padding: 0,
+    border: 'none',
+    borderRadius: 0,
+    background: 'transparent',
+    boxShadow: 'none',
+    color: 'inherit'
+  },
+
+  '.header-auth-user': {
+    minWidth: 0,
+    maxWidth: '220px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    padding: '6px 10px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '999px',
+    backgroundColor: 'var(--bg-badge)',
+    color: 'var(--text-muted)',
+    fontSize: '11px',
+    fontWeight: 600
+  },
+
+  '.header-auth-dot': {
+    width: '7px',
+    height: '7px',
+    flexShrink: 0,
+    borderRadius: '50%',
+    backgroundColor: 'var(--success)',
+    boxShadow: '0 0 0 3px color-mix(in srgb, var(--success) 14%, transparent)'
+  },
+
+  '.header-auth-name': {
+    minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
   },
 
   // Main Content
@@ -1578,6 +1815,15 @@ css.add({
     boxShadow: 'inset 2px 0 0 0 var(--accent)'
   },
 
+  '.activity-signout': {
+    color: 'var(--text-faint)'
+  },
+
+  '.activity-signout:hover': {
+    color: 'var(--danger)',
+    backgroundColor: 'color-mix(in srgb, var(--danger) 8%, var(--bg-hover))'
+  },
+
   // Database workspace — sidebar + editor-column row (only in database view)
   '.database-workspace': {
     flex: 1,
@@ -2659,6 +2905,121 @@ css.add({
   },
 
   // Home page
+  '.home-signin-card': {
+    display: 'grid',
+    gridTemplateColumns: '48px minmax(0, 1fr) auto',
+    alignItems: 'center',
+    gap: '16px',
+    padding: '20px',
+    marginBottom: '16px',
+    border: '1px solid color-mix(in srgb, var(--accent) 32%, var(--border-subtle))',
+    borderRadius: '10px',
+    background: 'linear-gradient(135deg, color-mix(in srgb, var(--accent) 8%, var(--bg-panel)), var(--bg-panel) 58%)',
+    boxShadow: '0 5px 18px rgba(0, 0, 0, 0.05)'
+  },
+
+  '.home-signin-icon': {
+    width: '48px',
+    height: '48px',
+    display: 'grid',
+    placeItems: 'center',
+    borderRadius: '12px',
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)'
+  },
+
+  '.home-signin-card.authenticated': {
+    gridTemplateColumns: '48px minmax(0, 1fr)',
+    borderColor: 'color-mix(in srgb, var(--success) 34%, var(--border-subtle))',
+    background: 'linear-gradient(135deg, color-mix(in srgb, var(--success) 8%, var(--bg-panel)), var(--bg-panel) 58%)'
+  },
+
+  '.home-signin-icon.authenticated': {
+    backgroundColor: 'var(--success)'
+  },
+
+  '.home-signin-kicker.authenticated': {
+    color: 'var(--success)'
+  },
+
+  '.home-signin-copy': {
+    minWidth: 0
+  },
+
+  '.home-signin-kicker': {
+    marginBottom: '3px',
+    color: 'var(--accent)',
+    fontSize: '9px',
+    fontWeight: 700,
+    letterSpacing: '0.13em'
+  },
+
+  '.home-signin-title': {
+    margin: 0,
+    color: 'var(--text-primary)',
+    fontSize: '16px',
+    fontWeight: 650
+  },
+
+  '.home-signin-description': {
+    margin: '5px 0 10px',
+    color: 'var(--text-muted)',
+    fontSize: '12px',
+    lineHeight: 1.45
+  },
+
+  '.home-signin-providers': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '7px'
+  },
+
+  '.home-provider-chip': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '5px',
+    padding: '3px 8px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '999px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 600
+  },
+
+  '.home-google-mark': {
+    display: 'inline-grid',
+    placeItems: 'center',
+    width: '14px',
+    height: '14px',
+    color: '#4285f4',
+    fontSize: '11px',
+    fontWeight: 800
+  },
+
+  '.home-signin-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '7px',
+    minWidth: '104px',
+    padding: '9px 16px',
+    border: '1px solid var(--accent)',
+    borderRadius: '7px',
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)',
+    cursor: 'pointer',
+    fontFamily: 'inherit',
+    fontSize: '13px',
+    fontWeight: 600,
+    transition: 'filter 0.15s ease, transform 0.15s ease'
+  },
+
+  '.home-signin-btn:hover': {
+    filter: 'brightness(1.08)',
+    transform: 'translateY(-1px)'
+  },
+
   '.home-card': {
     padding: '24px',
     marginBottom: '20px',
@@ -2713,6 +3074,235 @@ css.add({
 
   '.home-connect-btn:hover': {
     filter: 'brightness(1.1)'
+  },
+
+  '.home-connections-section': {
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    padding: '20px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px'
+  },
+
+  '.connections-header': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px'
+  },
+
+  '.connections-title': {
+    margin: 0,
+    fontSize: '15px',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    letterSpacing: '0.01em'
+  },
+
+  '.new-connection-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 12px',
+    border: '1px solid var(--accent)',
+    borderRadius: '6px',
+    backgroundColor: 'transparent',
+    color: 'var(--accent)',
+    fontSize: '12px',
+    fontWeight: 500,
+    cursor: 'pointer',
+    transition: 'background-color 0.15s ease, color 0.15s ease'
+  },
+
+  '.new-connection-btn:hover': {
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)'
+  },
+
+  '.new-connection-btn-text': {
+    lineHeight: 1
+  },
+
+  '.connection-list': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px'
+  },
+
+  '.connection-card': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    padding: '12px 14px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-panel-inset)',
+    cursor: 'pointer',
+    transition: 'border-color 0.15s ease, background-color 0.15s ease'
+  },
+
+  '.connection-card:hover': {
+    borderColor: 'var(--accent)',
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.connection-card-icon': {
+    width: '36px',
+    height: '36px',
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: '6px',
+    backgroundColor: 'rgba(0, 122, 204, 0.1)',
+    color: 'var(--accent)'
+  },
+
+  '.connection-card-body': {
+    flex: 1,
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '3px'
+  },
+
+  '.connection-card-name': {
+    fontSize: '14px',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+
+  '.connection-card-meta': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    fontSize: '12px'
+  },
+
+  '.connection-card-uri': {
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    color: 'var(--text-muted)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+
+  '.connection-card-badge': {
+    flexShrink: 0,
+    padding: '2px 7px',
+    borderRadius: '10px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 500,
+    textTransform: 'uppercase',
+    letterSpacing: '0.04em'
+  },
+
+  '.connection-card-actions': {
+    flexShrink: 0,
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px'
+  },
+
+  '.connection-card-action-btn': {
+    width: '26px',
+    height: '26px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 0,
+    border: '1px solid transparent',
+    borderRadius: '4px',
+    backgroundColor: 'transparent',
+    color: 'var(--text-muted)',
+    cursor: 'pointer',
+    transition: 'color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease'
+  },
+
+  '.connection-card-action-btn:hover': {
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--border-subtle)'
+  },
+
+  '.connection-card-action-btn.danger:hover': {
+    backgroundColor: 'rgba(244, 63, 94, 0.1)',
+    color: 'var(--warning)',
+    borderColor: 'rgba(244, 63, 94, 0.3)'
+  },
+
+  '.connections-empty': {
+    padding: '32px 16px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '10px',
+    textAlign: 'center',
+    border: '1px dashed var(--border-strong)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-panel-inset)'
+  },
+
+  '.connections-empty-icon': {
+    width: '56px',
+    height: '56px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: '50%',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-muted)'
+  },
+
+  '.connections-empty-title': {
+    fontSize: '14px',
+    fontWeight: 600,
+    color: 'var(--text-primary)'
+  },
+
+  '.connections-empty-hint': {
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    maxWidth: '280px',
+    lineHeight: 1.5
+  },
+
+  '.connections-empty-hint code': {
+    padding: '1px 5px',
+    borderRadius: '3px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--accent)',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    fontSize: '11px'
+  },
+
+  '.btn-secondary': {
+    padding: '8px 16px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-primary)',
+    fontSize: '13px',
+    fontWeight: 500,
+    cursor: 'pointer',
+    transition: 'background-color 0.15s ease, border-color 0.15s ease'
+  },
+
+  '.btn-secondary:hover:not(:disabled)': {
+    backgroundColor: 'var(--bg-hover)',
+    borderColor: 'var(--border-strong)'
+  },
+
+  '.btn-secondary:disabled': {
+    opacity: 0.5,
+    cursor: 'not-allowed'
   },
 
   '.home-list': {
@@ -2784,7 +3374,83 @@ css.add({
 
   '.settings-row-hint': {
     fontSize: '12px',
-    color: 'var(--text-muted)'
+    color: 'var(--text-muted)',
+    lineHeight: 1.5
+  },
+
+  '.settings-field': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px'
+  },
+
+  '.settings-field-header': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '16px'
+  },
+
+  '.settings-field-actions': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px'
+  },
+
+  '.settings-url-input': {
+    width: '100%',
+    boxSizing: 'border-box',
+    padding: '9px 11px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    outline: 'none',
+    backgroundColor: 'var(--bg-input)',
+    color: 'var(--text-primary)',
+    fontSize: '13px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace'
+  },
+
+  '.settings-url-input:focus': {
+    borderColor: 'var(--accent)',
+    boxShadow: '0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent)'
+  },
+
+  '.settings-reset-btn': {
+    flex: '0 0 auto',
+    padding: '5px 9px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    backgroundColor: 'transparent',
+    color: 'var(--text-secondary)',
+    fontSize: '12px',
+    cursor: 'pointer'
+  },
+
+  '.settings-reset-btn:hover': {
+    borderColor: 'var(--accent)',
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.settings-save-btn': {
+    flex: '0 0 auto',
+    padding: '6px 13px',
+    border: '1px solid var(--accent)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    fontSize: '12px',
+    fontWeight: 600,
+    cursor: 'pointer'
+  },
+
+  '.settings-save-btn:hover:not(:disabled)': {
+    filter: 'brightness(1.08)'
+  },
+
+  '.settings-save-btn:disabled': {
+    opacity: 0.45,
+    cursor: 'default'
   },
 
   '.settings-theme-btn': {
@@ -3185,7 +3851,2401 @@ css.add({
   '.api-btn-ghost:hover': {
     color: 'var(--text-primary)',
     backgroundColor: 'var(--bg-hover)'
+  },
+
+  // ===== Packages view =====
+  '.package-item': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '6px 8px',
+    borderRadius: '4px',
+    cursor: 'pointer',
+    userSelect: 'none',
+    color: 'var(--text-primary)',
+    borderLeft: '2px solid transparent',
+    transition: 'background-color 0.15s, border-color 0.15s'
+  },
+
+  '.package-item:hover': {
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.package-item.active': {
+    backgroundColor: 'var(--bg-panel-inset)',
+    borderLeftColor: 'var(--accent)'
+  },
+
+  '.package-item-icon': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--text-muted)',
+    flexShrink: 0
+  },
+
+  '.package-item.active .package-item-icon': {
+    color: 'var(--accent)'
+  },
+
+  '.package-item-name': {
+    flex: 1,
+    fontSize: '13px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    color: 'var(--text-primary)',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0
+  },
+
+  '.package-item-version': {
+    fontSize: '10px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    color: 'var(--text-muted)',
+    backgroundColor: 'var(--bg-badge)',
+    padding: '1px 6px',
+    borderRadius: '8px',
+    border: '1px solid var(--border-subtle)',
+    flexShrink: 0
+  },
+
+  '.package-item-actions': {
+    display: 'flex',
+    gap: '2px',
+    opacity: 0,
+    transition: 'opacity 0.15s',
+    flexShrink: 0
+  },
+
+  '.package-item:hover .package-item-actions, .package-item.active .package-item-actions': {
+    opacity: 1
+  },
+
+  '.package-item-actions button': {
+    padding: '4px',
+    background: 'transparent',
+    border: 'none',
+    cursor: 'pointer',
+    color: 'var(--text-muted)',
+    borderRadius: '3px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    transition: 'color 0.15s, background-color 0.15s'
+  },
+
+  '.package-item-actions button:hover': {
+    color: 'var(--danger)',
+    backgroundColor: 'rgba(244, 67, 54, 0.1)'
+  },
+
+  '.package-item-actions button:disabled': {
+    opacity: 0.4,
+    cursor: 'not-allowed'
+  },
+
+  '.package-detail': {
+    flex: 1,
+    overflow: 'auto',
+    backgroundColor: 'var(--bg-app)',
+    color: 'var(--text-primary)'
+  },
+
+  '.package-detail-empty': {
+    flex: 1,
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '64px 32px',
+    textAlign: 'center',
+    backgroundColor: 'var(--bg-app)',
+    color: 'var(--text-primary)'
+  },
+
+  '.package-detail-empty-icon': {
+    width: '64px',
+    height: '64px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--text-faint)',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px dashed var(--border-strong)',
+    borderRadius: '12px',
+    marginBottom: '20px'
+  },
+
+  '.package-detail-empty-title': {
+    fontSize: '16px',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    marginBottom: '6px'
+  },
+
+  '.package-detail-empty-hint': {
+    fontSize: '13px',
+    color: 'var(--text-muted)',
+    maxWidth: '320px',
+    lineHeight: 1.6
+  },
+
+  '.package-detail-card': {
+    padding: '32px',
+    maxWidth: '880px',
+    margin: '0 auto'
+  },
+
+  '.package-detail-header': {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '16px',
+    paddingBottom: '20px',
+    marginBottom: '20px',
+    borderBottom: '1px solid var(--border-subtle)'
+  },
+
+  '.package-detail-icon': {
+    width: '56px',
+    height: '56px',
+    flexShrink: 0,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--accent)',
+    backgroundColor: 'rgba(0, 122, 204, 0.1)',
+    border: '1px solid rgba(0, 122, 204, 0.25)',
+    borderRadius: '12px'
+  },
+
+  '.package-detail-title-block': {
+    flex: 1,
+    minWidth: 0
+  },
+
+  '.package-detail-name-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    marginBottom: '8px',
+    flexWrap: 'wrap'
+  },
+
+  '.package-detail-name': {
+    fontSize: '22px',
+    fontWeight: 600,
+    color: 'var(--text-primary)',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    lineHeight: 1.2,
+    wordBreak: 'break-all'
+  },
+
+  '.package-version-chip': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    padding: '3px 10px',
+    backgroundColor: 'var(--bg-badge)',
+    color: 'var(--success)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '12px',
+    fontSize: '12px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    fontWeight: 500
+  },
+
+  '.package-scope-badge': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    padding: '3px 10px',
+    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+    color: '#818cf8',
+    border: '1px solid rgba(99, 102, 241, 0.25)',
+    borderRadius: '12px',
+    fontSize: '11px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    fontWeight: 600,
+    letterSpacing: '0.02em'
+  },
+
+  '.package-detail-meta': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    fontSize: '12px',
+    color: 'var(--text-muted)'
+  },
+
+  '.package-detail-meta-item': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '5px'
+  },
+
+  '.package-detail-meta-icon': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--text-faint)'
+  },
+
+  '.package-detail-meta-icon.ok': {
+    color: 'var(--success)'
+  },
+
+  '.package-detail-meta-icon.muted': {
+    color: 'var(--text-faint)'
+  },
+
+  '.package-detail-actions': {
+    display: 'flex',
+    gap: '8px',
+    flexShrink: 0
+  },
+
+  '.package-detail-action-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 12px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-primary)',
+    fontSize: '12px',
+    cursor: 'pointer',
+    transition: 'background-color 0.15s, border-color 0.15s, color 0.15s'
+  },
+
+  '.package-detail-action-btn:hover:not(:disabled)': {
+    backgroundColor: 'var(--bg-hover)',
+    borderColor: 'var(--border-strong)'
+  },
+
+  '.package-detail-action-btn.danger': {
+    color: 'var(--danger)',
+    borderColor: 'rgba(244, 67, 54, 0.4)'
+  },
+
+  '.package-detail-action-btn.danger:hover:not(:disabled)': {
+    backgroundColor: 'rgba(244, 67, 54, 0.08)',
+    borderColor: 'var(--danger)'
+  },
+
+  '.package-detail-action-btn:disabled': {
+    opacity: 0.5,
+    cursor: 'not-allowed'
+  },
+
+  '.package-detail-section': {
+    marginBottom: '24px'
+  },
+
+  '.package-detail-section:last-child': {
+    marginBottom: 0
+  },
+
+  '.package-detail-section-title': {
+    fontSize: '11px',
+    fontWeight: 600,
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.06em',
+    marginBottom: '10px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px'
+  },
+
+  '.package-detail-section-count': {
+    color: 'var(--text-faint)',
+    fontWeight: 500
+  },
+
+  '.package-detail-default-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '10px 14px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    fontSize: '13px'
+  },
+
+  '.package-detail-default-icon': {
+    width: '20px',
+    height: '20px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: '50%',
+    flexShrink: 0
+  },
+
+  '.package-detail-default-icon.yes': {
+    backgroundColor: 'rgba(76, 175, 80, 0.15)',
+    color: 'var(--success)'
+  },
+
+  '.package-detail-default-icon.no': {
+    backgroundColor: 'rgba(255, 152, 0, 0.15)',
+    color: 'var(--warning)'
+  },
+
+  '.package-detail-default-text': {
+    color: 'var(--text-primary)'
+  },
+
+  '.package-detail-default-hint': {
+    marginLeft: 'auto',
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace'
+  },
+
+  '.package-export-grid': {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+    gap: '6px'
+  },
+
+  '.package-export-chip': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 10px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '4px',
+    fontSize: '12px',
+    fontFamily: 'ui-monospace, "SF Mono", Menlo, monospace',
+    color: 'var(--text-primary)',
+    transition: 'background-color 0.15s, border-color 0.15s'
+  },
+
+  '.package-export-chip:hover': {
+    backgroundColor: 'var(--bg-hover)',
+    borderColor: 'var(--border-strong)'
+  },
+
+  '.package-export-chip-icon': {
+    color: 'var(--accent)',
+    flexShrink: 0
+  },
+
+  '.package-export-chip-name': {
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    minWidth: 0
+  },
+
+  '.package-export-empty': {
+    padding: '16px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '6px',
+    color: 'var(--text-muted)',
+    fontSize: '13px',
+    textAlign: 'center',
+    fontStyle: 'italic'
+  },
+
+  '.package-detail-working': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '3px 10px',
+    backgroundColor: 'rgba(0, 122, 204, 0.1)',
+    color: 'var(--accent)',
+    borderRadius: '12px',
+    fontSize: '11px',
+    fontWeight: 500
+  },
+
+  '.package-detail-working-dot': {
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--accent)',
+    animation: 'package-pulse 1.2s ease-in-out infinite'
+  },
+
+  '.package-tree-empty': {
+    padding: '24px 12px',
+    textAlign: 'center'
+  },
+
+  '.package-tree-empty-text': {
+    fontSize: '12px',
+    color: 'var(--text-faint)',
+    fontStyle: 'italic'
+  },
+
+  // ===== Docker Page =====
+  '.page-docker': {
+    padding: '0'
+  },
+
+  '.docker-section': {
+    marginBottom: '28px'
+  },
+
+  '.docker-section-title': {
+    fontSize: '14px',
+    fontWeight: '600',
+    color: 'var(--text-primary)',
+    margin: '0 0 12px 0'
+  },
+
+  '.docker-flavor-grid': {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '12px'
+  },
+
+  '.docker-flavor-card': {
+    padding: '16px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel-inset)',
+    cursor: 'pointer',
+    transition: 'border-color 0.15s ease, background-color 0.15s ease'
+  },
+
+  '.docker-flavor-card:hover': {
+    borderColor: 'var(--border-strong)'
+  },
+
+  '.docker-flavor-card.active': {
+    borderColor: 'var(--accent)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 10%, var(--bg-panel-inset))'
+  },
+
+  '.docker-flavor-card-header': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    marginBottom: '6px',
+    color: 'var(--text-primary)'
+  },
+
+  '.docker-flavor-card-title': {
+    fontSize: '14px',
+    fontWeight: '600',
+    flex: '1'
+  },
+
+  '.docker-flavor-card-check': {
+    fontSize: '14px',
+    color: 'var(--accent)',
+    fontWeight: '700'
+  },
+
+  '.docker-flavor-card-desc': {
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    margin: '0',
+    lineHeight: '1.5'
+  },
+
+  '.docker-form': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px'
+  },
+
+  '.docker-form-row': {
+    display: 'flex',
+    gap: '12px',
+    alignItems: 'flex-start'
+  },
+
+  '.docker-form-field': {
+    flex: '1',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    fontSize: '12px',
+    color: 'var(--text-muted)'
+  },
+
+  '.docker-form-field-small': {
+    flex: '0 0 160px'
+  },
+
+  '.docker-input': {
+    padding: '6px 10px',
+    backgroundColor: 'var(--bg-editor)',
+    color: 'var(--text-primary)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '6px',
+    fontSize: '13px',
+    fontFamily: 'inherit',
+    outline: 'none'
+  },
+
+  '.docker-input:focus': {
+    borderColor: 'var(--accent)'
+  },
+
+  '.docker-build-row': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px'
+  },
+
+  '.docker-build-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '8px 18px',
+    backgroundColor: 'var(--accent)',
+    color: 'var(--text-on-accent)',
+    border: 'none',
+    borderRadius: '6px',
+    fontSize: '13px',
+    fontWeight: '600',
+    cursor: 'pointer',
+    transition: 'background-color 0.15s ease'
+  },
+
+  '.docker-build-btn:hover:not(:disabled)': {
+    backgroundColor: 'var(--accent-hover)'
+  },
+
+  '.docker-build-btn:disabled': {
+    opacity: '0.5',
+    cursor: 'not-allowed'
+  },
+
+  '.docker-log-section': {
+    marginBottom: '0'
+  },
+
+  '.docker-log-header': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: '12px'
+  },
+
+  '.docker-log-panel': {
+    backgroundColor: '#0c0c0c',
+    color: '#d4d4d4',
+    padding: '12px 14px',
+    borderRadius: '8px',
+    border: '1px solid var(--border-subtle)',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+    fontSize: '12px',
+    lineHeight: '1.55',
+    margin: '0',
+    maxHeight: '420px',
+    overflowY: 'auto',
+    whiteSpace: 'pre-wrap',
+    wordBreak: 'break-word'
+  },
+
+  '.docker-log-empty': {
+    color: 'var(--text-faint)',
+    fontStyle: 'italic'
+  },
+
+  // ===== Docker Images List =====
+  '.docker-images-section': {
+    marginTop: '32px'
+  },
+  '.docker-images-header': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    marginBottom: '6px'
+  },
+  '.docker-images-header .docker-section-title': {
+    margin: '0',
+    fontSize: '15px',
+    fontWeight: '600',
+    letterSpacing: '-0.01em'
+  },
+  '.docker-section-count': {
+    fontSize: '11px',
+    fontWeight: '600',
+    color: 'var(--text-muted)',
+    padding: '2px 8px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '999px',
+    backgroundColor: 'var(--bg-badge)',
+    fontVariantNumeric: 'tabular-nums',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+  '.docker-section-hint': {
+    color: 'var(--text-faint)',
+    fontSize: '12px',
+    lineHeight: '1.5',
+    margin: '0 0 18px 0'
+  },
+  '.docker-image-list': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px'
+  },
+  '.docker-image-card': {
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '10px',
+    backgroundColor: 'var(--bg-panel)',
+    overflow: 'hidden',
+    transition: 'border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease',
+    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.04)'
+  },
+  '.docker-image-card:hover': {
+    borderColor: 'var(--border-strong)',
+    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)'
+  },
+  '.docker-image-card.expanded': {
+    borderColor: 'var(--accent)',
+    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--accent)'
+  },
+  '.docker-image-card-header': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    padding: '14px 18px',
+    cursor: 'pointer',
+    userSelect: 'none',
+    transition: 'background-color 0.12s ease'
+  },
+  '.docker-image-card-header:hover': {
+    backgroundColor: 'var(--bg-hover)'
+  },
+  '.docker-image-card.expanded .docker-image-card-header': {
+    backgroundColor: 'var(--bg-hover)'
+  },
+  '.docker-image-name': {
+    fontWeight: '600',
+    fontSize: '14px',
+    flex: '1',
+    color: 'var(--text-primary)',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    letterSpacing: '-0.01em'
+  },
+  '.docker-image-size': {
+    fontSize: '11px',
+    fontWeight: '500',
+    padding: '3px 9px',
+    backgroundColor: 'var(--bg-badge)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '999px',
+    color: 'var(--text-muted)',
+    fontVariantNumeric: 'tabular-nums'
+  },
+  '.docker-image-created': {
+    fontSize: '11px',
+    color: 'var(--text-faint)',
+    fontVariantNumeric: 'tabular-nums'
+  },
+  '.docker-image-id': {
+    fontSize: '11px',
+    color: 'var(--text-faint)',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    opacity: '0.7'
+  },
+  '.docker-image-chevron': {
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    transition: 'transform 0.15s ease, color 0.15s ease',
+    marginLeft: '4px'
+  },
+  '.docker-image-card.expanded .docker-image-chevron': {
+    color: 'var(--accent)'
+  },
+  '.docker-image-expanded': {
+    padding: '20px 22px 22px',
+    borderTop: '1px solid var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel-inset)',
+    backgroundImage: 'linear-gradient(to right, var(--accent) 0, var(--accent) 3px, transparent 3px)',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '20px'
+  },
+  '.docker-subsection-title': {
+    fontSize: '11px',
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    color: 'var(--text-muted)',
+    margin: '0 0 10px 0',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px'
+  },
+  '.docker-subsection-title::before': {
+    content: '""',
+    width: '3px',
+    height: '12px',
+    backgroundColor: 'var(--accent)',
+    borderRadius: '2px'
+  },
+  '.docker-empty-hint': {
+    color: 'var(--text-faint)',
+    fontSize: '12px',
+    fontStyle: 'italic',
+    margin: '0',
+    padding: '10px 14px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)',
+    textAlign: 'center' as any
+  },
+
+  // Containers list
+  '.docker-containers-list': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+    padding: '12px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px'
+  },
+  '.docker-container-item': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    padding: '10px 14px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)',
+    transition: 'border-color 0.12s ease'
+  },
+  '.docker-container-item:hover': {
+    borderColor: 'var(--border-strong)'
+  },
+  '.docker-container-info': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    flex: '1',
+    flexWrap: 'wrap'
+  },
+  '.docker-container-name': {
+    fontSize: '13px',
+    fontWeight: '500',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    color: 'var(--text-primary)'
+  },
+  '.docker-container-status': {
+    fontSize: '10px',
+    fontWeight: '600',
+    padding: '3px 8px',
+    borderRadius: '999px',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    letterSpacing: '0.02em',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '5px',
+    textTransform: 'uppercase'
+  },
+  '.docker-container-status::before': {
+    content: '""',
+    width: '6px',
+    height: '6px',
+    borderRadius: '50%',
+    backgroundColor: 'currentColor'
+  },
+  '.docker-container-status.running': {
+    backgroundColor: 'rgba(46, 160, 67, 0.14)',
+    color: 'rgb(46, 160, 67)',
+    border: '1px solid rgba(46, 160, 67, 0.35)',
+    boxShadow: '0 0 0 1px rgba(46, 160, 67, 0.06)'
+  },
+  '.docker-container-status.exited': {
+    backgroundColor: 'rgba(120, 120, 120, 0.12)',
+    color: 'var(--text-muted)',
+    border: '1px solid var(--border-subtle)'
+  },
+  '.docker-container-ports': {
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    padding: '2px 7px',
+    backgroundColor: 'var(--bg-badge)',
+    borderRadius: '4px',
+    fontVariantNumeric: 'tabular-nums'
+  },
+  '.docker-container-endpoints': {
+    display: 'grid',
+    gridTemplateColumns: '1fr',
+    gap: '5px',
+    flexBasis: '100%',
+    width: '100%',
+    paddingTop: '3px'
+  },
+  '.docker-container-endpoint': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    minWidth: '0',
+    padding: '5px 7px',
+    color: 'var(--text-muted)',
+    backgroundColor: 'var(--bg-badge)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '5px',
+    cursor: 'copy',
+    textAlign: 'left' as any
+  },
+  '.docker-container-endpoint:hover': {
+    color: 'var(--text-primary)',
+    borderColor: 'var(--border-strong)'
+  },
+  '.docker-container-endpoint-label': {
+    flex: '0 0 28px',
+    color: 'var(--accent)',
+    fontSize: '10px',
+    fontWeight: '700',
+    letterSpacing: '0.04em'
+  },
+  '.docker-container-endpoint-value': {
+    minWidth: '0',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    fontSize: '11px',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+  '.docker-container-stop-btn': {
+    fontSize: '11px',
+    fontWeight: '500',
+    padding: '5px 12px',
+    color: 'var(--text-muted)',
+    borderColor: 'var(--border-subtle)',
+    transition: 'color 0.12s, border-color 0.12s, background-color 0.12s'
+  },
+  '.docker-container-stop-btn:hover:not(:disabled)': {
+    color: 'var(--danger)',
+    borderColor: 'rgba(248, 81, 73, 0.4)',
+    backgroundColor: 'rgba(248, 81, 73, 0.06)'
+  },
+
+  // Runtime config form
+  '.docker-runtime-form': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px',
+    padding: '16px',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px'
+  },
+  '.docker-runtime-field': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px'
+  },
+  '.docker-runtime-field-label': {
+    fontSize: '11px',
+    fontWeight: '600',
+    color: 'var(--text-muted)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.05em'
+  },
+  '.docker-runtime-rows': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px'
+  },
+  '.docker-runtime-row': {
+    display: 'flex',
+    gap: '6px'
+  },
+  '.docker-runtime-input': {
+    flex: '1'
+  },
+  '.docker-runtime-remove-btn': {
+    width: '30px',
+    height: '30px',
+    padding: '0',
+    fontSize: '16px',
+    lineHeight: '1',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--text-muted)',
+    borderColor: 'var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel)',
+    transition: 'color 0.12s, border-color 0.12s, background-color 0.12s'
+  },
+  '.docker-runtime-remove-btn:hover': {
+    color: 'var(--danger)',
+    borderColor: 'rgba(248, 81, 73, 0.4)',
+    backgroundColor: 'rgba(248, 81, 73, 0.06)'
+  },
+  '.docker-runtime-add-btn': {
+    alignSelf: 'flex-start',
+    fontSize: '11px',
+    fontWeight: '500',
+    padding: '6px 12px',
+    border: '1px dashed var(--border-strong)',
+    backgroundColor: 'transparent',
+    color: 'var(--text-muted)',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    transition: 'color 0.12s, border-color 0.12s, background-color 0.12s'
+  },
+  '.docker-runtime-add-btn:hover': {
+    color: 'var(--accent)',
+    borderColor: 'var(--accent)',
+    backgroundColor: 'rgba(0, 122, 204, 0.06)'
+  },
+  '.docker-runtime-actions': {
+    display: 'flex',
+    gap: '10px',
+    marginTop: '8px',
+    paddingTop: '14px',
+    borderTop: '1px solid var(--border-subtle)',
+    alignItems: 'center'
+  },
+
+  // Rebuild row
+  '.docker-rebuild-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    flexWrap: 'wrap',
+    padding: '12px 14px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+  '.docker-rebuild-hint': {
+    fontSize: '12px',
+    color: 'var(--text-muted)',
+    flex: '1',
+    minWidth: '200px',
+    margin: '0',
+    lineHeight: '1.5'
+  },
+  '.docker-remove-btn': {
+    color: 'rgb(248, 81, 73)',
+    borderColor: 'rgba(248, 81, 73, 0.3)',
+    backgroundColor: 'transparent'
+  },
+  '.docker-remove-btn:hover': {
+    backgroundColor: 'rgba(248, 81, 73, 0.08)',
+    borderColor: 'rgba(248, 81, 73, 0.5)'
   }
+})
+
+// ===== Docker workspace redesign =====
+css.add({
+  '.page-docker .page-inner': {
+    maxWidth: '1160px',
+    padding: '36px 40px 72px'
+  },
+  '.docker-container-actions': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '7px',
+    flex: '0 0 auto'
+  },
+  '.docker-container-restart-btn': {
+    padding: '5px 12px',
+    color: 'var(--accent)',
+    borderColor: 'color-mix(in srgb, var(--accent) 38%, var(--border-subtle))',
+    fontSize: '11px',
+    fontWeight: 600
+  },
+  '.docker-container-restart-btn:hover': {
+    backgroundColor: 'color-mix(in srgb, var(--accent) 8%, transparent)',
+    borderColor: 'var(--accent)'
+  },
+
+  '.page-docker .docker-builder-card > span, .page-docker .docker-build-rail > span, .page-docker .docker-preview-card > span, .page-docker .docker-log-card > span, .page-docker .docker-config-block > span, .page-docker .docker-form-field > span, .page-docker .docker-preview-detail > span, .page-docker .docker-images-section > span, .page-docker .docker-images-toolbar-actions > span, .page-docker .docker-images-title-row > span, .page-docker .docker-image-card > span': {
+    display: 'contents'
+  },
+
+  '.docker-hero': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '16px',
+    marginBottom: '24px'
+  },
+
+  '.docker-hero-icon': {
+    width: '58px',
+    height: '58px',
+    flex: '0 0 58px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--accent)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 12%, var(--bg-panel))',
+    border: '1px solid color-mix(in srgb, var(--accent) 30%, var(--border-subtle))',
+    borderRadius: '16px',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.05)'
+  },
+
+  '.docker-hero-copy': {
+    minWidth: 0,
+    flex: 1
+  },
+
+  '.docker-eyebrow, .docker-card-kicker': {
+    display: 'block',
+    fontSize: '10px',
+    fontWeight: 700,
+    lineHeight: 1.3,
+    letterSpacing: '0.12em',
+    textTransform: 'uppercase',
+    color: 'var(--text-faint)'
+  },
+
+  '.docker-hero .page-title': {
+    margin: '2px 0 1px',
+    fontSize: '27px',
+    lineHeight: 1.2,
+    letterSpacing: '-0.025em'
+  },
+
+  '.docker-hero .page-subtitle': {
+    margin: 0,
+    fontSize: '13px',
+    lineHeight: 1.5
+  },
+
+  '.docker-hero-badges': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+    justifyContent: 'flex-end'
+  },
+
+  '.docker-hero-badge, .docker-ready-pill': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    padding: '5px 10px',
+    border: '1px solid color-mix(in srgb, var(--success) 32%, var(--border-subtle))',
+    borderRadius: '999px',
+    backgroundColor: 'color-mix(in srgb, var(--success) 9%, var(--bg-panel))',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 600,
+    whiteSpace: 'nowrap'
+  },
+
+  '.docker-hero-badge.subtle': {
+    borderColor: 'var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-faint)'
+  },
+
+  '.docker-status-dot': {
+    width: '7px',
+    height: '7px',
+    display: 'inline-block',
+    flex: '0 0 7px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--success)',
+    boxShadow: '0 0 0 3px color-mix(in srgb, var(--success) 15%, transparent)'
+  },
+
+  '.docker-workspace-grid': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(280px, 340px)',
+    gap: '18px',
+    alignItems: 'start'
+  },
+
+  '.docker-builder-card, .docker-preview-card, .docker-log-card': {
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '14px',
+    boxShadow: '0 8px 28px rgba(0,0,0,0.08)',
+    overflow: 'hidden'
+  },
+
+  '.docker-card-heading': {
+    minHeight: '66px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '16px',
+    padding: '15px 20px',
+    borderBottom: '1px solid var(--border-subtle)',
+    backgroundColor: 'color-mix(in srgb, var(--bg-panel-inset) 45%, var(--bg-panel))'
+  },
+
+  '.docker-card-title': {
+    margin: '3px 0 0',
+    color: 'var(--text-primary)',
+    fontSize: '15px',
+    lineHeight: 1.3,
+    fontWeight: 650,
+    letterSpacing: '-0.01em'
+  },
+
+  '.docker-card-title.small': {
+    fontSize: '13px'
+  },
+
+  '.docker-card-step': {
+    padding: '4px 8px',
+    borderRadius: '6px',
+    backgroundColor: 'var(--bg-badge)',
+    color: 'var(--text-faint)',
+    fontSize: '10px',
+    fontWeight: 600,
+    whiteSpace: 'nowrap'
+  },
+
+  '.docker-config-block': {
+    padding: '20px'
+  },
+
+  '.docker-config-block + .docker-config-block': {
+    borderTop: '1px solid var(--border-subtle)'
+  },
+
+  '.docker-config-block.registry': {
+    paddingBottom: '18px'
+  },
+
+  '.docker-config-heading': {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '11px',
+    marginBottom: '15px'
+  },
+
+  '.docker-config-heading > div': {
+    minWidth: 0
+  },
+
+  '.docker-config-number': {
+    width: '27px',
+    height: '27px',
+    flex: '0 0 27px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: '1px solid color-mix(in srgb, var(--accent) 36%, var(--border-subtle))',
+    borderRadius: '8px',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 9%, var(--bg-panel))',
+    color: 'var(--accent)',
+    fontSize: '9px',
+    fontWeight: 750,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+
+  '.docker-config-title': {
+    margin: 0,
+    color: 'var(--text-primary)',
+    fontSize: '13px',
+    lineHeight: 1.35,
+    fontWeight: 650
+  },
+
+  '.docker-config-description': {
+    margin: '2px 0 0',
+    color: 'var(--text-faint)',
+    fontSize: '11px',
+    lineHeight: 1.45
+  },
+
+  '.docker-flavor-grid': {
+    gap: '9px'
+  },
+
+  '.docker-flavor-card': {
+    position: 'relative',
+    padding: '13px',
+    borderRadius: '10px',
+    backgroundColor: 'color-mix(in srgb, var(--bg-panel-inset) 58%, var(--bg-panel))',
+    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.02)'
+  },
+
+  '.docker-flavor-card:hover': {
+    borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border-strong))',
+    backgroundColor: 'var(--bg-panel-inset)'
+  },
+
+  '.docker-flavor-card.active': {
+    borderColor: 'var(--accent)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 8%, var(--bg-panel))',
+    boxShadow: 'inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent)'
+  },
+
+  '.docker-flavor-card.disabled, .docker-flavor-card.disabled:hover': {
+    cursor: 'not-allowed',
+    opacity: 0.58,
+    borderColor: 'var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel-inset)',
+    boxShadow: 'none'
+  },
+
+  '.docker-flavor-card.disabled .docker-flavor-icon, .docker-flavor-card.disabled.active .docker-flavor-icon': {
+    color: 'var(--text-faint)',
+    borderColor: 'var(--border-subtle)'
+  },
+
+  '.docker-flavor-card-header': {
+    marginBottom: '7px',
+    gap: '8px'
+  },
+
+  '.docker-flavor-icon': {
+    width: '29px',
+    height: '29px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: '8px',
+    color: 'var(--text-muted)',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    maxHeight: 'calc(100vh - 40px)',
+    overflowY: 'auto'
+  },
+
+  '.docker-flavor-card.active .docker-flavor-icon': {
+    color: 'var(--accent)',
+    borderColor: 'color-mix(in srgb, var(--accent) 28%, var(--border-subtle))'
+  },
+
+  '.docker-flavor-card-title': {
+    fontSize: '12px'
+  },
+
+  '.docker-flavor-unavailable': {
+    marginLeft: 'auto',
+    padding: '3px 6px',
+    color: 'var(--text-faint)',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '999px',
+    fontSize: '8px',
+    fontWeight: 700,
+    letterSpacing: '0.04em',
+    textTransform: 'uppercase'
+  },
+
+  '.docker-flavor-unavailable + .docker-radio': {
+    display: 'none'
+  },
+
+  '.docker-flavor-card-desc': {
+    paddingLeft: '37px',
+    fontSize: '10px',
+    lineHeight: 1.45,
+    color: 'var(--text-faint)'
+  },
+
+  '.docker-radio': {
+    width: '16px',
+    height: '16px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    border: '1px solid var(--border-strong)',
+    borderRadius: '50%'
+  },
+
+  '.docker-radio.selected': {
+    borderColor: 'var(--accent)'
+  },
+
+  '.docker-radio-dot': {
+    width: '8px',
+    height: '8px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--accent)'
+  },
+
+  '.docker-form-row': {
+    gap: '10px'
+  },
+
+  '.docker-cloudflare-grid': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+    gap: '10px'
+  },
+
+  '.docker-cloudflare-toggle': {
+    marginLeft: 'auto',
+    padding: '3px 0 3px 8px',
+    flex: '0 0 auto',
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    color: 'var(--text-faint)',
+    cursor: 'pointer',
+    fontSize: '9px',
+    fontWeight: 700,
+    lineHeight: 1,
+    whiteSpace: 'nowrap',
+    userSelect: 'none',
+    transition: 'color 160ms ease'
+  },
+
+  '.docker-cloudflare-toggle:hover': {
+    color: 'var(--text-muted)'
+  },
+
+  '.docker-cloudflare-toggle.enabled': {
+    color: 'var(--accent)'
+  },
+
+  '.docker-cloudflare-toggle input': {
+    position: 'absolute',
+    width: '1px',
+    height: '1px',
+    opacity: 0,
+    pointerEvents: 'none'
+  },
+
+  '.docker-cloudflare-toggle-control': {
+    width: '28px',
+    height: '16px',
+    padding: '2px',
+    display: 'flex',
+    alignItems: 'center',
+    border: '1px solid var(--border-strong)',
+    borderRadius: '999px',
+    backgroundColor: 'var(--bg-panel-inset)',
+    boxSizing: 'border-box',
+    transition: 'border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease'
+  },
+
+  '.docker-cloudflare-toggle-knob': {
+    width: '10px',
+    height: '10px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--text-faint)',
+    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.22)',
+    transform: 'translateX(0)',
+    transition: 'transform 160ms ease, background-color 160ms ease'
+  },
+
+  '.docker-cloudflare-toggle.enabled .docker-cloudflare-toggle-control': {
+    borderColor: 'var(--accent)',
+    backgroundColor: 'var(--accent)',
+    boxShadow: '0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent)'
+  },
+
+  '.docker-cloudflare-toggle.enabled .docker-cloudflare-toggle-knob': {
+    backgroundColor: '#fff',
+    transform: 'translateX(12px)'
+  },
+
+  '.docker-cloudflare-toggle:focus-within .docker-cloudflare-toggle-control': {
+    boxShadow: '0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent)'
+  },
+
+  '.docker-cloudflare-config-body': {
+    paddingTop: '1px'
+  },
+
+  '.docker-cloudflare-disabled': {
+    marginLeft: '38px',
+    padding: '13px 15px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '9px',
+    backgroundColor: 'color-mix(in srgb, var(--bg-panel-inset) 68%, transparent)',
+    color: 'var(--text-muted)'
+  },
+
+  '.docker-cloudflare-disabled strong': {
+    display: 'block',
+    marginBottom: '3px',
+    color: 'var(--text-secondary)',
+    fontSize: '10px',
+    fontWeight: 650
+  },
+
+  '.docker-cloudflare-disabled p': {
+    margin: 0,
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    lineHeight: 1.45
+  },
+
+  '.docker-cloudflare-field-wide': {
+    gridColumn: '1 / -1'
+  },
+
+  '.docker-cloudflare-note': {
+    margin: '10px 0 0 38px',
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    lineHeight: 1.45
+  },
+
+  '.docker-form-field': {
+    gap: '6px'
+  },
+
+  '.docker-form-field label, .docker-runtime-field-label': {
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 650,
+    letterSpacing: '0.035em'
+  },
+
+  '.docker-form-field-small': {
+    flexBasis: '135px'
+  },
+
+  '.docker-input': {
+    minHeight: '36px',
+    padding: '8px 10px',
+    backgroundColor: 'color-mix(in srgb, var(--bg-editor) 82%, var(--bg-panel))',
+    borderRadius: '8px',
+    fontSize: '12px',
+    transition: 'border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease'
+  },
+
+  '.docker-input:hover': {
+    borderColor: 'var(--border-strong)'
+  },
+
+  '.docker-input:focus': {
+    borderColor: 'var(--accent)',
+    boxShadow: '0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent)',
+    backgroundColor: 'var(--bg-editor)'
+  },
+
+  '.docker-build-rail': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '14px',
+    position: 'sticky',
+    top: '18px'
+  },
+
+  '.docker-preview-card': {
+    padding: '18px',
+    backgroundImage: 'radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 48%)'
+  },
+
+  '.docker-preview-top': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px'
+  },
+
+  '.docker-ready-pill': {
+    padding: '4px 8px',
+    fontSize: '9px'
+  },
+
+  '.docker-ready-pill .docker-status-dot': {
+    width: '6px',
+    height: '6px',
+    flexBasis: '6px',
+    boxShadow: 'none'
+  },
+
+  '.docker-preview-icon': {
+    width: '62px',
+    height: '62px',
+    margin: '24px auto 13px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: 'var(--accent)',
+    borderRadius: '17px',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 11%, var(--bg-panel-inset))',
+    border: '1px solid color-mix(in srgb, var(--accent) 24%, var(--border-subtle))'
+  },
+
+  '.docker-preview-ref': {
+    maxWidth: '100%',
+    marginBottom: '18px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+    color: 'var(--text-primary)',
+    fontSize: '14px',
+    fontWeight: 650,
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+
+  '.docker-preview-details': {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '8px',
+    padding: '11px 0',
+    borderTop: '1px solid var(--border-subtle)',
+    borderBottom: '1px solid var(--border-subtle)'
+  },
+
+  '.docker-preview-detail': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px',
+    minWidth: 0
+  },
+
+  '.docker-preview-detail > span': {
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    textTransform: 'uppercase',
+    letterSpacing: '0.07em'
+  },
+
+  '.docker-preview-detail strong': {
+    overflow: 'hidden',
+    color: 'var(--text-primary)',
+    fontSize: '11px',
+    fontWeight: 600,
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+
+  '.docker-build-btn': {
+    minHeight: '36px',
+    justifyContent: 'center',
+    borderRadius: '8px',
+    boxShadow: '0 4px 12px color-mix(in srgb, var(--accent) 20%, transparent)'
+  },
+
+  '.docker-build-btn-full': {
+    width: '100%',
+    marginTop: '14px'
+  },
+
+  '.docker-build-note': {
+    margin: '9px 4px 0',
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    lineHeight: 1.5,
+    textAlign: 'center'
+  },
+
+  '.docker-log-card': {
+    padding: '14px'
+  },
+
+  '.docker-log-header': {
+    marginBottom: '10px'
+  },
+
+  '.docker-log-clear-btn': {
+    padding: '3px 7px',
+    color: 'var(--text-faint)',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '5px',
+    backgroundColor: 'transparent',
+    fontSize: '9px'
+  },
+
+  '.docker-log-panel': {
+    minHeight: '116px',
+    maxHeight: '240px',
+    padding: '12px',
+    borderRadius: '9px',
+    borderColor: '#2e3540',
+    backgroundColor: '#0d1117',
+    color: '#c9d1d9',
+    fontSize: '10px',
+    lineHeight: 1.55
+  },
+
+  '.docker-log-empty': {
+    fontStyle: 'normal',
+    color: '#687384'
+  },
+
+  '.docker-terminal-prompt': {
+    color: '#3fb950',
+    fontWeight: 700
+  },
+
+  '.docker-images-section': {
+    marginTop: '30px',
+    paddingTop: '26px',
+    borderTop: '1px solid var(--border-subtle)'
+  },
+
+  '.docker-images-toolbar': {
+    display: 'flex',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: '18px',
+    marginBottom: '15px'
+  },
+
+  '.docker-images-heading-group': {
+    minWidth: 0
+  },
+
+  '.docker-images-title-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    marginTop: '3px'
+  },
+
+  '.docker-images-title': {
+    margin: 0,
+    color: 'var(--text-primary)',
+    fontSize: '19px',
+    lineHeight: 1.3,
+    fontWeight: 650,
+    letterSpacing: '-0.02em'
+  },
+
+  '.docker-section-hint': {
+    margin: '3px 0 0',
+    fontSize: '11px'
+  },
+
+  '.docker-images-toolbar-actions': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '9px'
+  },
+
+  '.docker-running-summary': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 9px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    whiteSpace: 'nowrap'
+  },
+  '.docker-running-summary.disconnected': {
+    color: 'var(--text-faint)',
+    backgroundColor: 'var(--bg-panel)',
+    borderColor: 'var(--border-subtle)'
+  },
+
+  '.docker-running-summary strong': {
+    color: 'var(--text-primary)',
+    fontSize: '11px'
+  },
+
+  '.docker-running-summary .docker-status-dot': {
+    width: '6px',
+    height: '6px',
+    flexBasis: '6px',
+    boxShadow: 'none'
+  },
+
+  '.docker-refresh-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '7px',
+    padding: '7px 10px',
+    fontSize: '10px'
+  },
+
+  '.docker-refresh-icon': {
+    width: '11px',
+    height: '11px',
+    display: 'inline-block',
+    border: '1.5px solid currentColor',
+    borderRightColor: 'transparent',
+    borderRadius: '50%',
+    position: 'relative'
+  },
+
+  '.docker-refresh-icon::after': {
+    content: '""',
+    position: 'absolute',
+    right: '-2px',
+    top: '-1px',
+    width: '4px',
+    height: '4px',
+    borderTop: '1.5px solid currentColor',
+    transform: 'rotate(35deg)'
+  },
+
+  '.docker-refresh-icon.spinning': {
+    animation: 'docker-spin 0.8s linear infinite'
+  },
+
+  '.docker-images-empty': {
+    minHeight: '220px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '36px 20px',
+    border: '1px dashed var(--border-strong)',
+    borderRadius: '14px',
+    backgroundColor: 'color-mix(in srgb, var(--bg-panel) 65%, transparent)',
+    textAlign: 'center'
+  },
+
+  '.docker-images-empty-icon': {
+    width: '54px',
+    height: '54px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: '12px',
+    borderRadius: '15px',
+    border: '1px solid var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-faint)'
+  },
+
+  '.docker-images-empty h3': {
+    margin: 0,
+    color: 'var(--text-primary)',
+    fontSize: '14px',
+    fontWeight: 650
+  },
+
+  '.docker-images-empty p': {
+    maxWidth: '390px',
+    margin: '5px 0 14px',
+    color: 'var(--text-faint)',
+    fontSize: '11px',
+    lineHeight: 1.5
+  },
+
+  '.docker-image-list': {
+    gap: '9px'
+  },
+
+  '.docker-image-card': {
+    borderRadius: '12px',
+    boxShadow: '0 4px 16px rgba(0,0,0,0.05)'
+  },
+
+  '.docker-image-card.expanded': {
+    borderColor: 'color-mix(in srgb, var(--accent) 70%, var(--border-strong))',
+    boxShadow: '0 12px 34px rgba(0,0,0,0.14), 0 0 0 1px color-mix(in srgb, var(--accent) 18%, transparent)'
+  },
+
+  '.docker-image-card-header': {
+    minHeight: '72px',
+    gap: '20px',
+    padding: '12px 15px'
+  },
+
+  '.docker-image-identity': {
+    minWidth: '220px',
+    flex: '1 1 35%',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '11px'
+  },
+
+  '.docker-image-icon': {
+    width: '38px',
+    height: '38px',
+    flex: '0 0 38px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+    borderRadius: '10px',
+    color: 'var(--accent)',
+    backgroundColor: 'color-mix(in srgb, var(--accent) 9%, var(--bg-panel-inset))',
+    border: '1px solid color-mix(in srgb, var(--accent) 20%, var(--border-subtle))'
+  },
+
+  '.docker-image-running-dot': {
+    width: '9px',
+    height: '9px',
+    position: 'absolute',
+    top: '-3px',
+    right: '-3px',
+    border: '2px solid var(--bg-panel)',
+    borderRadius: '50%',
+    backgroundColor: 'var(--success)',
+    boxShadow: '0 0 0 3px color-mix(in srgb, var(--success) 16%, transparent)',
+    animation: 'docker-running-pulse 2s ease-in-out infinite'
+  },
+
+  '.docker-image-name-wrap': {
+    minWidth: 0,
+    display: 'flex',
+    alignItems: 'center',
+    gap: '7px'
+  },
+
+  '.docker-image-name': {
+    minWidth: 0,
+    overflow: 'hidden',
+    fontSize: '12px',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+
+  '.docker-image-tag': {
+    padding: '2px 6px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '5px',
+    backgroundColor: 'var(--bg-badge)',
+    color: 'var(--text-muted)',
+    fontSize: '9px',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+
+  '.docker-image-metadata': {
+    flex: '1 1 42%',
+    display: 'grid',
+    gridTemplateColumns: '0.7fr 1fr 1.15fr',
+    gap: '18px'
+  },
+
+  '.docker-image-meta-item': {
+    minWidth: 0,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px'
+  },
+
+  '.docker-image-meta-label': {
+    color: 'var(--text-faint)',
+    fontSize: '8px',
+    fontWeight: 650,
+    letterSpacing: '0.07em',
+    textTransform: 'uppercase'
+  },
+
+  '.docker-image-meta-value': {
+    overflow: 'hidden',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap'
+  },
+
+  '.docker-image-meta-value.mono': {
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+
+  '.docker-image-manage': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '7px',
+    minWidth: '70px',
+    padding: '6px 8px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '7px',
+    color: 'var(--text-faint)',
+    backgroundColor: 'var(--bg-panel)',
+    fontSize: '9px',
+    fontWeight: 600
+  },
+
+  '.docker-image-card-header:hover .docker-image-manage, .docker-image-manage.open': {
+    borderColor: 'color-mix(in srgb, var(--accent) 40%, var(--border-subtle))',
+    color: 'var(--accent)'
+  },
+
+  '.docker-image-chevron': {
+    width: '6px',
+    height: '6px',
+    margin: '-2px 0 0',
+    borderRight: '1.5px solid currentColor',
+    borderBottom: '1.5px solid currentColor',
+    transform: 'rotate(45deg)',
+    transition: 'transform 0.15s ease'
+  },
+
+  '.docker-image-manage.open .docker-image-chevron': {
+    marginTop: '2px',
+    transform: 'rotate(225deg)'
+  },
+
+  '.docker-image-expanded': {
+    padding: '20px',
+    gap: '22px',
+    backgroundImage: 'linear-gradient(to bottom, color-mix(in srgb, var(--accent) 4%, transparent), transparent 160px)'
+  },
+
+  '.docker-action-error': {
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: '12px',
+    padding: '12px 14px',
+    border: '1px solid color-mix(in srgb, var(--danger) 35%, transparent)',
+    backgroundColor: 'color-mix(in srgb, var(--danger) 8%, var(--bg-panel))',
+    borderRadius: '8px',
+    borderLeft: '3px solid var(--danger)'
+  },
+  '.docker-action-error-icon': {
+    flexShrink: '0',
+    width: '20px',
+    height: '20px',
+    borderRadius: '50%',
+    backgroundColor: 'var(--danger)',
+    color: '#fff',
+    fontSize: '12px',
+    fontWeight: '700',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: '1px'
+  },
+  '.docker-action-error-body': {
+    flex: '1',
+    minWidth: '0',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '2px'
+  },
+  '.docker-action-error-body strong': {
+    fontSize: '12px',
+    fontWeight: '600',
+    color: 'var(--text-primary)',
+    letterSpacing: '0.01em'
+  },
+  '.docker-action-error-body p': {
+    margin: '0',
+    fontSize: '12px',
+    lineHeight: '1.5',
+    color: 'var(--text-muted)',
+    wordBreak: 'break-word'
+  },
+  '.docker-action-error-dismiss': {
+    flexShrink: '0',
+    width: '22px',
+    height: '22px',
+    padding: '0',
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'var(--text-muted)',
+    fontSize: '16px',
+    lineHeight: '1',
+    cursor: 'pointer',
+    borderRadius: '4px',
+    transition: 'color 0.12s, background-color 0.12s'
+  },
+  '.docker-action-error-dismiss:hover': {
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.docker-expanded-section': {
+    minWidth: 0
+  },
+
+  '.docker-expanded-section + .docker-expanded-section': {
+    paddingTop: '20px',
+    borderTop: '1px solid var(--border-subtle)'
+  },
+
+  '.docker-expanded-section-heading': {
+    display: 'flex',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: '12px',
+    marginBottom: '10px'
+  },
+
+  '.docker-subsection-title': {
+    margin: '2px 0 0',
+    color: 'var(--text-primary)',
+    fontSize: '12px',
+    fontWeight: 650,
+    textTransform: 'none',
+    letterSpacing: 0
+  },
+
+  '.docker-subsection-title::before': {
+    display: 'none'
+  },
+
+  '.docker-inline-empty': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    padding: '13px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '9px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.docker-inline-empty-dot': {
+    width: '9px',
+    height: '9px',
+    flex: '0 0 9px',
+    borderRadius: '50%',
+    border: '2px solid var(--text-faint)'
+  },
+
+  '.docker-inline-empty strong': {
+    display: 'block',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 600
+  },
+
+  '.docker-inline-empty p': {
+    margin: '2px 0 0',
+    color: 'var(--text-faint)',
+    fontSize: '9px'
+  },
+
+  '.docker-runtime-form': {
+    gap: 0,
+    padding: 0,
+    overflow: 'hidden',
+    borderRadius: '10px'
+  },
+
+  '.docker-auth-config': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    padding: '16px',
+    borderBottom: '1px solid var(--border-subtle)',
+    backgroundColor: 'color-mix(in srgb, var(--bg-panel-inset) 48%, var(--bg-panel))'
+  },
+
+  '.docker-auth-heading': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '18px'
+  },
+
+  '.docker-auth-heading .docker-runtime-field-hint': {
+    marginTop: '3px'
+  },
+
+  '.docker-auth-mode': {
+    display: 'inline-flex',
+    flex: '0 0 auto',
+    gap: '3px',
+    padding: '3px',
+    border: '1px solid var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.docker-auth-mode-btn': {
+    padding: '6px 9px',
+    border: 0,
+    borderRadius: '5px',
+    backgroundColor: 'transparent',
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    fontWeight: 600,
+    cursor: 'pointer'
+  },
+
+  '.docker-auth-mode-btn:hover': {
+    color: 'var(--text-primary)',
+    backgroundColor: 'var(--bg-hover)'
+  },
+
+  '.docker-auth-mode-btn.active': {
+    color: '#fff',
+    backgroundColor: 'var(--accent)',
+    boxShadow: '0 2px 7px color-mix(in srgb, var(--accent) 25%, transparent)'
+  },
+
+  '.docker-auth-users': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '7px'
+  },
+
+  '.docker-auth-user-row': {
+    display: 'grid',
+    gridTemplateColumns: '24px minmax(0, 1fr) minmax(0, 1fr) 36px',
+    alignItems: 'center',
+    gap: '7px'
+  },
+
+  '.docker-auth-user-number': {
+    width: '22px',
+    height: '22px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: '50%',
+    color: 'var(--text-faint)',
+    backgroundColor: 'var(--bg-panel)',
+    border: '1px solid var(--border-subtle)',
+    fontSize: '9px',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace'
+  },
+
+  '.docker-auth-input': {
+    minWidth: 0
+  },
+
+  '.docker-auth-footer': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    paddingLeft: '31px'
+  },
+
+  '.docker-auth-anonymous': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '10px 12px',
+    border: '1px dashed var(--border-subtle)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel)'
+  },
+
+  '.docker-auth-anonymous .docker-status-dot': {
+    flex: '0 0 7px',
+    width: '7px',
+    height: '7px'
+  },
+
+  '.docker-auth-anonymous strong': {
+    display: 'block',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 600
+  },
+
+  '.docker-auth-anonymous p': {
+    margin: '2px 0 0',
+    color: 'var(--text-faint)',
+    fontSize: '9px'
+  },
+
+  '.docker-runtime-grid': {
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr',
+    gap: '18px',
+    padding: '16px'
+  },
+
+  '.docker-runtime-primary, .docker-runtime-secondary': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '13px',
+    minWidth: 0
+  },
+
+  '.docker-cloudflare-env-block': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px'
+  },
+
+  '.docker-runtime-field-hint': {
+    margin: 0,
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    lineHeight: 1.45
+  },
+
+  '.docker-runtime-add-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '5px 8px',
+    fontSize: '9px',
+    borderRadius: '6px'
+  },
+
+  '.docker-plus-icon': {
+    width: '8px',
+    height: '8px',
+    position: 'relative'
+  },
+
+  '.docker-plus-icon::before, .docker-plus-icon::after': {
+    content: '""',
+    position: 'absolute',
+    left: '50%',
+    top: '50%',
+    width: '8px',
+    height: '1px',
+    backgroundColor: 'currentColor',
+    transform: 'translate(-50%, -50%)'
+  },
+
+  '.docker-plus-icon::after': {
+    transform: 'translate(-50%, -50%) rotate(90deg)'
+  },
+
+  '.docker-runtime-remove-btn': {
+    width: '36px',
+    height: '36px'
+  },
+
+  '.docker-remove-line': {
+    width: '9px',
+    height: '1px',
+    backgroundColor: 'currentColor'
+  },
+
+  '.docker-runtime-actions': {
+    gap: '8px',
+    margin: 0,
+    padding: '12px 16px',
+    backgroundColor: 'color-mix(in srgb, var(--bg-panel-inset) 58%, var(--bg-panel))'
+  },
+
+  '.docker-runtime-actions p': {
+    flex: 1,
+    margin: 0,
+    color: 'var(--text-faint)',
+    fontSize: '9px',
+    lineHeight: 1.4
+  },
+
+  '.docker-runtime-actions .btn-secondary': {
+    padding: '7px 10px',
+    fontSize: '10px'
+  },
+
+  '.docker-rebuild-row': {
+    padding: '13px',
+    borderRadius: '9px'
+  },
+
+  '.docker-rebuild-copy': {
+    flex: 1,
+    minWidth: '220px'
+  },
+
+  '.docker-rebuild-copy strong': {
+    display: 'block',
+    marginBottom: '2px',
+    color: 'var(--text-muted)',
+    fontSize: '10px',
+    fontWeight: 600
+  },
+
+  '.docker-rebuild-hint': {
+    minWidth: 0,
+    fontSize: '9px',
+    color: 'var(--text-faint)'
+  }
+})
+
+css.mediaMaxWidth('900px', {
+  '.page-docker .page-inner': {
+    padding: '28px 24px 56px'
+  },
+  '.docker-workspace-grid': {
+    gridTemplateColumns: '1fr'
+  },
+  '.docker-build-rail': {
+    position: 'static',
+    display: 'grid',
+    gridTemplateColumns: '1fr 1fr'
+  },
+  '.docker-image-metadata': {
+    display: 'none'
+  }
+})
+
+css.mediaMaxWidth('620px', {
+  '.home-signin-card': {
+    gridTemplateColumns: '42px minmax(0, 1fr)',
+    alignItems: 'start',
+    padding: '16px'
+  },
+  '.home-signin-icon': {
+    width: '42px',
+    height: '42px'
+  },
+  '.home-signin-btn': {
+    gridColumn: '1 / -1',
+    width: '100%'
+  },
+  '.page-docker .page-inner': {
+    padding: '22px 16px 44px'
+  },
+  '.docker-hero': {
+    alignItems: 'flex-start'
+  },
+  '.docker-hero-badges': {
+    display: 'none'
+  },
+  '.docker-flavor-grid, .docker-build-rail, .docker-runtime-grid, .docker-cloudflare-grid': {
+    gridTemplateColumns: '1fr'
+  },
+  '.docker-auth-heading': {
+    alignItems: 'stretch',
+    flexDirection: 'column'
+  },
+  '.docker-auth-mode': {
+    alignSelf: 'stretch'
+  },
+  '.docker-auth-mode-btn': {
+    flex: 1
+  },
+  '.docker-auth-user-row': {
+    gridTemplateColumns: '24px minmax(0, 1fr) 36px'
+  },
+  '.docker-auth-user-row .docker-auth-input[type="password"]': {
+    gridColumn: '2 / 3'
+  },
+  '.docker-auth-user-row .docker-runtime-remove-btn': {
+    gridColumn: '3 / 4',
+    gridRow: '1 / 3'
+  },
+  '.docker-form-row, .docker-images-toolbar': {
+    flexDirection: 'column',
+    alignItems: 'stretch'
+  },
+  '.docker-form-field-small': {
+    flexBasis: 'auto'
+  },
+  '.docker-images-toolbar-actions': {
+    justifyContent: 'space-between'
+  },
+  '.docker-image-card-header': {
+    gap: '10px'
+  },
+  '.docker-image-identity': {
+    minWidth: 0
+  },
+  '.docker-image-manage': {
+    minWidth: '34px',
+    width: '34px',
+    overflow: 'hidden',
+    color: 'transparent',
+    gap: 0
+  },
+  '.docker-image-chevron': {
+    color: 'var(--text-muted)'
+  },
+  '.docker-runtime-actions': {
+    alignItems: 'stretch',
+    flexDirection: 'column'
+  }
+})
+
+css.keyframe('package-pulse', {
+  '0%': { opacity: '1' },
+  '50%': { opacity: '0.3' },
+  '100%': { opacity: '1' }
+})
+
+css.keyframe('docker-spin', {
+  '0%': { transform: 'rotate(0deg)' },
+  '100%': { transform: 'rotate(360deg)' }
+})
+
+css.keyframe('docker-running-pulse', {
+  '0%, 100%': { boxShadow: '0 0 0 3px color-mix(in srgb, var(--success) 16%, transparent)' },
+  '50%': { boxShadow: '0 0 0 5px color-mix(in srgb, var(--success) 5%, transparent)' }
 })
 
 // Inject styles into document

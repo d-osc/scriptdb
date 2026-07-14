@@ -41,7 +41,7 @@ function createWindow() {
           "default-src 'self'; " +
           "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; " +
           "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " +
-          "connect-src 'self' ws://localhost:* wss://localhost:* ws://127.0.0.1:* wss://127.0.0.1:* https://cdnjs.cloudflare.com; " +
+          "connect-src 'self' http: https: ws: wss:; " +
           "img-src 'self' data: https:; " +
           "font-src 'self' data: https://cdnjs.cloudflare.com; " +
           "worker-src 'self' blob:;"

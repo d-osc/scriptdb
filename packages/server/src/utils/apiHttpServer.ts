@@ -1,5 +1,6 @@
 import * as http from "node:http";
 import { executeApiHandler } from "./executeApiHandler";
+import { handleOAuthHttpRequest, type OAuthServerConfig } from "./oauthAuth";
 
 type ApisStorageLike = {
   listFiles: () => Promise<string[]>;
@@ -15,8 +16,8 @@ type MatchedApi = {
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Methods": "*",
+  "Access-Control-Allow-Headers": "*",
 };
 
 const sendJson = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -68,8 +69,9 @@ export function startApiHttpServer(params: {
   port: number;
   vm: any;
   apisStorage: ApisStorageLike;
+  oauth?: OAuthServerConfig;
 }): http.Server {
-  const { host, port, vm, apisStorage } = params;
+  const { host, port, vm, apisStorage, oauth } = params;
 
   const server = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
@@ -80,6 +82,10 @@ export function startApiHttpServer(params: {
 
     const method = (req.method || "GET").toUpperCase();
     const path = (req.url || "/").split("?")[0];
+
+    if (oauth && await handleOAuthHttpRequest({ req, res, config: oauth })) {
+      return;
+    }
 
     let apis: MatchedApi[];
     try {

@@ -1,4 +1,4 @@
-import { svgSvg, svgPath, svgLine, svgPolyline, svgCircle } from '@elitjs/el'
+import { svgSvg, svgPath, svgLine, svgPolyline, svgCircle, svgRect } from '@elitjs/el'
 import type { VNode } from '@elitjs/core'
 
 export function DatabaseIcon(size = 24): VNode {
@@ -16,6 +16,19 @@ export function DatabaseIcon(size = 24): VNode {
     svgPath({ d: 'M12 8c5.523 0 10-1.79 10-4s-4.477-4-10-4S2 1.79 2 4s4.477 4 10 4Z' }),
     svgPath({ d: 'M2 4v8c0 2.21 4.477 4 10 4s10-1.79 10-4V4' }),
     svgPath({ d: 'M2 12v8c0 2.21 4.477 4 10 4s10-1.79 10-4v-8' })
+  )
+}
+
+export function GitHubIcon(size = 18): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'currentColor',
+      'aria-hidden': 'true'
+    },
+    svgPath({ d: 'M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.11.79-.25.79-.56v-2.24c-3.23.7-3.91-1.37-3.91-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.69 0-1.26.45-2.28 1.19-3.08-.12-.29-.52-1.47.11-3.04 0 0 .97-.31 3.16 1.18a10.92 10.92 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.57.23 2.75.11 3.04.74.8 1.19 1.82 1.19 3.08 0 4.41-2.72 5.39-5.31 5.68.42.36.79 1.07.79 2.16v3.2c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z' })
   )
 }
 
@@ -332,5 +345,132 @@ export function LayersIcon(size = 16): VNode {
     svgPath({ d: 'm12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z' }),
     svgPath({ d: 'M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12' }),
     svgPath({ d: 'M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17' })
+  )
+}
+
+export function CheckIcon(size = 14): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '3',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M20 6 9 17l-5-5' })
+  )
+}
+
+export function AlertIcon(size = 14): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M12 9v4' }),
+    svgPath({ d: 'M12 17h.01' }),
+    svgPath({ d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z' })
+  )
+}
+
+export function CodeBracketIcon(size = 14): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'm16 18 6-6-6-6' }),
+    svgPath({ d: 'm8 6-6 6 6 6' })
+  )
+}
+
+export function PowerIcon(size = 14): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M12 2v10' }),
+    svgPath({ d: 'M18.4 6.6a9 9 0 1 1-12.77.04' })
+  )
+}
+
+export function LoginIcon(size = 16): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4' }),
+    svgPolyline({ points: '10 17 15 12 10 7' }),
+    svgLine({ x1: '15', y1: '12', x2: '3', y2: '12' })
+  )
+}
+
+export function LogoutIcon(size = 18): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }),
+    svgPolyline({ points: '16 17 21 12 16 7' }),
+    svgLine({ x1: '21', y1: '12', x2: '9', y2: '12' })
+  )
+}
+
+export function DockerIcon(size = 20): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M3 17h15a4 4 0 0 0 4-4 4 4 0 0 0-4-4h-1' }),
+    svgPath({ d: 'M7 9V6' }),
+    svgPath({ d: 'M11 9V6' }),
+    svgPath({ d: 'M15 9V6' }),
+    svgPath({ d: 'M3 13v4a2 2 0 0 0 2 2h13a4 4 0 0 0 4-4' }),
+    svgRect({ x: '4', y: '9', width: '4', height: '4' }),
+    svgRect({ x: '9', y: '9', width: '4', height: '4' }),
+    svgRect({ x: '14', y: '9', width: '4', height: '4' })
   )
 }

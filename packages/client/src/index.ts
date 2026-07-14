@@ -3,7 +3,7 @@ import * as tls from "tls";
 import { URL } from "url";
 import * as crypto from "crypto";
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'string';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'string' | 'build-docker-image' | 'list-docker-images' | 'list-docker-containers' | 'run-docker-image' | 'stop-docker-container' | 'remove-docker-image';
 
 interface DataOptions {
     code?: string | any;
@@ -11,6 +11,7 @@ interface DataOptions {
     token?: string | any;
     username?: string | any;
     password?: string | any;
+    oauthToken?: string | any;
     newName?: string | any;
 }
 
@@ -47,6 +48,7 @@ interface ClientOptions {
     stringify?: (obj: any) => string;
     username?: string;
     password?: string;
+    oauthToken?: string;
     tokenRefresh?: () => Promise<{ token: string; expiresAt?: number }>;
     transport?: 'tcp' | 'ws';
 }
@@ -55,6 +57,7 @@ interface PendingRequest {
     resolve: (value: any) => void;
     reject: (error: Error) => void;
     timer: NodeJS.Timeout | null;
+    onLog?: (line: string) => void;
 }
 
 interface QueuedRequest extends PendingRequest {
@@ -98,6 +101,7 @@ export class ScriptDBClient {
     private protocolName: string = '';
     private username: string | null = null;
     private password: string | null = null;
+    private oauthToken: string | null = null;
     private host: string = '';
     private port: number = 0;
     private database: string | null = null;
@@ -155,7 +159,9 @@ export class ScriptDBClient {
                 const copy = Array.isArray(obj) ? obj.slice() : Object.assign({}, obj);
                 if (copy.token) copy.token = "****";
                 if (copy.password) copy.password = "****";
+                if (copy.oauthToken) copy.oauthToken = "****";
                 if (copy.data && copy.data.password) copy.data.password = "****";
+                if (copy.data && copy.data.oauthToken) copy.data.oauthToken = "****";
                 return copy;
             } catch (e) {
                 return obj;
@@ -245,6 +251,9 @@ export class ScriptDBClient {
             (typeof this.options.password === "string"
                 ? this.options.password
                 : parsed.password) || null;
+        this.oauthToken = typeof this.options.oauthToken === "string"
+            ? this.options.oauthToken
+            : null;
         if (parsed.username && !(typeof this.options.username === "string")) {
             this.logger.warn?.(
                 "Credentials found in URI — consider passing credentials via options instead of embedding in URI"
@@ -805,6 +814,20 @@ export class ScriptDBClient {
             // process next queued request if any
             this._processQueue();
 
+            // Intermediate build-log stream: route to callback without resolving.
+            if (msg.message === "BUILD_LOG") {
+                // re-register pending since we just deleted it
+                this._pending.set(msg.id, pending);
+                if (pending.onLog && typeof (msg as any).data?.log === "string") {
+                    try {
+                        pending.onLog((msg as any).data.log);
+                    } catch (e) {
+                        this.logger?.error?.("onLog callback failed:", e);
+                    }
+                }
+                return;
+            }
+
             // Handle login responses with id
             if (msg.action === "login" || msg.command === "login") {
                 console.log('Processing login response with id');
@@ -861,9 +884,13 @@ export class ScriptDBClient {
             // For WS transport, wsProxy expects `secure` flag in login data
             // (`secure: true` = authenticated mode, `secure: false` = anonymous).
             // TCP path omits it (TCP server handles auth differently).
-            const loginData: any = { username: this.username, password: this.password };
+            const loginData: any = {
+                username: this.username,
+                password: this.password,
+                oauthToken: this.oauthToken,
+            };
             if (this.transport === 'ws') {
-                loginData.secure = !!(this.username && this.password);
+                loginData.secure = !!this.oauthToken || !!(this.username && this.password);
             }
             const payload: Message = {
                 id,
@@ -971,7 +998,7 @@ export class ScriptDBClient {
             this._pendingQueue.length > 0
         ) {
             const item: any = this._pendingQueue.shift();
-            const { payloadBase, id, resolve, reject, timer } = item;
+            const { payloadBase, id, resolve, reject, timer, onLog } = item;
             // ensure token valid or attempt refresh
             if (this.tokenExpiry && Date.now() >= this.tokenExpiry) {
                 const refreshed = await this._maybeRefreshToken();
@@ -985,7 +1012,7 @@ export class ScriptDBClient {
             }
 
             // register pending before writing so that responses arriving quickly are handled
-            this._pending.set(id, { resolve, reject, timer });
+            this._pending.set(id, { resolve, reject, timer, onLog });
             // send via transport-aware dispatch (builds buffer for TCP, raw JSON for WS)
             try {
                 await this._sendPayload(payloadBase, id);
@@ -1003,7 +1030,7 @@ export class ScriptDBClient {
      * Execute a command. Supports concurrent requests via request id mapping.
      * Returns a Promise resolved with response.data or rejected on ERROR/timeout.
      */
-    async execute(payload: Message) {
+    async execute(payload: Message, options?: { onLog?: (line: string) => void }) {
         // wait until authenticated
         try {
             await this.ready;
@@ -1045,14 +1072,14 @@ export class ScriptDBClient {
                     return reject(new Error("Pending queue full"));
                 }
                 // enqueue payload base so we don't store tokens in the queue
-                this._pendingQueue.push({ payloadBase, id, resolve, reject, timer });
+                this._pendingQueue.push({ payloadBase, id, resolve, reject, timer, onLog: options?.onLog });
                 // try to process queue (async)
                 this._processQueue().catch(() => { });
                 return;
             }
 
             // register pending before writing so that responses arriving quickly are handled
-            this._pending.set(id, { resolve, reject, timer });
+            this._pending.set(id, { resolve, reject, timer, onLog: options?.onLog });
             // send via transport-aware dispatch (builds buffer for TCP, raw JSON for WS)
             this._sendPayload(payloadBase, id).catch((e) => {
                 if (timer) clearTimeout(timer);

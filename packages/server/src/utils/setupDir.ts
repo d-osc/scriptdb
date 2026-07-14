@@ -45,7 +45,12 @@ const tsconfigData: string = `
     "isolatedModules": true,
     "incremental": true,
     "composite": true,
-    "types": ["node"]
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": {
+      "@db/*": ["databases/*"],
+      "@plugins/*": ["plugins/*"]
+    }
   }
 }
 `;
@@ -197,6 +202,7 @@ export async function setupDir() {
     const binDir = path.join(scriptdbDir, "bin");
     const apisDir = path.join(scriptdbDir, "apis");
     const middlewareDir = path.join(scriptdbDir, "middleware");
+    const pluginsDir = path.join(scriptdbDir, "plugins");
     const configFile = path.join(scriptdbDir, "config.json");
     const gitignoreFile = path.join(scriptdbDir, ".gitignore");
     const packageJsonFile = path.join(scriptdbDir, "package.json");
@@ -212,6 +218,11 @@ export async function setupDir() {
     // Same defensive mkdir for middleware (added when middleware feature landed).
     if (fs.existsSync(scriptdbDir) && !fs.existsSync(middlewareDir)) {
         fs.mkdirSync(middlewareDir, { recursive: true });
+    }
+
+    // Same defensive mkdir for plugins (added when plugins feature landed).
+    if (fs.existsSync(scriptdbDir) && !fs.existsSync(pluginsDir)) {
+        fs.mkdirSync(pluginsDir, { recursive: true });
     }
 
     // Check if all required files and directories exist
@@ -241,6 +252,8 @@ export async function setupDir() {
         fs.mkdirSync(clientsDir, { recursive: true });
         fs.mkdirSync(binDir, { recursive: true });
         fs.mkdirSync(apisDir, { recursive: true });
+        fs.mkdirSync(middlewareDir, { recursive: true });
+        fs.mkdirSync(pluginsDir, { recursive: true });
         fs.writeFileSync(configFile, JSON.stringify(configDefault, null, 2), "utf8");
         fs.writeFileSync(gitignoreFile, dotGitignoreData, "utf8");
         fs.writeFileSync(packageJsonFile, pkgData, "utf8");
@@ -269,6 +282,14 @@ export async function setupDir() {
 
         if (!fs.existsSync(apisDir)) {
             fs.mkdirSync(apisDir, { recursive: true });
+        }
+
+        if (!fs.existsSync(middlewareDir)) {
+            fs.mkdirSync(middlewareDir, { recursive: true });
+        }
+
+        if (!fs.existsSync(pluginsDir)) {
+            fs.mkdirSync(pluginsDir, { recursive: true });
         }
 
         // Ensure all required files exist

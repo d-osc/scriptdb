@@ -130,6 +130,22 @@ The server supports username/password authentication with bcrypt password hashin
 }
 ```
 
+GitHub and Google OAuth login is available through the API HTTP server. Configure
+`SCRIPTDB_SECURE=true`, a `SCRIPTDB_JWT_SECRET` of at least 32 characters,
+`SCRIPTDB_AUTH_PUBLIC_URL`, `SCRIPTDB_AUTH_ALLOWED_ORIGINS`, and a non-empty
+`SCRIPTDB_AUTH_ALLOWLIST`. Providers are enabled by supplying
+`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` and/or
+`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`. Callback paths are:
+
+```text
+/_scriptdb/auth/github/callback
+/_scriptdb/auth/google/callback
+```
+
+Allowlist entries may be exact emails or usernames, `github:value` /
+`google:value`, an email domain such as `@example.com`, or the explicit wildcard
+`*`. An empty allowlist denies all OAuth identities.
+
 ### TLS/SSL Support
 
 The server supports secure connections using TLS:

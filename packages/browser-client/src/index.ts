@@ -5,7 +5,7 @@
  * The proxy handles all communication with the ScriptDB server using @scriptdb/client.
  */
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'list-apis' | 'create-api' | 'get-api' | 'save-api' | 'remove-api' | 'run-api' | 'list-middleware' | 'create-middleware' | 'get-middleware' | 'save-middleware' | 'remove-middleware';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'list-apis' | 'create-api' | 'get-api' | 'save-api' | 'remove-api' | 'run-api' | 'list-middleware' | 'create-middleware' | 'get-middleware' | 'save-middleware' | 'remove-middleware' | 'list-plugins' | 'create-plugin' | 'get-plugin' | 'save-plugin' | 'update-plugin' | 'remove-plugin' | 'rename-plugin' | 'list-packages' | 'install-package' | 'remove-package' | 'build-docker-image' | 'list-docker-images' | 'list-docker-containers' | 'run-docker-image' | 'stop-docker-container' | 'remove-docker-image';
 
 interface Logger {
   debug?: (...args: any[]) => void;
@@ -19,9 +19,12 @@ interface ClientOptions {
   port?: number;
   username?: string;
   password?: string;
+  oauthToken?: string;
   logger?: Logger;
   requestTimeout?: number;
   secure?: boolean;
+  /** Whether the server requires authenticated login; separate from WebSocket TLS. */
+  authSecure?: boolean;
   /** WebSocket endpoint path (only used for scriptdb+ws:// / scriptdb+wss:// URIs). Defaults to '/'. */
   wsPath?: string;
 }
@@ -30,6 +33,7 @@ interface PendingRequest {
   resolve: (value: any) => void;
   reject: (error: Error) => void;
   timer: number | null;
+  onLog?: (line: string) => void;
 }
 
 interface Message {
@@ -52,8 +56,10 @@ export class BrowserClient {
   private port: number;
   private username: string | null;
   private password: string | null;
+  private oauthToken: string | null;
   private requestTimeout: number;
   private secure: boolean;
+  private authSecure: boolean;
 
   /** Resolved WebSocket connection params — computed in constructor from URI scheme or options. */
   private _wsHost: string;
@@ -91,11 +97,14 @@ export class BrowserClient {
     this.host = merged.host || 'localhost';
     this.username = merged.username || null;
     this.password = merged.password || null;
+    this.oauthToken = merged.oauthToken || null;
     this.requestTimeout = Number.isFinite(merged.requestTimeout) ? merged.requestTimeout! : 120000;
     this.secure = merged.secure !== undefined ? merged.secure : false;
+    this.authSecure = merged.authSecure !== undefined ? merged.authSecure : this.secure;
 
     // Resolve WS connection params. Default behavior (options-only mode): WS proxy at port+1.
-    // _wsSecure follows `secure` flag (also affects login payload semantics elsewhere).
+    // _wsSecure follows the transport `secure` flag. Authentication mode is
+    // carried separately by `authSecure`.
     const tcpPort = Number.isFinite(merged.port) ? merged.port! : 9243;
     this.port = tcpPort;
     this._wsHost = merged.host || 'localhost';
@@ -188,11 +197,12 @@ export class BrowserClient {
 
         // Always send login request (even with empty credentials for anonymous access)
         try {
-          console.log('Sending login request with credentials:', { username: this.username || '', hasPassword: !!this.password, secure: this.secure });
+          console.log('Sending login request with credentials:', { username: this.username || '', hasPassword: !!this.password, hasOAuthToken: !!this.oauthToken, secure: this.authSecure });
           await this.sendRequest('login', {
             username: this.username || '',
             password: this.password || '',
-            secure: this.secure
+            oauthToken: this.oauthToken || '',
+            secure: this.authSecure
           });
           console.log('Authenticated successfully');
           this.logger.info?.('Authenticated successfully');
@@ -263,6 +273,20 @@ export class BrowserClient {
       const { resolve, reject, timer } = pending;
       if (timer) clearTimeout(timer);
       this._pending.delete(msg.id);
+
+      // Intermediate build-log stream: route to callback without resolving the promise.
+      // The promise only resolves on a subsequent SUCCESS/ERROR envelope with this id.
+      if (msg.message === "BUILD_LOG") {
+        this._pending.set(msg.id, pending);
+        if (pending.onLog && typeof msg.data?.log === "string") {
+          try {
+            pending.onLog(msg.data.log);
+          } catch (e) {
+            this.logger.error?.("onLog callback failed:", e);
+          }
+        }
+        return;
+      }
 
       console.log('Resolving request with message:', msg.message, 'data:', msg.data);
 
@@ -564,10 +588,149 @@ export class BrowserClient {
   }
 
   /**
+   * List all plugins
+   */
+  async listPlugins(): Promise<any> {
+    return this.sendRequest('list-plugins', {});
+  }
+
+  /**
+   * Create a new plugin
+   */
+  async createPlugin(name: string): Promise<any> {
+    return this.sendRequest('create-plugin', { pluginName: name });
+  }
+
+  /**
+   * Remove a plugin
+   */
+  async removePlugin(name: string): Promise<any> {
+    return this.sendRequest('remove-plugin', { pluginName: name });
+  }
+
+  /**
+   * Rename a plugin
+   */
+  async renamePlugin(oldName: string, newName: string): Promise<any> {
+    return this.sendRequest('rename-plugin', { pluginName: oldName, newName });
+  }
+
+  /**
+   * Get plugin content
+   */
+  async getPlugin(name: string): Promise<any> {
+    return this.sendRequest('get-plugin', { pluginName: name });
+  }
+
+  /**
+   * Save a plugin to disk
+   */
+  async savePlugin(pluginName: string, code?: string): Promise<any> {
+    return this.sendRequest('save-plugin', code === undefined
+      ? { pluginName }
+      : { pluginName, code });
+  }
+
+  /**
+   * List installed workspace packages
+   */
+  async listPackages(): Promise<any> {
+    return this.sendRequest('list-packages', {});
+  }
+
+  /**
+   * Install a workspace package (runs `bun add <packageName>` in the workspace)
+   */
+  async installPackage(packageName: string): Promise<any> {
+    return this.sendRequest('install-package', { packageName });
+  }
+
+  /**
+   * Remove a workspace package (runs `bun remove <packageName>` in the workspace)
+   */
+  async removePackage(packageName: string): Promise<any> {
+    return this.sendRequest('remove-package', { packageName });
+  }
+
+  /**
    * Execute shell command on server
    */
   async executeShell(command: string): Promise<{ stdout: string; stderr: string }> {
     return this.sendRequest('shell-command', { command });
+  }
+
+  /**
+   * Build a Docker image for the ScriptDB server (local or cloud flavor).
+   * Streams build log lines to `onLog` in real-time. Resolves on success,
+   * rejects on error or 10-minute timeout.
+   */
+  async buildDockerImage(params: {
+    flavor: 'local' | 'cloud';
+    imageName: string;
+    imageTag?: string;
+    onLog?: (line: string) => void;
+  }): Promise<{ success: boolean; flavor: string; imageName: string; tag: string; fullTag: string }> {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      throw new Error('Not connected');
+    }
+    const id = this._nextId++;
+    const requestTimeout = 10 * 60 * 1000; // 10 min for builds
+    return new Promise((resolve, reject) => {
+      let timer: number | null = null;
+      if (requestTimeout > 0) {
+        timer = window.setTimeout(() => {
+          if (this._pending.has(id)) {
+            this._pending.delete(id);
+            reject(new Error('Build timeout'));
+          }
+        }, requestTimeout);
+      }
+      this._pending.set(id, { resolve, reject, timer, onLog: params.onLog });
+      try {
+        this.ws?.send(JSON.stringify({
+          id,
+          action: 'build-docker-image',
+          data: {
+            flavor: params.flavor,
+            imageName: params.imageName,
+            imageTag: params.imageTag,
+          },
+        }));
+      } catch (e) {
+        if (timer) clearTimeout(timer);
+        this._pending.delete(id);
+        reject(e);
+      }
+    });
+  }
+
+  async listDockerImages(): Promise<{ images: Array<{ name: string; tag: string; id: string; createdSince: string; size: string; ref: string }>; count: number }> {
+    return this.sendRequest('list-docker-images', {});
+  }
+
+  async listDockerContainers(imageRef: string): Promise<{ containers: Array<{ id: string; name: string; status: string; ports: string; imageRef: string; endpoints?: { raw?: string; websocket?: string; api?: string; docker?: string } }>; count: number }> {
+    return this.sendRequest('list-docker-containers', { imageRef });
+  }
+
+  async runDockerImage(params: {
+    imageRef: string;
+    runtimeConfig: { containerName: string; ports: string[]; envVars: string[]; volumes: string[] };
+  }): Promise<{ containerId: string; endpoints: { raw?: string; websocket?: string; api?: string; docker?: string } }> {
+    return this.sendRequest('run-docker-image', { imageRef: params.imageRef, runtimeConfig: params.runtimeConfig });
+  }
+
+  async stopDockerContainer(containerId: string): Promise<{ stopped: boolean }> {
+    return this.sendRequest('stop-docker-container', { containerId });
+  }
+
+  async removeDockerImage(
+    imageRef: string,
+    options: { removeDependentContainers?: boolean } = {}
+  ): Promise<{ removed: boolean; removedContainers?: string[] }> {
+    return this.sendRequest('remove-docker-image', {
+      imageRef,
+      removeDependentContainers: options.removeDependentContainers === true,
+    });
   }
 }
 

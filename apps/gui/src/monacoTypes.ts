@@ -293,10 +293,14 @@ export const extractExports = (code: string): ExtractedExports => {
   }
 }
 
-export const generateTypeDefinition = (dbName: string, extractedExports: ExtractedExports): string => {
+export const generateTypeDefinition = (
+  dbName: string,
+  extractedExports: ExtractedExports,
+  moduleSpecifier: string = `@db/${dbName}`
+): string => {
   const lines: string[] = []
   lines.push(`// Type definitions for ${dbName}`)
-  lines.push(`declare module '@db/${dbName}' {`)
+  lines.push(`declare module '${moduleSpecifier}' {`)
 
   for (const declaration of extractedExports.typeDeclarations) {
     lines.push(indentBlock(declaration))

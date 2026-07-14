@@ -14,12 +14,16 @@ export class VM {
     private ctx: vm.Context;
     private registerModules: { [key: string]: any };
     private DATABASE_DIR = path.join(os.homedir(), '.scriptdb', 'databases');
+    private PLUGINS_DIR = path.join(os.homedir(), '.scriptdb', 'plugins');
     private SCRIPTDB_DIR = path.join(os.homedir(), '.scriptdb');
     private pkgScriptDB: { dependencies?: Record<string, string> } = {};
     constructor(options?: VMOptions) {
         // Ensure directories exist
         if (!fs.existsSync(this.DATABASE_DIR)) {
             fs.mkdirSync(this.DATABASE_DIR, { recursive: true });
+        }
+        if (!fs.existsSync(this.PLUGINS_DIR)) {
+            fs.mkdirSync(this.PLUGINS_DIR, { recursive: true });
         }
         if (!fs.existsSync(this.SCRIPTDB_DIR)) {
             fs.mkdirSync(this.SCRIPTDB_DIR, { recursive: true });
@@ -50,7 +54,7 @@ export class VM {
     }
 
     resolvePath(fileList: any[], query: string) {
-        const aliases = { '@db': this.DATABASE_DIR };
+        const aliases = { '@db': this.DATABASE_DIR, '@plugins': this.PLUGINS_DIR };
         
         let resolvedPath = query;
         for (const [alias, target] of Object.entries(aliases)) {
@@ -95,6 +99,33 @@ export class VM {
                 );
             } catch (err) {
                 console.error(`Failed to load database module ${specifier}:`, err);
+                throw err;
+            }
+        }
+
+        // Try plugin files (via @plugins/* alias)
+        const pluginFiles = fs.existsSync(this.PLUGINS_DIR)
+            ? fs.readdirSync(this.PLUGINS_DIR)
+                .filter(f => f.endsWith(".ts"))
+                .map(f => path.join(this.PLUGINS_DIR, f))
+            : [];
+
+        const pluginResult = this.resolvePath(pluginFiles, specifier);
+        if (pluginResult) {
+            try {
+                const actualModule = await import(pathToFileURL(pluginResult).href);
+                const exportNames = Object.keys(actualModule);
+                return new vm.SyntheticModule(
+                    exportNames,
+                    function () {
+                        exportNames.forEach(key => {
+                            this.setExport(key, actualModule[key]);
+                        });
+                    },
+                    { identifier: specifier, context: referencingModule.context }
+                );
+            } catch (err) {
+                console.error(`Failed to load plugin module ${specifier}:`, err);
                 throw err;
             }
         }

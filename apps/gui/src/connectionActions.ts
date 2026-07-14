@@ -9,9 +9,11 @@ type ResetWorkspaceTypes = () => void
 
 export async function connectToServer(params: {
   uri: State<string>
+  host: State<string>
   username: State<string>
   password: State<string>
   anonymous: State<boolean>
+  oauthToken: State<string>
   client: State<BrowserClient | null>
   connected: State<boolean>
   showModal: State<boolean>
@@ -22,12 +24,16 @@ export async function connectToServer(params: {
   refreshWorkspaceTypes: RefreshWorkspaceTypes
   refreshApis?: (client: BrowserClient) => Promise<void>
   refreshMiddleware?: (client: BrowserClient) => Promise<void>
+  refreshPlugins?: (client: BrowserClient) => Promise<void>
+  refreshPackages?: (client: BrowserClient) => Promise<void>
 }) {
   const {
     uri,
+    host,
     username,
     password,
     anonymous,
+    oauthToken,
     client,
     connected,
     showModal,
@@ -37,14 +43,16 @@ export async function connectToServer(params: {
     refreshDatabases,
     refreshWorkspaceTypes,
     refreshApis,
-    refreshMiddleware
+    refreshMiddleware,
+    refreshPlugins,
+    refreshPackages
   } = params
 
   try {
     connecting.value = true
     output.value = 'Connecting...'
 
-    const parsed = new URL(uri.value)
+    const parsed = new URL(`scriptdb://${host.value || new URL(uri.value).host}/`)
     const hostname = parsed.hostname || 'localhost'
     const portNum = Number.parseInt(parsed.port, 10) || 9243
 
@@ -58,7 +66,9 @@ export async function connectToServer(params: {
       port: portNum,
       username: anonymous.value ? '' : username.value,
       password: anonymous.value ? '' : password.value,
-      secure: !anonymous.value,
+      oauthToken: oauthToken.value || undefined,
+      secure: false,
+      authSecure: Boolean(oauthToken.value) || !anonymous.value,
       logger: {
         debug: console.log,
         info: console.log,
@@ -80,6 +90,12 @@ export async function connectToServer(params: {
     if (refreshMiddleware) {
       await refreshMiddleware(newClient)
     }
+    if (refreshPlugins) {
+      await refreshPlugins(newClient)
+    }
+    if (refreshPackages) {
+      await refreshPackages(newClient)
+    }
   } catch (error: any) {
     output.value = `Connection failed: ${error.message}`
     openConnectionError(error.message)
@@ -97,7 +113,7 @@ export async function disconnectFromServer(params: {
   showModal: State<boolean>
   resetWorkspaceTypes: ResetWorkspaceTypes
 }) {
-  const { client, connected, databases, selectedDb, output, showModal, resetWorkspaceTypes } = params
+  const { client, connected, databases, selectedDb, output, resetWorkspaceTypes } = params
   const currentClient = client.value
 
   if (!currentClient) {
@@ -111,7 +127,6 @@ export async function disconnectFromServer(params: {
     databases.value = []
     selectedDb.value = ''
     output.value = 'Disconnected'
-    showModal.value = true
     resetWorkspaceTypes()
   } catch (error: any) {
     output.value = `Disconnect error: ${error.message}`

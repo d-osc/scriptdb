@@ -100,7 +100,9 @@ scriptdb+wss://[username:password@]host[:port][/path]
 | `port` | `number` | `9243` | TCP port (WS port computed as `port + 1` in options-only mode) |
 | `username` | `string` | - | Username (overrides URI credentials) |
 | `password` | `string` | - | Password (overrides URI credentials) |
-| `secure` | `boolean` | `false` | Use `wss://` instead of `ws://` (also sent in login payload as the secure-mode flag) |
+| `oauthToken` | `string` | - | Short-lived OAuth identity token issued by the ScriptDB API server |
+| `secure` | `boolean` | `false` | Use `wss://` instead of `ws://` |
+| `authSecure` | `boolean` | same as `secure` | Tell the proxy that authenticated server mode is required, independently of WebSocket TLS |
 | `wsPath` | `string` | `/` | WS endpoint path (only for `scriptdb+ws://` / `scriptdb+wss://`) |
 | `requestTimeout` | `number` | `120000` | Request timeout in ms (0 = disabled) |
 | `logger` | `Logger` | - | Custom logger with `debug` / `info` / `warn` / `error` |
@@ -172,6 +174,19 @@ await client.login('username', 'password');
 
 // Logout
 await client.logout();
+```
+
+For a token returned by ScriptDB's GitHub/Google OAuth popup:
+
+```typescript
+const client = new BrowserClient({
+  host: 'localhost',
+  port: 9243,
+  oauthToken,
+  secure: false,   // WebSocket transport TLS
+  authSecure: true // authenticated server mode
+});
+await client.connect();
 ```
 
 ### Server Info

@@ -1,0 +1,10 @@
+{
+  "name": "scriptdb-docker-runtime",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "@scriptdb/server": "workspace:*"
+  }
+}

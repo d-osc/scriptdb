@@ -7,6 +7,8 @@ import { getHomeDir } from "./utils/homeDir";
 import { setupDir } from "./utils/setupDir";
 import { createWebSocketProxy } from "./wsProxy";
 import { startApiHttpServer } from "./utils/apiHttpServer";
+import { startDockerApiHttpServer } from "./utils/dockerApiHttpServer";
+import { createOAuthServerConfig } from "./utils/oauthAuth";
 import SystemModuleResolver from "@scriptdb/system-modules";
 
 // Type definitions
@@ -20,19 +22,25 @@ interface User {
 interface Config {
   host: string;
   port: number;
+  wsPort?: number;
   apiPort?: number;
+  dockerApiPort?: number;
   users: User[];
   folder: string;
   secure?: boolean;
+  serverSecret?: string;
 }
 
 interface ParsedConfig {
   host?: string;
   port?: number;
+  wsPort?: number;
   apiPort?: number;
+  dockerApiPort?: number;
   users?: User[] | string[] | User;
   folder?: string;
   secure?: boolean;
+  serverSecret?: string;
 }
 
 // Helper to print error and exit
@@ -57,7 +65,7 @@ export async function server(): Promise<void> {
 
   console.log("Loading configuration...");
   let config: Config = {
-    host: "localhost",
+    host: "0.0.0.0",
     port: 9243,
     users: [
       {
@@ -82,6 +90,7 @@ export async function server(): Promise<void> {
         if (typeof parsedConfig.host === 'string') allowed.host = parsedConfig.host;
         if (parsedConfig.port !== undefined) allowed.port = parsedConfig.port;
         if (parsedConfig.apiPort !== undefined) allowed.apiPort = parsedConfig.apiPort;
+        if (parsedConfig.dockerApiPort !== undefined) allowed.dockerApiPort = parsedConfig.dockerApiPort;
         if (parsedConfig.users !== undefined) {
           // Normalize users to User[] format
           if (Array.isArray(parsedConfig.users)) {
@@ -105,12 +114,57 @@ export async function server(): Promise<void> {
         }
         if (typeof parsedConfig.folder === 'string') allowed.folder = parsedConfig.folder;
         if (typeof parsedConfig.secure === 'boolean') allowed.secure = parsedConfig.secure;
+        if (typeof parsedConfig.serverSecret === 'string') allowed.serverSecret = parsedConfig.serverSecret;
         config = { ...config, ...allowed };
       } else {
         console.warn("config.json parsed to a non-object, ignoring");
       }
     } catch (err) {
       console.warn("Failed to read/parse config.json, using defaults:", err);
+    }
+  }
+
+  // Environment overrides are especially useful in containers, where the
+  // server must bind to all interfaces for published Docker ports to work.
+  if (process.env.SCRIPTDB_HOST) config.host = process.env.SCRIPTDB_HOST;
+  if (process.env.SCRIPTDB_PORT) {
+    const envPort = Number.parseInt(process.env.SCRIPTDB_PORT, 10);
+    if (Number.isFinite(envPort)) config.port = envPort;
+  }
+  if (process.env.SCRIPTDB_WS_PORT) {
+    const envWsPort = Number.parseInt(process.env.SCRIPTDB_WS_PORT, 10);
+    if (Number.isFinite(envWsPort)) config.wsPort = envWsPort;
+  }
+  if (process.env.SCRIPTDB_API_PORT) {
+    const envApiPort = Number.parseInt(process.env.SCRIPTDB_API_PORT, 10);
+    if (Number.isFinite(envApiPort)) config.apiPort = envApiPort;
+  }
+  if (process.env.SCRIPTDB_DOCKER_API_PORT) {
+    const envDockerApiPort = Number.parseInt(process.env.SCRIPTDB_DOCKER_API_PORT, 10);
+    if (Number.isFinite(envDockerApiPort)) config.dockerApiPort = envDockerApiPort;
+  }
+  if (process.env.SCRIPTDB_JWT_SECRET) config.serverSecret = process.env.SCRIPTDB_JWT_SECRET;
+  if (process.env.SCRIPTDB_SECURE) {
+    config.secure = /^(1|true|yes)$/i.test(process.env.SCRIPTDB_SECURE);
+  }
+  const authMode = String(process.env.SCRIPTDB_AUTH_MODE || '').trim().toLowerCase();
+  if (authMode === 'none') {
+    config.secure = false;
+    config.users = [{ username: '', password: undefined }];
+  } else if (authMode === 'users') {
+    try {
+      const users = JSON.parse(String(process.env.SCRIPTDB_USERS_JSON || '[]'));
+      if (!Array.isArray(users) || users.length === 0) {
+        throw new Error('at least one user is required');
+      }
+      config.secure = true;
+      config.users = users.map((user: any) => ({
+        username: String(user?.username || '').trim(),
+        password: String(user?.password || ''),
+        hash: false,
+      }));
+    } catch (err) {
+      exitWithError('Invalid SCRIPTDB_USERS_JSON', err);
     }
   }
 
@@ -130,6 +184,12 @@ export async function server(): Promise<void> {
   if (config.apiPort < 1 || config.apiPort > 65535) {
     console.warn('Configured apiPort out of range, falling back to', config.port + 2);
     config.apiPort = config.port + 2;
+  }
+  // Docker management API is isolated on port + 3 (9346 in Docker images).
+  if (config.dockerApiPort === undefined) config.dockerApiPort = config.port + 3;
+  if (config.dockerApiPort < 1 || config.dockerApiPort > 65535) {
+    console.warn('Configured dockerApiPort out of range, falling back to', config.port + 3);
+    config.dockerApiPort = config.port + 3;
   }
   // Normalize users: allow a single object, array of objects, or array of strings
   if (!Array.isArray(config.users)) {
@@ -174,6 +234,12 @@ export async function server(): Promise<void> {
     } else if (!fs.statSync(middlewareDir).isDirectory()) {
       exitWithError(`Configured folder exists but is not a directory: ${middlewareDir}`);
     }
+    if (!fs.existsSync(pluginDir)) {
+      fs.mkdirSync(pluginDir, { recursive: true });
+      console.log(`Created folder for plugins at ${pluginDir}`);
+    } else if (!fs.statSync(pluginDir).isDirectory()) {
+      exitWithError(`Configured folder exists but is not a directory: ${pluginDir}`);
+    }
   } catch (err) {
     exitWithError("Failed to ensure database folder exists", err);
   }
@@ -199,6 +265,7 @@ export async function server(): Promise<void> {
   let storage: Storage | null = null;
   let apisStorage: Storage | null = null;
   let middlewareStorage: Storage | null = null;
+  let pluginsStorage: Storage | null = null;
   try {
     storage = new Storage(baseDir, basePath); // Pass basePath as gitRoot
     await storage.initialize();
@@ -211,6 +278,10 @@ export async function server(): Promise<void> {
     middlewareStorage = new Storage(middlewareDir, basePath);
     await middlewareStorage.initialize();
     console.log(`Middleware storage initialized at ${middlewareDir} (git at ${basePath})`);
+
+    pluginsStorage = new Storage(pluginDir, basePath);
+    await pluginsStorage.initialize();
+    console.log(`Plugins storage initialized at ${pluginDir} (git at ${basePath})`);
   } catch (err) {
     exitWithError("Failed to initialize Storage", err);
   }
@@ -225,6 +296,9 @@ export async function server(): Promise<void> {
   if (!middlewareStorage) {
     exitWithError("Middleware storage was not initialized");
   }
+  if (!pluginsStorage) {
+    exitWithError("Plugins storage was not initialized");
+  }
 
   let scriptDBServer: any;
   try {
@@ -236,6 +310,8 @@ export async function server(): Promise<void> {
       storage: storage,
       apisStorage: apisStorage,
       middlewareStorage: middlewareStorage,
+      pluginsStorage: pluginsStorage,
+      serverSecret: config.serverSecret,
     });
     if (typeof scriptDBServer.start !== "function") {
       exitWithError("Protocal.start is not a function");
@@ -266,6 +342,13 @@ export async function server(): Promise<void> {
     console.warn("Failed to start WebSocket proxy (browser support disabled)", err);
   }
 
+  const oauthConfig = createOAuthServerConfig({
+    host: config.host,
+    apiPort: config.apiPort as number,
+    jwtSecret: config.serverSecret || 'default-dev-secret-change-in-production',
+    secure: config.secure === true,
+  });
+
   // Start HTTP server for user-defined APIs (separate port from the database protocol)
   try {
     if (!apisStorage) {
@@ -277,10 +360,24 @@ export async function server(): Promise<void> {
       port: config.apiPort as number,
       vm,
       apisStorage: apisStorageReady,
+      oauth: oauthConfig,
     });
     console.log(`API HTTP server started on ${config.host}:${config.apiPort}`);
   } catch (err) {
     console.warn("Failed to start API HTTP server (API support disabled)", err);
+  }
+
+  // Docker management API stays on a dedicated port because it controls the
+  // Docker daemon and must never share user-defined API routing.
+  try {
+    startDockerApiHttpServer({
+      host: config.host,
+      port: config.dockerApiPort as number,
+      oauth: oauthConfig,
+    });
+    console.log(`Docker API HTTP server started on ${config.host}:${config.dockerApiPort}`);
+  } catch (err) {
+    console.warn("Failed to start Docker API HTTP server (Docker API disabled)", err);
   }
 }
 

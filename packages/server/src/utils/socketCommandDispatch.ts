@@ -6,6 +6,9 @@ import {
 } from "./databaseInfoDispatch";
 import { dispatchApiInfoCommand } from "./apiInfoDispatch";
 import { dispatchMiddlewareInfoCommand } from "./middlewareInfoDispatch";
+import { dispatchPluginInfoCommand } from "./pluginInfoDispatch";
+import { dispatchPackageInfoCommand } from "./packageInfoDispatch";
+import { dispatchDockerInfoCommand } from "./dockerInfoDispatch";
 import {
   sendUnknownCommandAndClose,
   type CriticalSocketCommandSender,
@@ -43,6 +46,7 @@ export async function dispatchSocketCommand(params: {
   storage: any;
   apisStorage: any;
   middlewareStorage: any;
+  pluginsStorage: any;
   host: string;
   port: number;
   secure: boolean;
@@ -60,6 +64,7 @@ export async function dispatchSocketCommand(params: {
     storage,
     apisStorage,
     middlewareStorage,
+    pluginsStorage,
     host,
     port,
     secure,
@@ -141,6 +146,40 @@ export async function dispatchSocketCommand(params: {
           sendWithBackpressure,
           secret,
           middlewareStorage,
+        })
+      ) {
+        return false;
+      }
+
+      if (
+        await dispatchPluginInfoCommand({
+          object,
+          commandOrAction,
+          sendWithBackpressure,
+          secret,
+          pluginsStorage,
+        })
+      ) {
+        return false;
+      }
+
+      if (
+        await dispatchPackageInfoCommand({
+          object,
+          commandOrAction,
+          sendWithBackpressure,
+          secret,
+        })
+      ) {
+        return false;
+      }
+
+      if (
+        await dispatchDockerInfoCommand({
+          object,
+          commandOrAction,
+          sendWithBackpressure,
+          secret,
         })
       ) {
         return false;

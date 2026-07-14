@@ -141,19 +141,21 @@ export class WebSocketProxy {
    */
   private async handleLogin(session: ClientSession, id: number, payload: any) {
     try {
-      const { username, password, secure: clientSecure } = payload;
+      const { username, password, oauthToken, secure: clientSecure } = payload;
+      const usesOAuth = typeof oauthToken === 'string' && oauthToken.length > 0;
       
       // Get server secure mode from options (already loaded from config)
       const serverSecure = this.options.secure !== undefined ? this.options.secure : false;
       
-      console.log('Login validation:', { clientSecure, serverSecure, username: username || '(empty)' });
+      console.log('Login validation:', { clientSecure, serverSecure, username: username || '(empty)', usesOAuth });
       
-      // Validate client secure mode matches server config
-      if (clientSecure !== undefined && clientSecure !== serverSecure) {
-        const errorMsg = serverSecure 
-          ? 'Server is in secure mode (secure: true). Please uncheck "Anonymous Connection" and provide credentials.'
-          : 'Server is in non-secure mode (secure: false). Please check "Anonymous Connection".';
-        this.logger.warn?.('Secure mode mismatch:', { clientSecure, serverSecure });
+      // Validate client secure mode matches server config.
+      // Only reject when the server requires auth but the client is anonymous.
+      // A client with credentials connecting to a non-secure server is allowed
+      // (credentials are simply ignored by the ScriptDB server).
+      if (!usesOAuth && serverSecure && clientSecure === false) {
+        const errorMsg = 'Server is in secure mode (secure: true). Please uncheck "Anonymous Connection" and provide credentials.';
+        this.logger.warn?.('Secure mode mismatch: server requires auth but client is anonymous');
         throw new Error(errorMsg);
       }
 
@@ -174,6 +176,7 @@ export class WebSocketProxy {
         logger: this.logger,
         requestTimeout: 0, // Disable timeout - let browser handle it
         retries: 0, // No retries in proxy
+        oauthToken: usesOAuth ? oauthToken : undefined,
       });
 
       // Connect and authenticate
@@ -374,6 +377,66 @@ export class WebSocketProxy {
           });
           break;
 
+        case 'list-plugins':
+          result = await client.execute({ action: 'list-plugins' });
+          break;
+
+        case 'create-plugin':
+          result = await client.execute({
+            action: 'create-plugin',
+            data: { pluginName: payload.pluginName }
+          });
+          break;
+
+        case 'get-plugin':
+          result = await client.execute({
+            action: 'get-plugin',
+            data: { pluginName: payload.pluginName }
+          });
+          break;
+
+        case 'save-plugin':
+        case 'update-plugin':
+          result = await client.execute({
+            action: 'save-plugin',
+            data: payload.code === undefined
+              ? { pluginName: payload.pluginName }
+              : { pluginName: payload.pluginName, code: payload.code }
+          });
+          break;
+
+        case 'remove-plugin':
+          result = await client.execute({
+            action: 'remove-plugin',
+            data: { pluginName: payload.pluginName }
+          });
+          break;
+
+        case 'rename-plugin':
+          result = await client.execute({
+            action: 'rename-plugin',
+            data: { pluginName: payload.pluginName, newName: payload.newName }
+          });
+          break;
+
+        case 'list-packages':
+          result = await client.execute({ action: 'list-packages', data: {} });
+          break;
+
+        case 'install-package':
+          result = await client.execute({
+            action: 'install-package',
+            data: { packageName: payload.packageName }
+          });
+          break;
+
+        case 'remove-package':
+          result = await client.execute({
+            action: 'remove-package',
+            data: { packageName: payload.packageName }
+          });
+          break;
+
         case 'run-api':
           result = await client.execute({
             action: 'run-api',
@@ -386,6 +449,56 @@ export class WebSocketProxy {
             throw new Error('Shell commands are disabled over the WebSocket proxy');
           }
           result = await this.executeShellCommand(payload.command);
+          break;
+
+        case 'build-docker-image':
+          result = await client.execute({
+            action: 'build-docker-image',
+            data: {
+              flavor: payload.flavor,
+              imageName: payload.imageName,
+              imageTag: payload.imageTag
+            }
+          }, {
+            onLog: (line: string) => {
+              this.sendResponse(session.ws, id, 'build-docker-image', 'BUILD_LOG', { log: line });
+            }
+          });
+          break;
+
+        case 'list-docker-images':
+          result = await client.execute({ action: 'list-docker-images', data: {} });
+          break;
+
+        case 'list-docker-containers':
+          result = await client.execute({
+            action: 'list-docker-containers',
+            data: { imageRef: payload.imageRef }
+          });
+          break;
+
+        case 'run-docker-image':
+          result = await client.execute({
+            action: 'run-docker-image',
+            data: {
+              imageRef: payload.imageRef,
+              runtimeConfig: payload.runtimeConfig
+            }
+          });
+          break;
+
+        case 'stop-docker-container':
+          result = await client.execute({
+            action: 'stop-docker-container',
+            data: { containerId: payload.containerId }
+          });
+          break;
+
+        case 'remove-docker-image':
+          result = await client.execute({
+            action: 'remove-docker-image',
+            data: { imageRef: payload.imageRef }
+          });
           break;
 
         default:

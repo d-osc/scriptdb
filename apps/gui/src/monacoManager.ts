@@ -43,6 +43,8 @@ type InlineEditorSlot = {
 export function createMonacoManager(options: MonacoManagerOptions) {
   const databaseTypeLibs = new Map<string, Monaco.IDisposable>()
   const databaseModuleUris = new Map<string, string>()
+  const pluginTypeLibs = new Map<string, Monaco.IDisposable>()
+  const pluginModuleUris = new Map<string, string>()
   let runtimeGlobalsLib: Monaco.IDisposable | null = null
   let workspacePackageTypeLib: Monaco.IDisposable | null = null
   let suppressEditorDirtyTracking = 0
@@ -217,6 +219,17 @@ export function createMonacoManager(options: MonacoManagerOptions) {
     databaseModuleUris.delete(dbName)
   }
 
+  const disposePluginTypeResources = (pluginName: string) => {
+    pluginTypeLibs.get(pluginName)?.dispose()
+    pluginTypeLibs.delete(pluginName)
+
+    const modelUri = pluginModuleUris.get(pluginName)
+    if (modelUri && monaco) {
+      monaco.editor.getModel(monaco.Uri.parse(modelUri))?.dispose()
+    }
+    pluginModuleUris.delete(pluginName)
+  }
+
   const getEditor = () => editorInstance
 
   const getValue = () => editorInstance?.getValue() || ''
@@ -351,6 +364,43 @@ export function createMonacoManager(options: MonacoManagerOptions) {
     }
   }
 
+  const updatePluginTypeDefinitions = async (
+    clientInstance: BrowserClient,
+    pluginList: DatabaseSummary[]
+  ) => {
+    if (!monaco) return
+
+    const activePluginNames = new Set(pluginList.map(p => p.name))
+    for (const pluginName of new Set([...pluginTypeLibs.keys(), ...pluginModuleUris.keys()])) {
+      if (!activePluginNames.has(pluginName)) {
+        disposePluginTypeResources(pluginName)
+      }
+    }
+
+    for (const plugin of pluginList) {
+      try {
+        const result = await clientInstance.getPlugin(plugin.name)
+        const content = typeof result?.content === 'string' ? result.content : ''
+
+        const pluginUri = monaco.Uri.parse(`file:///@plugins/${plugin.name}.ts`)
+        pluginModuleUris.set(plugin.name, pluginUri.toString())
+        upsertVirtualModel(monaco, pluginUri, content)
+
+        const extractedExports = extractExports(content)
+        const typeDef = generateTypeDefinition(plugin.name, extractedExports, `@plugins/${plugin.name}`)
+        const libUri = `file:///@plugins/${plugin.name}.d.ts`
+
+        pluginTypeLibs.get(plugin.name)?.dispose()
+        pluginTypeLibs.set(
+          plugin.name,
+          monaco.languages.typescript.typescriptDefaults.addExtraLib(typeDef, libUri)
+        )
+      } catch (error) {
+        console.error(`Failed to generate types for plugin ${plugin.name}:`, error)
+      }
+    }
+  }
+
   const initEditor = (
     container: HTMLElement,
     activeTab: EditorTab | undefined,
@@ -456,6 +506,7 @@ export function createMonacoManager(options: MonacoManagerOptions) {
     disposeMiddlewareModel,
     resetWorkspacePackageTypeDefinitions,
     updateWorkspacePackageTypeDefinitions,
-    updateDatabaseTypeDefinitions
+    updateDatabaseTypeDefinitions,
+    updatePluginTypeDefinitions
   }
 }

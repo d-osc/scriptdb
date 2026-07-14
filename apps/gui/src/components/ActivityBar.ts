@@ -1,16 +1,30 @@
 import { aside, div, button } from '@elitjs/el'
 import { reactive } from '@elitjs/state'
 import type { State } from '@elitjs/core'
-import { HomeIcon, DatabaseIcon, ServiceIcon, SettingsIcon, LayersIcon } from '../icons'
+import { HomeIcon, DatabaseIcon, ServiceIcon, SettingsIcon, LayersIcon, PuzzleIcon, PackageIcon, DockerIcon, LogoutIcon } from '../icons'
 
-export type ViewId = 'home' | 'database' | 'service' | 'middleware' | 'settings'
+export type ViewId = 'home' | 'database' | 'service' | 'middleware' | 'plugins' | 'packages' | 'docker' | 'settings'
 
 export interface ActivityBarProps {
   activeView: State<ViewId>
+  authenticated: State<boolean>
   onSelectView: (view: ViewId) => void
+  onSignOut: () => void | Promise<void>
+  /**
+   * When false, hide views that require a server connection
+   * (Database, Service, Middleware, Plugins, Packages). Home, Docker, Settings stay visible.
+   * Defaults to true.
+   */
+  connected?: boolean
 }
 
-export function ActivityBar({ activeView, onSelectView }: ActivityBarProps) {
+export function ActivityBar({
+  activeView,
+  authenticated,
+  onSelectView,
+  onSignOut,
+  connected = true
+}: ActivityBarProps) {
   return reactive(activeView, (active) =>
     aside({ class: 'activity-bar' },
       div({ class: 'activity-bar-top' },
@@ -19,26 +33,48 @@ export function ActivityBar({ activeView, onSelectView }: ActivityBarProps) {
           onclick: () => onSelectView('home'),
           title: 'Home'
         }, HomeIcon(20)),
-        button({
+        connected ? button({
           class: active === 'database' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('database'),
           title: 'Database'
-        }, DatabaseIcon(20)),
-        button({
+        }, DatabaseIcon(20)) : null,
+        connected ? button({
           class: active === 'service' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('service'),
           title: 'Service'
-        }, ServiceIcon(20)),
-        button({
+        }, ServiceIcon(20)) : null,
+        connected ? button({
           class: active === 'middleware' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('middleware'),
           title: 'Middleware'
-        }, LayersIcon(20)),
+        }, LayersIcon(20)) : null,
+        connected ? button({
+          class: active === 'plugins' ? 'activity-item active' : 'activity-item',
+          onclick: () => onSelectView('plugins'),
+          title: 'Plugins'
+        }, PuzzleIcon(20)) : null,
+        connected ? button({
+          class: active === 'packages' ? 'activity-item active' : 'activity-item',
+          onclick: () => onSelectView('packages'),
+          title: 'Packages'
+        }, PackageIcon(20)) : null,
+        button({
+          class: active === 'docker' ? 'activity-item active' : 'activity-item',
+          onclick: () => onSelectView('docker'),
+          title: 'Docker Images'
+        }, DockerIcon(20)),
         button({
           class: active === 'settings' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('settings'),
           title: 'Settings'
         }, SettingsIcon(20))
+      ),
+      div({ class: 'activity-bar-bottom' },
+        reactive(authenticated, (isAuthenticated) => isAuthenticated ? button({
+          class: 'activity-item activity-signout',
+          onclick: onSignOut,
+          title: 'Sign out'
+        }, LogoutIcon(19)) : null)
       )
     )
   )

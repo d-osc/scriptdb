@@ -2,6 +2,10 @@ export interface DatabaseItem {
   name: string
 }
 
+export interface PluginItem {
+  name: string
+}
+
 export interface EditorTab {
   id: string
   label: string

@@ -1,10 +1,12 @@
 /**
  * Connection Modal Component
- * Handles initial connection to ScriptDB server
+ * Add / edit / connect to a ScriptDB server.
+ * Form state lives in the parent; this component renders inputs and dispatches
+ * onConnect / onSave / onCancel callbacks.
  */
 
 import { div, h1, p, label, input, button, span } from '@elitjs/el'
-import { reactive, createState, bindValue, bindChecked } from '@elitjs/state'
+import { reactive, computed, createState, bindValue } from '@elitjs/state'
 import type { State } from '@elitjs/core'
 
 export interface ConnectionModalProps {
@@ -13,18 +15,35 @@ export interface ConnectionModalProps {
   username: State<string>
   password: State<string>
   anonymous: State<boolean>
+  host: State<string>
   connecting: State<boolean>
+  connectionName: State<string>
+  editingConnectionId: State<string | null>
+  saving: State<boolean>
   onConnect: () => void | Promise<void>
+  onSave: () => void | Promise<void>
+  onCancel: () => void
 }
 
 export function renderConnectionModal(props: ConnectionModalProps) {
-  const { showModal, uri, username, password, anonymous, connecting, onConnect } = props
+  const {
+    showModal,
+    uri,
+    username,
+    password,
+    anonymous,
+    host,
+    connecting,
+    connectionName,
+    editingConnectionId,
+    saving,
+    onConnect,
+    onSave,
+    onCancel
+  } = props
 
   // Track if user is editing URI directly
   const isEditingUri = createState(false)
-
-  // Host field state (e.g., "localhost:9243")
-  const host = createState('localhost:9243')
 
   // Display URI (masked version)
   const displayUri = createState(uri.value)
@@ -80,7 +99,9 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     const [hostname, port] = host.value.split(':')
 
     // Build URI WITHOUT auth - for security (passwords shouldn't be in URI state)
-    uri.value = `scriptdb://${hostname || 'localhost'}:${port || '9243'}/`
+    const nextUri = `scriptdb://${hostname || 'localhost'}:${port || '9243'}/`
+    uri.value = nextUri
+    displayUri.value = nextUri
   }
 
   // Update URI when username/password change
@@ -180,6 +201,16 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     }
   }
 
+  const titleText = computed(
+    [editingConnectionId],
+    (id) => id ? 'Edit Connection' : 'Connect to Server'
+  )
+
+  const canSave = computed(
+    [connectionName, saving, connecting],
+    (name, isSaving, isConnecting) => (name || '').trim().length > 0 && !isSaving && !isConnecting
+  )
+
   return reactive(showModal, (show) => show ? div({
     class: 'modal-overlay',
     style: 'cursor: default;'
@@ -189,7 +220,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
       style: 'cursor: default;'
     },
       div({ class: 'modal-header' },
-        h1('Connect to Server'),
+        reactive(titleText, (title) => h1(title)),
         p('Enter your ScriptDB server connection details')
       ),
       div({
@@ -199,20 +230,47 @@ export function renderConnectionModal(props: ConnectionModalProps) {
             e.preventDefault()
             onConnect()
           }
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            onCancel()
+          }
         }
       },
+        div({ class: 'form-section' },
+          label('Connection name'),
+          input({
+            type: 'text',
+            placeholder: 'My local server',
+            ...bindValue(connectionName)
+          })
+        ),
         div({ class: 'form-section' },
           label('Host'),
           input({
             type: 'text',
             placeholder: 'localhost:9243',
-            ...bindValue(host)
+            value: host.value,
+            oninput: (event: Event) => {
+              const nextHost = (event.target as HTMLInputElement).value
+              host.value = nextHost
+              const separator = nextHost.lastIndexOf(':')
+              const hostname = separator > -1 ? nextHost.slice(0, separator) : nextHost
+              const port = separator > -1 ? nextHost.slice(separator + 1) : '9243'
+              const nextUri = `scriptdb://${hostname || 'localhost'}:${port || '9243'}/`
+              uri.value = nextUri
+              displayUri.value = nextUri
+              const uriInput = (event.target as HTMLInputElement)
+                .closest('.connection-form')
+                ?.querySelector('[data-server-uri]') as HTMLInputElement | null
+              if (uriInput) uriInput.value = nextUri
+            }
           })
         ),
         div({ class: 'form-section' },
           label('Server URI'),
           reactive(displayUri, (displayValue) => input({
             type: 'text',
+            'data-server-uri': 'true',
             placeholder: 'scriptdb://localhost:9243/',
             value: displayValue,
             oninput: handleUriInput,
@@ -222,10 +280,16 @@ export function renderConnectionModal(props: ConnectionModalProps) {
           }))
         ),
         div({ class: 'form-section' },
-          label({ class: 'checkbox-label' },
-            input({ type: 'checkbox', ...bindChecked(anonymous) }),
+          reactive(anonymous, (isAnonymous) => label({ class: 'checkbox-label' },
+            input({
+              type: 'checkbox',
+              checked: isAnonymous,
+              onchange: (event: Event) => {
+                anonymous.value = (event.target as HTMLInputElement).checked
+              }
+            }),
             span('Connect anonymously')
-          )
+          ))
         ),
         reactive(anonymous, (isAnon) => !isAnon ? div({ class: 'auth-fields' },
           div({ class: 'form-section' },
@@ -238,6 +302,18 @@ export function renderConnectionModal(props: ConnectionModalProps) {
           )
         ) : null),
         div({ class: 'form-actions' },
+          button({
+            class: 'btn-secondary',
+            onclick: onCancel,
+            disabled: connecting.value || saving.value,
+            title: 'Close without saving'
+          }, 'Cancel'),
+          reactive(canSave, (can) => button({
+            class: 'btn-secondary',
+            onclick: onSave,
+            disabled: !can,
+            title: can ? 'Save connection details' : 'Enter a name to save'
+          }, saving.value ? 'Saving...' : 'Save')),
           reactive(connecting, (isConn) => button({
             class: 'btn-primary',
             disabled: isConn,

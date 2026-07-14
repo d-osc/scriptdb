@@ -4,17 +4,35 @@
  */
 
 import { header, div, h1, span, button } from '@elitjs/el'
-import { reactive, createState } from '@elitjs/state'
+import { reactive, createState, computed } from '@elitjs/state'
 import type { State } from '@elitjs/core'
-import { DatabaseIcon } from '../icons'
+import { DatabaseIcon, LoginIcon, PowerIcon } from '../icons'
 
 export interface HeaderProps {
   connected: State<boolean>
+  authenticated: State<boolean>
+  authDisplayName: State<string>
   uri: State<string>
+  onSignIn: () => void
   onDisconnect: () => void | Promise<void>
 }
 
-export function Header({ connected, uri, onDisconnect }: HeaderProps) {
+export function Header({
+  connected,
+  authenticated,
+  authDisplayName,
+  uri,
+  onSignIn,
+  onDisconnect
+}: HeaderProps) {
+  const renderAuthUser = (displayName: string) => span({
+    class: 'header-auth-user',
+    title: displayName
+  },
+    span({ class: 'header-auth-dot' }),
+    span({ class: 'header-auth-name' }, displayName || 'Signed in')
+  )
+
   // Create a display state that subscribes to both connected and uri
   const displayText = createState('')
 
@@ -43,7 +61,26 @@ export function Header({ connected, uri, onDisconnect }: HeaderProps) {
       reactive(displayText, (text) => text ? span({ class: 'connection-info' }, text) : span())
     ),
     div({ class: 'header-right' },
-      reactive(connected, (conn) => conn ? button({ class: 'disconnect-btn', onclick: onDisconnect }, 'Disconnect') : span())
+      reactive(computed(
+        [connected, authenticated, authDisplayName],
+        (isConnected, isAuthenticated, displayName) => ({ isConnected, isAuthenticated, displayName })
+      ), ({ isConnected, isAuthenticated, displayName }) => isAuthenticated
+        ? isConnected
+          ? div({ class: 'header-auth-session' },
+              renderAuthUser(displayName),
+              button({
+                class: 'disconnect-btn',
+                onclick: onDisconnect,
+                title: 'Disconnect from server'
+              }, PowerIcon(14), span({ class: 'disconnect-btn-text' }, 'Disconnect'))
+            )
+          : renderAuthUser(displayName)
+        : button({
+            class: 'header-signin-btn',
+            onclick: onSignIn,
+            title: 'Sign in with GitHub or Google'
+          }, LoginIcon(15), span({ class: 'header-signin-btn-text' }, 'Sign in'))
+      )
     )
   )
 }

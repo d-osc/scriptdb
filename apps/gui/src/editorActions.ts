@@ -1,6 +1,7 @@
 import type { State } from '@elitjs/core'
 import type BrowserClient from '@scriptdb/browser-client'
 import { createTabForDatabase } from './tabs'
+import { createTabForPlugin } from './pluginTabs'
 import { showPrompt, type DialogCallbacks } from './utils'
 import type { EditorTab, OutputItem } from './types'
 
@@ -178,6 +179,175 @@ export async function openDatabaseInEditorTab({
     await createTabForDatabase(tabs, selectedDb, activeTabId, client, databaseName, openTabInEditor)
   } catch (error) {
     console.error('Error loading database in new tab:', error)
+  }
+}
+
+export async function executeActivePluginTab({
+  client,
+  pluginTabs,
+  activePluginTabId,
+  selectedPlugin,
+  output,
+  outputItems,
+  getPluginCodeValue,
+  addConsoleLog
+}: {
+  client: BrowserClient | null
+  pluginTabs: State<EditorTab[]>
+  activePluginTabId: State<string>
+  selectedPlugin: State<string>
+  output: State<string>
+  outputItems: State<OutputItem[]>
+  getPluginCodeValue: () => string
+  addConsoleLog: AddConsoleLog
+}) {
+  const activeTab = pluginTabs.value.find(tab => tab.id === activePluginTabId.value)
+  const codeValue = getPluginCodeValue()
+
+  if (!client) {
+    output.value = 'Please connect to server first'
+    return
+  }
+
+  if (!activeTab) {
+    output.value = 'No active tab'
+    return
+  }
+
+  const pluginName = selectedPlugin.value || activeTab.label.replace('.ts', '')
+
+  try {
+    output.value = 'Executing...'
+    outputItems.value = [{
+      id: 'output-main',
+      data: 'Executing...',
+      expanded: {}
+    }]
+
+    const result = await client.run(codeValue, pluginName)
+    output.value = JSON.stringify(result, null, 2)
+    outputItems.value = [{
+      id: 'output-main',
+      data: result,
+      expanded: {}
+    }]
+
+    if (result && result.logs && Array.isArray(result.logs)) {
+      result.logs.forEach((log: any) => {
+        if (log && typeof log === 'object' && log.type) {
+          const logType = log.type === 'log' ? 'log'
+            : log.type === 'warn' ? 'warn'
+            : log.type === 'error' ? 'error'
+            : log.type === 'info' ? 'info'
+            : 'log'
+          const logData = log.args || [log]
+          addConsoleLog(logType, logData)
+        } else {
+          addConsoleLog('log', [log])
+        }
+      })
+    }
+
+    activeTab.isDirty = false
+    pluginTabs.value = [...pluginTabs.value]
+  } catch (error: any) {
+    const errorMsg = `Error: ${error.message}`
+    output.value = errorMsg
+    outputItems.value = [{
+      id: 'output-main',
+      data: errorMsg,
+      expanded: {}
+    }]
+    addConsoleLog('error', [error.message])
+  }
+}
+
+export async function promptSavePluginTab({
+  client,
+  pluginTabs,
+  activePluginTabId,
+  selectedPlugin,
+  output,
+  getPluginCodeValue,
+  loadPlugins,
+  dialogCallbacks
+}: {
+  client: BrowserClient | null
+  pluginTabs: State<EditorTab[]>
+  activePluginTabId: State<string>
+  selectedPlugin: State<string>
+  output: State<string>
+  getPluginCodeValue: () => string
+  loadPlugins: LoadDatabases
+  dialogCallbacks?: DialogCallbacks
+}) {
+  const activeTab = pluginTabs.value.find(tab => tab.id === activePluginTabId.value)
+  const codeValue = getPluginCodeValue()
+
+  if (!client) {
+    output.value = 'Please connect to server first'
+    return
+  }
+
+  if (!activeTab) {
+    output.value = 'No active tab'
+    return
+  }
+
+  const handlePluginName = async (pluginName: string) => {
+    if (!pluginName) return
+
+    try {
+      output.value = 'Saving...'
+      await client.savePlugin(pluginName, codeValue)
+
+      output.value = `Saved to plugin as "${pluginName}"`
+      activeTab.label = pluginName
+      activeTab.database = pluginName
+      activeTab.isDirty = false
+      selectedPlugin.value = pluginName
+      pluginTabs.value = [...pluginTabs.value]
+
+      await loadPlugins(client)
+    } catch (error: any) {
+      output.value = `Save error: ${error.message}`
+    }
+  }
+
+  showPrompt(
+    'Enter plugin name to save:',
+    activeTab.label.replace('.ts', ''),
+    handlePluginName,
+    dialogCallbacks
+  )
+}
+
+export async function openPluginInEditorTab({
+  client,
+  output,
+  pluginTabs,
+  selectedPlugin,
+  activePluginTabId,
+  pluginName,
+  openTabInEditor
+}: {
+  client: BrowserClient | null
+  output: State<string>
+  pluginTabs: State<EditorTab[]>
+  selectedPlugin: State<string>
+  activePluginTabId: State<string>
+  pluginName: string
+  openTabInEditor: OpenTabInEditor
+}) {
+  if (!client) {
+    output.value = 'Please connect to server first'
+    return
+  }
+
+  try {
+    await createTabForPlugin(pluginTabs, selectedPlugin, activePluginTabId, client, pluginName, openTabInEditor)
+  } catch (error) {
+    console.error('Error loading plugin in new tab:', error)
   }
 }
 

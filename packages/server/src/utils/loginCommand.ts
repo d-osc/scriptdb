@@ -55,13 +55,54 @@ export async function handleLoginCommand(params: {
 
   const username = object.data?.username || "";
   const password = object.data?.password || "";
+  const oauthToken = object.data?.oauthToken || "";
 
   console.log("Login attempt:", {
     username,
     hasPassword: !!password,
+    hasOAuthToken: !!oauthToken,
     objectId: object.id,
     secure,
   });
+
+  if (oauthToken) {
+    try {
+      const identity = jwt.verify(oauthToken, getEffectiveSecret(), {
+        issuer: "scriptdb-oauth",
+        audience: "scriptdb",
+      });
+      if (typeof identity === "string" || identity.authType !== "oauth" || !identity.provider) {
+        throw new Error("Invalid OAuth identity token");
+      }
+      const oauthUsername = String(identity.username || identity.email || identity.sub || "");
+      if (!oauthUsername) throw new Error("OAuth identity has no username");
+      const token = jwt.sign({
+        username: oauthUsername,
+        email: identity.email || "",
+        provider: identity.provider,
+        role: "oauth",
+      }, getEffectiveSecret(), { expiresIn: "1d" });
+      sendWithBackpressure({
+        id: object.id,
+        action: "login",
+        command: "login",
+        message: "AUTH OK",
+        data: { token },
+      });
+      audit("login.oauth.success", { user: oauthUsername, provider: identity.provider });
+      return false;
+    } catch (error: any) {
+      audit("login.oauth.failure", { error: error?.message || String(error) });
+      sendWithBackpressure({
+        id: object.id,
+        action: "login",
+        command: "login",
+        message: "AUTH FAIL",
+        data: "OAuth token is invalid or expired",
+      });
+      return false;
+    }
+  }
 
   if (!secure) {
     console.log("Secure mode disabled - allowing anonymous access");
