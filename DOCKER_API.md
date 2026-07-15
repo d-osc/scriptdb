@@ -39,7 +39,8 @@ The default config reads `CLOUDFLARE_TUNNEL_TOKEN`,
 `CLOUDFLARE_TUNNEL_ID`, `CLOUDFLARE_TUNNEL_SECRET`,
 `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ZONE_ID`,
 `CLOUDFLARE_ZONE_NAME`, `APPS_BASE_DOMAIN`, `APPS_DB_DOMAIN`,
-`APPS_DB_WS_DOMAIN`, `APPS_DB_API_DOMAIN`, and `APPS_DOCKER_DOMAIN`
+`APPS_DB_WS_DOMAIN`, `APPS_DB_API_DOMAIN`, `APPS_DB_AUTH_DOMAIN`,
+and `APPS_DOCKER_DOMAIN`
 from the ScriptDB server environment. These values are copied into the run
 configuration for a new image and are not added to Docker build layers.
 
@@ -50,7 +51,7 @@ Example runtime config update:
   "imageRef": "scriptdb-server-ab12cd34:cloud",
   "config": {
     "containerName": "scriptdb-cloud",
-    "ports": ["19343:9343", "19344:9344", "19345:9345", "19346:9346"],
+    "ports": ["19343:9343", "19344:9344", "19345:9345", "19346:9346", "19347:9347"],
     "envVars": ["APPS_DOCKER_DOMAIN=docker.example.com"],
     "volumes": ["/var/run/docker.sock:/var/run/docker.sock"]
   }

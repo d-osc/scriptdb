@@ -328,6 +328,7 @@ export class ScriptDBClient {
             this._resolveReadyFn = resolve;
             this._rejectReadyFn = reject;
         });
+        this.ready.catch(() => { });
     }
 
     _resolveReady(value: any) {

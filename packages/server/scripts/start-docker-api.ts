@@ -7,7 +7,7 @@ const jwtSecret = process.env.SCRIPTDB_JWT_SECRET || 'default-dev-secret-change-
 
 const oauth = createOAuthServerConfig({
   host,
-  apiPort: Number(process.env.SCRIPTDB_API_PORT) || 9245,
+  oauthPort: Number(process.env.SCRIPTDB_OAUTH_PORT) || 9247,
   jwtSecret,
 })
 

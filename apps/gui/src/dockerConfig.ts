@@ -46,14 +46,16 @@ export interface CloudflareTunnelConfig {
   appsDbDomain: string
   appsDbWsDomain: string
   appsDbApiDomain: string
+  appsDbAuthDomain: string
 }
 
 const RUNTIME_KEY_PREFIX = 'scriptdb-docker-runtime-'
 const RUNTIME_REGISTRY_KEY = 'scriptdb-docker-runtime-refs'
 
-export const DEFAULT_DOCKER_PORTS = ['19343:9343', '19344:9344', '19345:9345', '19346:9346'] as const
+export const DEFAULT_DOCKER_PORTS = ['19343:9343', '19344:9344', '19345:9345', '19346:9346', '19347:9347'] as const
 export const DEFAULT_CLOUDFLARE_ENV_VARS = [
   'SCRIPTDB_DOCKER_API_PORT=9346',
+  'SCRIPTDB_OAUTH_PORT=9347',
   'CLOUDFLARE_TUNNEL_TOKEN=',
   'CLOUDFLARE_TUNNEL_ID=',
   'CLOUDFLARE_TUNNEL_SECRET=',
@@ -65,6 +67,7 @@ export const DEFAULT_CLOUDFLARE_ENV_VARS = [
   'APPS_DB_DOMAIN=db.example.com',
   'APPS_DB_WS_DOMAIN=dbws.example.com',
   'APPS_DB_API_DOMAIN=api.example.com',
+  'APPS_DB_AUTH_DOMAIN=auth.example.com',
 ] as const
 const CLOUDFLARE_ENV_KEYS = [
   'CLOUDFLARE_TUNNEL_TOKEN',
@@ -78,6 +81,7 @@ const CLOUDFLARE_ENV_KEYS = [
   'APPS_DB_DOMAIN',
   'APPS_DB_WS_DOMAIN',
   'APPS_DB_API_DOMAIN',
+  'APPS_DB_AUTH_DOMAIN',
 ] as const
 const LEGACY_DOCKER_PORT_SETS = [
   ['9343:9243', '9344:9244', '9345:9245'],
@@ -86,6 +90,9 @@ const LEGACY_DOCKER_PORT_SETS = [
 
 const withDockerApiPort = (ports: string[]) =>
   ports.some((entry) => entry.endsWith(':9346')) ? ports : [...ports, '19346:9346']
+
+const withOAuthPort = (ports: string[]) =>
+  ports.some((entry) => entry.endsWith(':9347')) ? ports : [...ports, '19347:9347']
 
 const usesLegacyDockerPorts = (ports: string[]) =>
   LEGACY_DOCKER_PORT_SETS.some((legacy) =>
@@ -135,6 +142,7 @@ export function applyCloudflareTunnelConfig(
     APPS_DB_DOMAIN: cloudflare.appsDbDomain,
     APPS_DB_WS_DOMAIN: cloudflare.appsDbWsDomain,
     APPS_DB_API_DOMAIN: cloudflare.appsDbApiDomain,
+    APPS_DB_AUTH_DOMAIN: cloudflare.appsDbAuthDomain,
   }
   const otherEnvVars = runtimeConfig.envVars.filter((entry) =>
     !CLOUDFLARE_ENV_KEYS.some((key) => entry.startsWith(`${key}=`))
@@ -163,6 +171,7 @@ export function readCloudflareTunnelConfig(runtimeConfig: RuntimeConfig): Cloudf
     appsDbWsDomain: envValue(runtimeConfig.envVars, 'APPS_DB_WS_DOMAIN'),
     appsDbApiDomain: envValue(runtimeConfig.envVars, 'APPS_DB_API_DOMAIN')
       || envValue(runtimeConfig.envVars, 'APPS_API_DOMAIN'),
+    appsDbAuthDomain: envValue(runtimeConfig.envVars, 'APPS_DB_AUTH_DOMAIN'),
   }
 }
 
@@ -170,6 +179,7 @@ const UNIQUE_DOMAIN_FIELDS = [
   'appsDbDomain',
   'appsDbWsDomain',
   'appsDbApiDomain',
+  'appsDbAuthDomain',
 ] as const
 
 export function ensureUniqueCloudflareDomains(
@@ -242,7 +252,7 @@ export function loadRuntimeConfig(imageRef: string): RuntimeConfig {
     if (!isValidRuntimeConfig(parsed)) return createDefaultRuntimeConfig()
     return {
       ...parsed,
-      ports: withDockerApiPort(usesLegacyDockerPorts(parsed.ports) ? [...DEFAULT_DOCKER_PORTS] : parsed.ports),
+      ports: withOAuthPort(withDockerApiPort(usesLegacyDockerPorts(parsed.ports) ? [...DEFAULT_DOCKER_PORTS] : parsed.ports)),
       envVars: withCloudflareEnvVars(parsed.envVars),
       authMode: parsed.authMode === 'users' ? 'users' : 'none',
       users: Array.isArray(parsed.users) ? parsed.users : [],

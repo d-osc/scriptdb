@@ -1,6 +1,5 @@
 import * as http from "node:http";
 import { executeApiHandler } from "./executeApiHandler";
-import { handleOAuthHttpRequest, type OAuthServerConfig } from "./oauthAuth";
 
 type ApisStorageLike = {
   listFiles: () => Promise<string[]>;
@@ -69,9 +68,8 @@ export function startApiHttpServer(params: {
   port: number;
   vm: any;
   apisStorage: ApisStorageLike;
-  oauth?: OAuthServerConfig;
 }): http.Server {
-  const { host, port, vm, apisStorage, oauth } = params;
+  const { host, port, vm, apisStorage } = params;
 
   const server = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
@@ -82,10 +80,6 @@ export function startApiHttpServer(params: {
 
     const method = (req.method || "GET").toUpperCase();
     const path = (req.url || "/").split("?")[0];
-
-    if (oauth && await handleOAuthHttpRequest({ req, res, config: oauth })) {
-      return;
-    }
 
     let apis: MatchedApi[];
     try {

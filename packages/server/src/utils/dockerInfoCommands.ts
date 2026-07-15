@@ -31,6 +31,7 @@ config = {
   port: parsePort(process.env.SCRIPTDB_PORT, 9343),
   apiPort: parsePort(process.env.SCRIPTDB_API_PORT, 9345),
   dockerApiPort: parsePort(process.env.SCRIPTDB_DOCKER_API_PORT, 9346),
+  oauthPort: parsePort(process.env.SCRIPTDB_OAUTH_PORT, 9347),
 }
 
 const authMode = String(process.env.SCRIPTDB_AUTH_MODE || '').trim().toLowerCase()
@@ -115,12 +116,13 @@ COPY docker-package.json /app/package.json
 COPY packages /app/packages
 RUN bun install --production
 COPY docker-start.mjs /app/docker-start.mjs
-EXPOSE 9343 9344 9345 9346
+EXPOSE 9343 9344 9345 9346 9347
 ENV SCRIPTDB_MODE=${mode} \\
     SCRIPTDB_HOST=0.0.0.0 \\
     SCRIPTDB_PORT=9343 \\
     SCRIPTDB_API_PORT=9345 \\
     SCRIPTDB_DOCKER_API_PORT=9346 \\
+    SCRIPTDB_OAUTH_PORT=9347 \\
     SCRIPTDB_SERVER_ENTRY=/app/packages/server/src/index.ts \\
     SCRIPTDB_JWT_SECRET="${escapeDockerfileEnv(jwtSecret)}" \\
     CLOUDFLARE_TUNNEL_ID="" \\
@@ -129,6 +131,7 @@ ENV SCRIPTDB_MODE=${mode} \\
     APPS_DB_DOMAIN=db.example.com \\
     APPS_DB_WS_DOMAIN=dbws.example.com \\
     APPS_DB_API_DOMAIN=api.example.com \\
+    APPS_DB_AUTH_DOMAIN=auth.example.com \\
     APPS_DOCKER_DOMAIN=docker.example.com
 CMD ["bun", "/app/docker-start.mjs"]
 `
@@ -141,12 +144,13 @@ COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 WORKDIR /app
 RUN bun init -y && bun add @scriptdb/server
 COPY docker-start.mjs /app/docker-start.mjs
-EXPOSE 9343 9344 9345 9346
+EXPOSE 9343 9344 9345 9346 9347
 ENV SCRIPTDB_MODE=single \\
     SCRIPTDB_HOST=0.0.0.0 \\
     SCRIPTDB_PORT=9343 \\
     SCRIPTDB_API_PORT=9345 \\
     SCRIPTDB_DOCKER_API_PORT=9346 \\
+    SCRIPTDB_OAUTH_PORT=9347 \\
     SCRIPTDB_JWT_SECRET="${escapeDockerfileEnv(jwtSecret)}" \\
     CLOUDFLARE_TUNNEL_ID="" \\
     CLOUDFLARE_ZONE_NAME="" \\
@@ -154,6 +158,7 @@ ENV SCRIPTDB_MODE=single \\
     APPS_DB_DOMAIN=db.example.com \\
     APPS_DB_WS_DOMAIN=dbws.example.com \\
     APPS_DB_API_DOMAIN=api.example.com \\
+    APPS_DB_AUTH_DOMAIN=auth.example.com \\
     APPS_DOCKER_DOMAIN=docker.example.com
 CMD ["bun", "/app/docker-start.mjs"]
 `
@@ -166,12 +171,13 @@ COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 WORKDIR /app
 RUN bun init -y && bun add @scriptdb/server
 COPY docker-start.mjs /app/docker-start.mjs
-EXPOSE 9343 9344 9345 9346
+EXPOSE 9343 9344 9345 9346 9347
 ENV SCRIPTDB_MODE=cluster \\
     SCRIPTDB_HOST=0.0.0.0 \\
     SCRIPTDB_PORT=9343 \\
     SCRIPTDB_API_PORT=9345 \\
     SCRIPTDB_DOCKER_API_PORT=9346 \\
+    SCRIPTDB_OAUTH_PORT=9347 \\
     SCRIPTDB_JWT_SECRET="${escapeDockerfileEnv(jwtSecret)}" \\
     CLOUDFLARE_TUNNEL_ID="" \\
     CLOUDFLARE_ZONE_NAME="" \\
@@ -179,6 +185,7 @@ ENV SCRIPTDB_MODE=cluster \\
     APPS_DB_DOMAIN=db.example.com \\
     APPS_DB_WS_DOMAIN=dbws.example.com \\
     APPS_DB_API_DOMAIN=api.example.com \\
+    APPS_DB_AUTH_DOMAIN=auth.example.com \\
     APPS_DOCKER_DOMAIN=docker.example.com
 CMD ["bun", "/app/docker-start.mjs"]
 `
@@ -411,7 +418,7 @@ export interface RuntimeConfig {
   users: Array<{ username: string; password: string }>
 }
 
-const DEFAULT_DOCKER_PORTS = ['19343:9343', '19344:9344', '19345:9345', '19346:9346']
+const DEFAULT_DOCKER_PORTS = ['19343:9343', '19344:9344', '19345:9345', '19346:9346', '19347:9347']
 
 const runtimeEnvValue = (
   env: NodeJS.ProcessEnv,
@@ -430,6 +437,7 @@ export function createDefaultDockerRuntimeConfig(
     envVars: [
       // This is the port inside a newly-started image, not the host API port.
       'SCRIPTDB_DOCKER_API_PORT=9346',
+      'SCRIPTDB_OAUTH_PORT=9347',
       `CLOUDFLARE_TUNNEL_TOKEN=${runtimeEnvValue(env, 'CLOUDFLARE_TUNNEL_TOKEN')}`,
       `CLOUDFLARE_TUNNEL_ID=${runtimeEnvValue(env, 'CLOUDFLARE_TUNNEL_ID')}`,
       `CLOUDFLARE_TUNNEL_SECRET=${runtimeEnvValue(env, 'CLOUDFLARE_TUNNEL_SECRET')}`,
@@ -441,6 +449,7 @@ export function createDefaultDockerRuntimeConfig(
       `APPS_DB_DOMAIN=${runtimeEnvValue(env, 'APPS_DB_DOMAIN', `db.${appsBaseDomain}`)}`,
       `APPS_DB_WS_DOMAIN=${runtimeEnvValue(env, 'APPS_DB_WS_DOMAIN', `dbws.${appsBaseDomain}`)}`,
       `APPS_DB_API_DOMAIN=${runtimeEnvValue(env, 'APPS_DB_API_DOMAIN', `api.${appsBaseDomain}`)}`,
+      `APPS_DB_AUTH_DOMAIN=${runtimeEnvValue(env, 'APPS_DB_AUTH_DOMAIN', `auth.${appsBaseDomain}`)}`,
       `APPS_DOCKER_DOMAIN=${runtimeEnvValue(env, 'APPS_DOCKER_DOMAIN', `docker.${appsBaseDomain}`)}`,
     ],
     volumes: [],
@@ -453,6 +462,7 @@ interface ContainerEndpoints {
   raw?: string
   websocket?: string
   api?: string
+  oauth?: string
   docker?: string
 }
 
@@ -461,16 +471,19 @@ const createContainerEndpoints = (params: {
   rawPort?: string
   websocketPort?: string
   apiPort?: string
+  oauthPort?: string
   dockerApiPort?: string
 }): ContainerEndpoints => {
   const prefix = params.containerId.slice(0, 8).toLowerCase()
   const dbHost = `${prefix}-db.127.0.0.1.sslip.io`
   const apiHost = `${prefix}-api.127.0.0.1.sslip.io`
+  const authHost = `${prefix}-auth.127.0.0.1.sslip.io`
   const dockerHost = `${prefix}-docker.127.0.0.1.sslip.io`
   return {
     raw: params.rawPort ? `scriptdb://${dbHost}:${params.rawPort}` : undefined,
     websocket: params.websocketPort ? `scriptdb+ws://${dbHost}:${params.websocketPort}` : undefined,
     api: params.apiPort ? `http://${apiHost}:${params.apiPort}` : undefined,
+    oauth: params.oauthPort ? `http://${authHost}:${params.oauthPort}` : undefined,
     docker: params.dockerApiPort ? `http://${dockerHost}:${params.dockerApiPort}` : undefined,
   }
 }
@@ -632,6 +645,7 @@ export async function listLocalDockerContainers(imageRef: string) {
         rawPort: hostPortFromDockerList(x.Ports, 9343),
         websocketPort: hostPortFromDockerList(x.Ports, 9344),
         apiPort: hostPortFromDockerList(x.Ports, 9345),
+        oauthPort: hostPortFromDockerList(x.Ports, 9347),
         dockerApiPort: hostPortFromDockerList(x.Ports, 9346),
       }),
     }))
@@ -746,6 +760,7 @@ export async function runLocalDockerImage(imageRef: string, runtimeConfig?: Runt
       rawPort: hostPortFromConfig(cfg.ports || [], 9343),
       websocketPort: hostPortFromConfig(cfg.ports || [], 9344),
       apiPort: hostPortFromConfig(cfg.ports || [], 9345),
+      oauthPort: hostPortFromConfig(cfg.ports || [], 9347),
       dockerApiPort: hostPortFromConfig(cfg.ports || [], 9346),
     }),
   }

@@ -1,0 +1,22 @@
+{
+  "name": "@scriptdb/app-oauth",
+  "version": "1.1.4",
+  "description": "ScriptDB OAuth HTTP server (standalone login redirect API)",
+  "main": "src/index.ts",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch --silent src/index.ts",
+    "start": "bun src/index.ts",
+    "build": "bun build src/index.ts --outdir dist --target node --format esm --external '@scriptdb/*'",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@scriptdb/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.2",
+    "@types/node": "^24.10.1",
+    "bun-types": "latest",
+    "typescript": "^5.0.0"
+  }
+}

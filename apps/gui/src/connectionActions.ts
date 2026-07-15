@@ -29,7 +29,6 @@ export async function connectToServer(params: {
 }) {
   const {
     uri,
-    host,
     username,
     password,
     anonymous,
@@ -52,22 +51,36 @@ export async function connectToServer(params: {
     connecting.value = true
     output.value = 'Connecting...'
 
-    const parsed = new URL(`scriptdb://${host.value || new URL(uri.value).host}/`)
+    // Build a URI with current credentials so BrowserClient picks up the
+    // scheme (scriptdb://, scriptdb+ws://, scriptdb+wss://), host, port and
+    // auth in one shot. The `uri` state may carry masked passwords when the
+    // field is not focused, so we rebuild from the live credential states.
+    let parsed: URL
+    try {
+      parsed = new URL(uri.value)
+    } catch {
+      output.value = 'Invalid connection URI'
+      return
+    }
     const hostname = parsed.hostname || 'localhost'
-    const portNum = Number.parseInt(parsed.port, 10) || 9243
-
-    if (!hostname || hostname === '') {
+    if (!hostname) {
       output.value = 'Invalid connection: hostname is empty'
       return
     }
 
-    const newClient = new BrowserClient({
-      host: hostname,
-      port: portNum,
+    const scheme = parsed.protocol // e.g. "scriptdb:", "scriptdb+ws:", "scriptdb+wss:"
+    const authPart = (!anonymous.value && username.value)
+      ? `${encodeURIComponent(username.value)}:${encodeURIComponent(password.value || '')}@`
+      : ''
+    const portPart = parsed.port ? `:${parsed.port}` : ''
+    const pathPart = parsed.pathname || '/'
+    const fullUri = `${scheme}//${authPart}${hostname}${portPart}${pathPart}`
+
+    const newClient = new BrowserClient(fullUri, {
       username: anonymous.value ? '' : username.value,
       password: anonymous.value ? '' : password.value,
       oauthToken: oauthToken.value || undefined,
-      secure: false,
+      secure: scheme === 'scriptdb+wss:',
       authSecure: Boolean(oauthToken.value) || !anonymous.value,
       logger: {
         debug: console.log,

@@ -60,14 +60,14 @@ const stripTrailingSlash = (value: string) => value.replace(/\/+$/, "");
 
 export function createOAuthServerConfig(params: {
   host: string;
-  apiPort: number;
+  oauthPort: number;
   jwtSecret: string;
   secure?: boolean;
   env?: NodeJS.ProcessEnv;
 }): OAuthServerConfig {
   const env = params.env || process.env;
   const publicUrl = stripTrailingSlash(
-    env.SCRIPTDB_AUTH_PUBLIC_URL || `http://${params.host === "0.0.0.0" ? "localhost" : params.host}:${params.apiPort}`
+    env.SCRIPTDB_AUTH_PUBLIC_URL || `http://${params.host === "0.0.0.0" ? "localhost" : params.host}:${params.oauthPort}`
   );
   const githubClientId = env.GITHUB_CLIENT_ID || env.GITHUB_OAUTH_CLIENT_ID || "";
   const githubClientSecret = env.GITHUB_CLIENT_SECRET || env.GITHUB_OAUTH_CLIENT_SECRET || "";

@@ -5,6 +5,7 @@ param(
     [string]$DatabaseHostname,
     [string]$WebSocketHostname,
     [string]$ApiHostname,
+    [string]$AuthHostname,
     [string]$DockerHostname,
     [switch]$ConfigureOnly,
     [switch]$ConnectorOnly,
@@ -92,7 +93,7 @@ function Start-CloudflaredConnector {
     )
 
     if (-not $SkipLocalPortCheck) {
-        foreach ($port in 3000, 9243, 9244, 9245, 9246) {
+        foreach ($port in 3000, 9243, 9244, 9245, 9246, 9247) {
             if (-not (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue)) {
                 throw "Local port $port is not listening. Start the GUI and ScriptDB server first, or use -SkipPortCheck."
             }
@@ -232,6 +233,7 @@ if (-not $WebHostname) { $WebHostname = Get-EnvValue -Name 'APPS_SCRIPTDB_DOMAIN
 if (-not $DatabaseHostname) { $DatabaseHostname = Get-EnvValue -Name 'APPS_DB_DOMAIN' -Fallback "db-scriptdb.$zoneName" }
 if (-not $WebSocketHostname) { $WebSocketHostname = Get-EnvValue -Name 'APPS_DB_WS_DOMAIN' -Fallback "dbws-scriptdb.$zoneName" }
 if (-not $ApiHostname) { $ApiHostname = Get-EnvValue -Name 'APPS_DB_API_DOMAIN' -Fallback "api-scriptdb.$zoneName" }
+if (-not $AuthHostname) { $AuthHostname = Get-EnvValue -Name 'APPS_DB_AUTH_DOMAIN' -Fallback "auth-scriptdb.$zoneName" }
 if (-not $DockerHostname) { $DockerHostname = Get-EnvValue -Name 'APPS_DOCKER_DOMAIN' -Fallback "docker-scriptdb.$zoneName" }
 
 if (-not $apiToken) {
@@ -293,6 +295,7 @@ $ingress = @(
     @{ hostname = $DatabaseHostname; service = 'tcp://localhost:9243' },
     @{ hostname = $WebSocketHostname; service = 'http://localhost:9244' },
     @{ hostname = $ApiHostname; service = 'http://localhost:9245' },
+    @{ hostname = $AuthHostname; service = 'http://localhost:9247' },
     @{ hostname = $DockerHostname; service = 'http://localhost:9246' },
     @{ service = 'http_status:404' }
 )
@@ -302,7 +305,7 @@ Invoke-CloudflareApi -Method PUT -Path "/accounts/$accountId/cfd_tunnel/$tunnelI
     config = @{ ingress = $ingress }
 } | Out-Null
 
-foreach ($hostname in @($WebHostname, $DatabaseHostname, $WebSocketHostname, $ApiHostname, $DockerHostname)) {
+foreach ($hostname in @($WebHostname, $DatabaseHostname, $WebSocketHostname, $ApiHostname, $AuthHostname, $DockerHostname)) {
     Set-CloudflareDnsRecord -ZoneId $zoneId -Hostname $hostname -TunnelId $tunnelId -ApiToken $apiToken
 }
 
@@ -311,6 +314,7 @@ Write-Host "  https://$WebHostname -> http://localhost:3000"
 Write-Host "  $DatabaseHostname -> tcp://localhost:9243"
 Write-Host "  wss://$WebSocketHostname -> http://localhost:9244"
 Write-Host "  https://$ApiHostname -> http://localhost:9245"
+Write-Host "  https://$AuthHostname -> http://localhost:9247"
 Write-Host "  https://$DockerHostname -> http://localhost:9246"
 
 if ($ConfigureOnly) { return }

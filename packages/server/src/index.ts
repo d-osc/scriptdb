@@ -8,6 +8,8 @@ import { setupDir } from "./utils/setupDir";
 import { createWebSocketProxy } from "./wsProxy";
 import { startApiHttpServer } from "./utils/apiHttpServer";
 import { startDockerApiHttpServer } from "./utils/dockerApiHttpServer";
+import { startOAuthHttpServer } from "./utils/oauthHttpServer";
+import { createOAuthServerConfig, type OAuthServerConfig } from "./utils/oauthAuth";
 import { createOAuthServerConfig } from "./utils/oauthAuth";
 import SystemModuleResolver from "@scriptdb/system-modules";
 
@@ -25,6 +27,7 @@ interface Config {
   wsPort?: number;
   apiPort?: number;
   dockerApiPort?: number;
+  oauthPort?: number;
   users: User[];
   folder: string;
   secure?: boolean;
@@ -37,6 +40,7 @@ interface ParsedConfig {
   wsPort?: number;
   apiPort?: number;
   dockerApiPort?: number;
+  oauthPort?: number;
   users?: User[] | string[] | User;
   folder?: string;
   secure?: boolean;
@@ -91,6 +95,7 @@ export async function server(): Promise<void> {
         if (parsedConfig.port !== undefined) allowed.port = parsedConfig.port;
         if (parsedConfig.apiPort !== undefined) allowed.apiPort = parsedConfig.apiPort;
         if (parsedConfig.dockerApiPort !== undefined) allowed.dockerApiPort = parsedConfig.dockerApiPort;
+        if (parsedConfig.oauthPort !== undefined) allowed.oauthPort = parsedConfig.oauthPort;
         if (parsedConfig.users !== undefined) {
           // Normalize users to User[] format
           if (Array.isArray(parsedConfig.users)) {
@@ -143,6 +148,10 @@ export async function server(): Promise<void> {
     const envDockerApiPort = Number.parseInt(process.env.SCRIPTDB_DOCKER_API_PORT, 10);
     if (Number.isFinite(envDockerApiPort)) config.dockerApiPort = envDockerApiPort;
   }
+  if (process.env.SCRIPTDB_OAUTH_PORT) {
+    const envOauthPort = Number.parseInt(process.env.SCRIPTDB_OAUTH_PORT, 10);
+    if (Number.isFinite(envOauthPort)) config.oauthPort = envOauthPort;
+  }
   if (process.env.SCRIPTDB_JWT_SECRET) config.serverSecret = process.env.SCRIPTDB_JWT_SECRET;
   if (process.env.SCRIPTDB_SECURE) {
     config.secure = /^(1|true|yes)$/i.test(process.env.SCRIPTDB_SECURE);
@@ -190,6 +199,13 @@ export async function server(): Promise<void> {
   if (config.dockerApiPort < 1 || config.dockerApiPort > 65535) {
     console.warn('Configured dockerApiPort out of range, falling back to', config.port + 3);
     config.dockerApiPort = config.port + 3;
+  }
+  // OAuth redirect API (login flow) is isolated on port + 4 so it never shares
+  // routing with user-defined APIs.
+  if (config.oauthPort === undefined) config.oauthPort = config.port + 4;
+  if (config.oauthPort < 1 || config.oauthPort > 65535) {
+    console.warn('Configured oauthPort out of range, falling back to', config.port + 4);
+    config.oauthPort = config.port + 4;
   }
   // Normalize users: allow a single object, array of objects, or array of strings
   if (!Array.isArray(config.users)) {
@@ -344,7 +360,7 @@ export async function server(): Promise<void> {
 
   const oauthConfig = createOAuthServerConfig({
     host: config.host,
-    apiPort: config.apiPort as number,
+    oauthPort: config.oauthPort as number,
     jwtSecret: config.serverSecret || 'default-dev-secret-change-in-production',
     secure: config.secure === true,
   });
@@ -360,11 +376,23 @@ export async function server(): Promise<void> {
       port: config.apiPort as number,
       vm,
       apisStorage: apisStorageReady,
-      oauth: oauthConfig,
     });
     console.log(`API HTTP server started on ${config.host}:${config.apiPort}`);
   } catch (err) {
     console.warn("Failed to start API HTTP server (API support disabled)", err);
+  }
+
+  // OAuth redirect API (login flow) is isolated on its own port so auth never
+  // shares routing with user-defined APIs.
+  try {
+    startOAuthHttpServer({
+      host: config.host,
+      port: config.oauthPort as number,
+      oauth: oauthConfig,
+    });
+    console.log(`OAuth HTTP server started on ${config.host}:${config.oauthPort}`);
+  } catch (err) {
+    console.warn("Failed to start OAuth HTTP server (OAuth disabled)", err);
   }
 
   // Docker management API stays on a dedicated port because it controls the
@@ -382,3 +410,6 @@ export async function server(): Promise<void> {
 }
 
 export default server;
+export { startOAuthHttpServer } from "./utils/oauthHttpServer";
+export { startDockerApiHttpServer } from "./utils/dockerApiHttpServer";
+export { createOAuthServerConfig, type OAuthServerConfig } from "./utils/oauthAuth";

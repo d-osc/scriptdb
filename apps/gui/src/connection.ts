@@ -5,9 +5,10 @@
  * onConnect / onSave / onCancel callbacks.
  */
 
-import { div, h1, p, label, input, button, span } from '@elitjs/el'
+import { div, h1, p, label, input, button, span, select, option } from '@elitjs/el'
 import { reactive, computed, createState, bindValue } from '@elitjs/state'
 import type { State } from '@elitjs/core'
+import type { ConnectionScheme } from './savedConnections'
 
 export interface ConnectionModalProps {
   showModal: State<boolean>
@@ -16,6 +17,7 @@ export interface ConnectionModalProps {
   password: State<string>
   anonymous: State<boolean>
   host: State<string>
+  scheme: State<ConnectionScheme>
   connecting: State<boolean>
   connectionName: State<string>
   editingConnectionId: State<string | null>
@@ -33,6 +35,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     password,
     anonymous,
     host,
+    scheme,
     connecting,
     connectionName,
     editingConnectionId,
@@ -48,6 +51,15 @@ export function renderConnectionModal(props: ConnectionModalProps) {
   // Display URI (masked version)
   const displayUri = createState(uri.value)
 
+  // Default port for each scheme. WS uses the ScriptDB WS proxy port (9244)
+  // so local connections work out of the box. WSS defaults to 443 (production
+  // TLS) — local WSS requires a reverse proxy with a certificate.
+  const defaultPortFor = (s: ConnectionScheme): string => {
+    if (s === 'scriptdb+ws') return '9244'
+    if (s === 'scriptdb+wss') return '443'
+    return '9243'
+  }
+
   // Parse host from URI
   const updateHostFromUri = (_value: string) => {
     if (isEditingUri.value) return
@@ -55,7 +67,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     try {
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '9243'
+      const port = parsed.port || defaultPortFor(scheme.value)
       host.value = `${hostname}:${port}`
     } catch {
       // Keep current host value
@@ -69,12 +81,12 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     try {
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '9243'
+      const port = parsed.port || defaultPortFor(scheme.value)
 
       // Build display URI with masked password if authenticated
       if (!anonymous.value && username.value) {
         const maskedPassword = '*'.repeat(password.value?.length || 5)
-        displayUri.value = `scriptdb://${username.value}:${maskedPassword}@${hostname}:${port}/`
+        displayUri.value = `${scheme.value}://${username.value}:${maskedPassword}@${hostname}:${port}/`
       } else {
         displayUri.value = uri.value
       }
@@ -91,6 +103,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
   username.subscribe(updateDisplayUri)
   password.subscribe(updateDisplayUri)
   anonymous.subscribe(updateDisplayUri)
+  scheme.subscribe(updateDisplayUri)
 
   // Update URI when host changes
   const updateUriFromHost = (_value: string) => {
@@ -99,7 +112,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     const [hostname, port] = host.value.split(':')
 
     // Build URI WITHOUT auth - for security (passwords shouldn't be in URI state)
-    const nextUri = `scriptdb://${hostname || 'localhost'}:${port || '9243'}/`
+    const nextUri = `${scheme.value}://${hostname || 'localhost'}:${port || defaultPortFor(scheme.value)}/`
     uri.value = nextUri
     displayUri.value = nextUri
   }
@@ -111,22 +124,28 @@ export function renderConnectionModal(props: ConnectionModalProps) {
     try {
       const parsed = new URL(uri.value)
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '9243'
+      const port = parsed.port || defaultPortFor(scheme.value)
 
       // Build URI WITH auth if not anonymous
       if (!anonymous.value && username.value && password.value) {
-        uri.value = `scriptdb://${username.value}:${password.value}@${hostname}:${port}/`
+        uri.value = `${scheme.value}://${username.value}:${password.value}@${hostname}:${port}/`
       } else {
-        uri.value = `scriptdb://${hostname}:${port}/`
+        uri.value = `${scheme.value}://${hostname}:${port}/`
       }
     } catch {
       // If URI is invalid, keep default
       if (!anonymous.value && username.value && password.value) {
-        uri.value = `scriptdb://${username.value}:${password.value}@localhost:9243/`
+        uri.value = `${scheme.value}://${username.value}:${password.value}@localhost:${defaultPortFor(scheme.value)}/`
       } else {
-        uri.value = `scriptdb://localhost:9243/`
+        uri.value = `${scheme.value}://localhost:${defaultPortFor(scheme.value)}/`
       }
     }
+  }
+
+  // Update URI when scheme changes
+  const updateUriFromScheme = (_value: ConnectionScheme) => {
+    if (isEditingUri.value) return
+    updateUriFromAuth(_value as any)
   }
 
   // Subscribe to host changes
@@ -136,6 +155,20 @@ export function renderConnectionModal(props: ConnectionModalProps) {
   username.subscribe(updateUriFromAuth)
   password.subscribe(updateUriFromAuth)
   anonymous.subscribe(updateUriFromAuth)
+  scheme.subscribe(updateUriFromScheme)
+
+  // Sync the scheme <select> DOM value when scheme changes from other sources
+  // (e.g. loading a saved connection or editing the URI). We can't use reactive()
+  // here because it destroys the select on every change, breaking the onchange
+  // handler mid-execution. Deferred via rAF so the select exists when we try to
+  // update it (modal may still be opening when the state is set).
+  const syncSchemeSelect = (next: ConnectionScheme) => {
+    requestAnimationFrame(() => {
+      const sel = document.querySelector('[data-scheme-select]') as HTMLSelectElement | null
+      if (sel && sel.value !== next) sel.value = next
+    })
+  }
+  scheme.subscribe(syncSchemeSelect)
 
   // Handle URI change from input
   const handleUriInput = (e: Event) => {
@@ -150,6 +183,11 @@ export function renderConnectionModal(props: ConnectionModalProps) {
 
     try {
       const parsed = new URL(value)
+      const protocol = parsed.protocol || ''
+      if (protocol === 'scriptdb:') scheme.value = 'scriptdb'
+      else if (protocol === 'scriptdb+ws:') scheme.value = 'scriptdb+ws'
+      else if (protocol === 'scriptdb+wss:') scheme.value = 'scriptdb+wss'
+
       if (parsed.username) {
         username.value = decodeURIComponent(parsed.username)
         password.value = decodeURIComponent(parsed.password)
@@ -161,7 +199,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
 
       // Update host field
       const hostname = parsed.hostname || 'localhost'
-      const port = parsed.port || '9243'
+      const port = parsed.port || defaultPortFor(scheme.value)
       host.value = `${hostname}:${port}`
     } catch {
       // Invalid URI, ignore
@@ -175,8 +213,8 @@ export function renderConnectionModal(props: ConnectionModalProps) {
       const parsed = new URL(uri.value)
       if (parsed.username && password.value) {
         const hostname = parsed.hostname || 'localhost'
-        const port = parsed.port || '9243'
-        displayUri.value = `scriptdb://${username.value}:${password.value}@${hostname}:${port}/`
+        const port = parsed.port || defaultPortFor(scheme.value)
+        displayUri.value = `${scheme.value}://${username.value}:${password.value}@${hostname}:${port}/`
       }
     } catch {
       displayUri.value = uri.value
@@ -190,9 +228,9 @@ export function renderConnectionModal(props: ConnectionModalProps) {
       const parsed = new URL(uri.value)
       if (parsed.username && password.value) {
         const hostname = parsed.hostname || 'localhost'
-        const port = parsed.port || '9243'
-        uri.value = `scriptdb://${username.value}:${password.value}@${hostname}:${port}/`
-        displayUri.value = `scriptdb://${username.value}:${'*'.repeat(password.value.length)}@${hostname}:${port}/`
+        const port = parsed.port || defaultPortFor(scheme.value)
+        uri.value = `${scheme.value}://${username.value}:${password.value}@${hostname}:${port}/`
+        displayUri.value = `${scheme.value}://${username.value}:${'*'.repeat(password.value.length)}@${hostname}:${port}/`
       } else {
         displayUri.value = uri.value
       }
@@ -245,6 +283,42 @@ export function renderConnectionModal(props: ConnectionModalProps) {
           })
         ),
         div({ class: 'form-section' },
+          label('Connection type'),
+          select({
+            class: 'connection-type-select',
+            value: scheme.value,
+            'data-scheme-select': 'true',
+            onchange: (event: Event) => {
+              const selectEl = event.target as HTMLSelectElement
+              const next = selectEl.value as ConnectionScheme
+              const prev = scheme.value
+              scheme.value = next
+              // Rebuild URI with new scheme, swapping default ports if the old
+              // port was a scheme default.
+              const [hostname, port] = host.value.split(':')
+              const oldDefault = defaultPortFor(prev)
+              const newDefault = defaultPortFor(next)
+              const nextPort = !port || port === oldDefault ? newDefault : port
+              const nextHost = `${hostname || 'localhost'}:${nextPort}`
+              const nextUri = `${next}://${hostname || 'localhost'}:${nextPort}/`
+              host.value = nextHost
+              uri.value = nextUri
+              displayUri.value = nextUri
+              // Manually sync DOM inputs — they live outside reactive() to avoid
+              // focus loss, so state changes alone don't refresh their .value.
+              const form = selectEl.closest('.connection-form')
+              const hostInput = form?.querySelector('input[placeholder="localhost:9243"]') as HTMLInputElement | null
+              const uriInput = form?.querySelector('[data-server-uri]') as HTMLInputElement | null
+              if (hostInput) hostInput.value = nextHost
+              if (uriInput) uriInput.value = nextUri
+            }
+          },
+            option({ value: 'scriptdb' }, 'TCP (scriptdb://)'),
+            option({ value: 'scriptdb+ws' }, 'WebSocket (scriptdb+ws://)'),
+            option({ value: 'scriptdb+wss' }, 'Secure WebSocket (scriptdb+wss://)')
+          )
+        ),
+        div({ class: 'form-section' },
           label('Host'),
           input({
             type: 'text',
@@ -255,8 +329,8 @@ export function renderConnectionModal(props: ConnectionModalProps) {
               host.value = nextHost
               const separator = nextHost.lastIndexOf(':')
               const hostname = separator > -1 ? nextHost.slice(0, separator) : nextHost
-              const port = separator > -1 ? nextHost.slice(separator + 1) : '9243'
-              const nextUri = `scriptdb://${hostname || 'localhost'}:${port || '9243'}/`
+              const port = separator > -1 ? nextHost.slice(separator + 1) : defaultPortFor(scheme.value)
+              const nextUri = `${scheme.value}://${hostname || 'localhost'}:${port || defaultPortFor(scheme.value)}/`
               uri.value = nextUri
               displayUri.value = nextUri
               const uriInput = (event.target as HTMLInputElement)

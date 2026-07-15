@@ -3,6 +3,8 @@
  * Stores user-defined server connections in localStorage.
  */
 
+export type ConnectionScheme = 'scriptdb' | 'scriptdb+ws' | 'scriptdb+wss'
+
 export interface SavedConnection {
   id: string
   name: string
@@ -10,9 +12,12 @@ export interface SavedConnection {
   username: string
   password: string
   anonymous: boolean
+  scheme: ConnectionScheme
 }
 
 const STORAGE_KEY = 'scriptdb-connections'
+
+const VALID_SCHEMES: ConnectionScheme[] = ['scriptdb', 'scriptdb+ws', 'scriptdb+wss']
 
 function isValidConnection(c: any): c is SavedConnection {
   return (
@@ -22,7 +27,8 @@ function isValidConnection(c: any): c is SavedConnection {
     typeof c.host === 'string' &&
     typeof c.username === 'string' &&
     typeof c.password === 'string' &&
-    typeof c.anonymous === 'boolean'
+    typeof c.anonymous === 'boolean' &&
+    (c.scheme === undefined || VALID_SCHEMES.includes(c.scheme))
   )
 }
 
@@ -50,10 +56,11 @@ export function generateConnectionId(): string {
 
 export function buildConnectionUri(c: SavedConnection): string {
   const host = c.host || 'localhost:9243'
+  const scheme = c.scheme || 'scriptdb'
   if (c.anonymous || !c.username) {
-    return `scriptdb://${host}/`
+    return `${scheme}://${host}/`
   }
   const encodedUser = encodeURIComponent(c.username)
   const encodedPass = encodeURIComponent(c.password || '')
-  return `scriptdb://${encodedUser}:${encodedPass}@${host}/`
+  return `${scheme}://${encodedUser}:${encodedPass}@${host}/`
 }

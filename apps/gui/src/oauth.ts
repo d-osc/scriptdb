@@ -18,21 +18,21 @@ export interface OAuthProviders {
 const normalizeHost = (value: string) => value.trim().replace(/^\w+:\/\//, '').replace(/\/$/, '')
 
 export function deriveAuthBaseUrl(serverHost: string): string {
-  const fallback = 'http://localhost:9245'
+  const fallback = 'http://localhost:9247'
   try {
     const parsed = new URL(`http://${normalizeHost(serverHost) || 'localhost:9243'}`)
     const hostname = parsed.hostname
     const local = hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.127.0.0.1.sslip.io')
     let authHostname = hostname
     if (/^db\./i.test(authHostname)) {
-      authHostname = authHostname.replace(/^db\./i, 'api.')
+      authHostname = authHostname.replace(/^db\./i, 'auth.')
     } else if (/-db\./i.test(authHostname)) {
-      authHostname = authHostname.replace(/-db\./i, '-api.')
+      authHostname = authHostname.replace(/-db\./i, '-auth.')
     }
     const dbPort = parsed.port ? Number.parseInt(parsed.port, 10) : 0
     let authPort = 0
     if (dbPort > 0) {
-      authPort = dbPort === 80 || dbPort === 443 ? dbPort : dbPort + 2
+      authPort = dbPort === 80 || dbPort === 443 ? dbPort : dbPort + 4
     }
     const pageProtocol = typeof window !== 'undefined' ? window.location.protocol : ''
     const protocol = local || pageProtocol === 'http:' ? 'http:' : 'https:'

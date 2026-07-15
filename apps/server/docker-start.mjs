@@ -27,6 +27,7 @@ config = {
   wsPort: parsePort(process.env.SCRIPTDB_WS_PORT, 9344),
   apiPort: parsePort(process.env.SCRIPTDB_API_PORT, 9345),
   dockerApiPort: parsePort(process.env.SCRIPTDB_DOCKER_API_PORT, 9346),
+  oauthPort: parsePort(process.env.SCRIPTDB_OAUTH_PORT, 9347),
 }
 
 const authMode = String(process.env.SCRIPTDB_AUTH_MODE || '').trim().toLowerCase()

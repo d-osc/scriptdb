@@ -9,7 +9,8 @@ import {
   saveSavedConnections,
   generateConnectionId,
   buildConnectionUri,
-  type SavedConnection
+  type SavedConnection,
+  type ConnectionScheme
 } from './savedConnections'
 import {
   loadAllRuntimeConfigs,
@@ -115,6 +116,7 @@ function App() {
   const password = createState('')
   const anonymous = createState(true)
   const oauthToken = createState(restoredAuthSession?.token || '')
+  const scheme = createState<ConnectionScheme>('scriptdb')
 
   // Saved Connections (persisted to localStorage)
   const savedConnections = createState<SavedConnection[]>(loadSavedConnections())
@@ -416,6 +418,7 @@ function App() {
     connectionName.value = ''
     editingConnectionId.value = null
     host.value = 'localhost:9243'
+    scheme.value = 'scriptdb'
   }
 
   const populateFormFromConnection = (conn: SavedConnection) => {
@@ -424,6 +427,7 @@ function App() {
     username.value = conn.username
     password.value = conn.password
     anonymous.value = conn.anonymous
+    scheme.value = conn.scheme || 'scriptdb'
     uri.value = buildConnectionUri(conn)
     editingConnectionId.value = conn.id
   }
@@ -434,8 +438,8 @@ function App() {
   }
 
   const openEditConnectionModal = (conn: SavedConnection) => {
-    populateFormFromConnection(conn)
     showModal.value = true
+    populateFormFromConnection(conn)
   }
 
   const openSignInModal = () => {
@@ -472,7 +476,8 @@ function App() {
         host: host.value || 'localhost:9243',
         username: anonymous.value ? '' : username.value,
         password: anonymous.value ? '' : password.value,
-        anonymous: anonymous.value
+        anonymous: anonymous.value,
+        scheme: scheme.value
       }
 
       const current = savedConnections.value
@@ -1491,6 +1496,7 @@ function App() {
       password,
       anonymous,
       host,
+      scheme,
       connecting,
       connectionName,
       editingConnectionId,

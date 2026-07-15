@@ -265,6 +265,23 @@ css.add({
     transition: 'border-color 0.15s'
   },
 
+  '.form-section select, .connection-type-select': {
+    padding: '0.5rem 0.75rem',
+    fontSize: '0.875rem',
+    borderRadius: '4px',
+    backgroundColor: 'var(--bg-input)',
+    border: '1px solid var(--border-strong)',
+    color: 'var(--text-primary)',
+    outline: 'none',
+    transition: 'border-color 0.15s',
+    width: '100%',
+    cursor: 'pointer'
+  },
+
+  '.form-section select:focus, .connection-type-select:focus': {
+    borderColor: 'var(--accent)'
+  },
+
   '.form-section input[type="text"]:focus, .form-section input[type="password"]:focus, .form-section input[type="number"]:focus': {
     borderColor: 'var(--accent)'
   },

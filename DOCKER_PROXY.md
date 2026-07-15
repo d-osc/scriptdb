@@ -7,6 +7,7 @@ Each container exposes ScriptDB through direct `sslip.io` loopback endpoints:
 | `[random]-db.127.0.0.1.sslip.io:19343` | Raw ScriptDB TCP on container port `9343` | `scriptdb://[random]-db.127.0.0.1.sslip.io:19343` |
 | `[random]-db.127.0.0.1.sslip.io:19344` | WebSocket proxy on container port `9344` | `scriptdb+ws://[random]-db.127.0.0.1.sslip.io:19344` |
 | `[random]-api.127.0.0.1.sslip.io:19345` | HTTP API server on container port `9345` | `http://[random]-api.127.0.0.1.sslip.io:19345` |
+| `[random]-auth.127.0.0.1.sslip.io:19347` | OAuth login redirect API on container port `9347` | `http://[random]-auth.127.0.0.1.sslip.io:19347` |
 | `[random]-docker.127.0.0.1.sslip.io:19346` | Docker management API on container port `9346` | `http://[random]-docker.127.0.0.1.sslip.io:19346` |
 
 `[random]` is the first eight characters of the Docker container ID. These
@@ -26,7 +27,7 @@ npm run proxy:remove
 ```
 
 The running ScriptDB image must publish `19343:9343`, `19344:9344`,
-`19345:9345`, and `19346:9346`. These are the defaults in the Docker Images page. Direct random
+`19345:9345`, `19346:9346`, and `19347:9347`. These are the defaults in the Docker Images page. Direct random
 endpoints remain available whether or not the optional Nginx aliases are
 installed.
 
@@ -50,6 +51,7 @@ configuration** as runtime environment variables:
 | `APPS_DB_DOMAIN` | Public hostname for raw ScriptDB access metadata. |
 | `APPS_DB_WS_DOMAIN` | Public hostname for ScriptDB WebSocket access. |
 | `APPS_DB_API_DOMAIN` | Public hostname for the HTTP API. |
+| `APPS_DB_AUTH_DOMAIN` | Public hostname for the OAuth login redirect API on port `9347`. |
 | `APPS_DOCKER_DOMAIN` | Public hostname for the authenticated Docker management API on port `9346`. |
 
 Example `docker run` arguments:
@@ -63,6 +65,7 @@ Example `docker run` arguments:
 -e APPS_DB_DOMAIN=db.example.com
 -e APPS_DB_WS_DOMAIN=dbws.example.com
 -e APPS_DB_API_DOMAIN=api.example.com
+-e APPS_DB_AUTH_DOMAIN=auth.example.com
 -e APPS_DOCKER_DOMAIN=docker.example.com
 ```
 
@@ -72,7 +75,8 @@ the same random prefix to the conflicting hostname, for example
 
 The token authenticates and starts a remotely-managed tunnel. Configure its public
 hostnames and ingress services in the Cloudflare dashboard, such as WebSocket traffic
-to `http://localhost:9344`, app API traffic to `http://localhost:9345`, and
+to `http://localhost:9344`, app API traffic to `http://localhost:9345`, OAuth
+redirect traffic to `http://localhost:9347`, and
 `APPS_DOCKER_DOMAIN` to `http://localhost:9346`. Raw TCP on
 port `9343` requires a Cloudflare client-side TCP/Access flow; it is not a normal
 public HTTP hostname.

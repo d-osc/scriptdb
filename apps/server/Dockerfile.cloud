@@ -8,13 +8,14 @@ COPY apps/server/docker-package.json ./package.json
 COPY packages ./packages
 RUN bun install --production
 COPY apps/server/docker-start.mjs /app/docker-start.mjs
-EXPOSE 9343 9344 9345 9346
+EXPOSE 9343 9344 9345 9346 9347
 ENV SCRIPTDB_MODE=cluster \
     SCRIPTDB_HOST=0.0.0.0 \
     SCRIPTDB_PORT=9343 \
     SCRIPTDB_WS_PORT=9344 \
     SCRIPTDB_API_PORT=9345 \
     SCRIPTDB_DOCKER_API_PORT=9346 \
+    SCRIPTDB_OAUTH_PORT=9347 \
     SCRIPTDB_SERVER_ENTRY=/app/packages/server/src/index.ts \
     CLOUDFLARE_TUNNEL_ID="" \
     CLOUDFLARE_ZONE_NAME="" \
@@ -22,5 +23,6 @@ ENV SCRIPTDB_MODE=cluster \
     APPS_DB_DOMAIN=db.example.com \
     APPS_DB_WS_DOMAIN=dbws.example.com \
     APPS_DB_API_DOMAIN=api.example.com \
+    APPS_DB_AUTH_DOMAIN=auth.example.com \
     APPS_DOCKER_DOMAIN=docker.example.com
 CMD ["bun", "/app/docker-start.mjs"]
