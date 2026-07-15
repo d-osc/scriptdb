@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import * as path from "node:path";
-import { getHomeDir } from "./homeDir";
+import { getHomeDir } from "@scriptdb/server";
 import type { RuntimeConfig } from "./dockerInfoCommands";
 
 type RuntimeConfigMap = Record<string, RuntimeConfig>;

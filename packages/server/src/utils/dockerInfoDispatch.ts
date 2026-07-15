@@ -6,7 +6,7 @@ import {
   runDockerImageCommand,
   stopDockerContainerCommand,
   removeDockerImageCommand,
-} from "./dockerInfoCommands";
+} from "@scriptdb/app-docker-api";
 import { executeCommandWithResponse } from "./commandResponse";
 import type { SocketCommandSender } from "./socketProtocol";
 

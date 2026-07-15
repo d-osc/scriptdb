@@ -6,7 +6,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import * as jwt from "jsonwebtoken";
 import { startDockerApiHttpServer } from "./dockerApiHttpServer";
-import type { OAuthServerConfig } from "./oauthAuth";
+import type { OAuthServerConfig } from "@scriptdb/server";
 import {
   deleteDockerRuntimeConfig,
   getDockerRuntimeConfig,

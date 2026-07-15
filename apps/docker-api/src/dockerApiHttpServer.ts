@@ -18,7 +18,7 @@ import {
   normalizeRuntimeConfig,
   saveDockerRuntimeConfig,
 } from "./dockerRuntimeConfigStore";
-import { verifyOAuthAccessToken, type OAuthServerConfig } from "./oauthAuth";
+import { verifyOAuthAccessToken, type OAuthServerConfig } from "@scriptdb/server";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",

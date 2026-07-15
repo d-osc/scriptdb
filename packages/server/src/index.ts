@@ -7,10 +7,9 @@ import { getHomeDir } from "./utils/homeDir";
 import { setupDir } from "./utils/setupDir";
 import { createWebSocketProxy } from "./wsProxy";
 import { startApiHttpServer } from "./utils/apiHttpServer";
-import { startDockerApiHttpServer } from "./utils/dockerApiHttpServer";
+import { startDockerApiHttpServer } from "@scriptdb/app-docker-api";
 import { startOAuthHttpServer } from "./utils/oauthHttpServer";
 import { createOAuthServerConfig, type OAuthServerConfig } from "./utils/oauthAuth";
-import { createOAuthServerConfig } from "./utils/oauthAuth";
 import SystemModuleResolver from "@scriptdb/system-modules";
 
 // Type definitions
@@ -411,5 +410,7 @@ export async function server(): Promise<void> {
 
 export default server;
 export { startOAuthHttpServer } from "./utils/oauthHttpServer";
-export { startDockerApiHttpServer } from "./utils/dockerApiHttpServer";
 export { createOAuthServerConfig, type OAuthServerConfig } from "./utils/oauthAuth";
+export { verifyOAuthAccessToken } from "./utils/oauthAuth";
+export { getHomeDir, getHomePath } from "./utils/homeDir";
+export type { SocketCommandSender, CriticalSocketCommandSender } from "./utils/socketProtocol";

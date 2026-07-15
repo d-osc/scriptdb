@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { access, cp, mkdir, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises'
 import * as os from 'node:os'
 import * as path from 'node:path'
-import type { SocketCommandSender } from './socketProtocol'
+import type { SocketCommandSender } from '@scriptdb/server'
 
 const execFileAsync = promisify(execFile)
 
