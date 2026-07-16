@@ -5,7 +5,7 @@
  * The proxy handles all communication with the ScriptDB server using @scriptdb/client.
  */
 
-type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'list-apis' | 'create-api' | 'get-api' | 'save-api' | 'remove-api' | 'run-api' | 'list-middleware' | 'create-middleware' | 'get-middleware' | 'save-middleware' | 'remove-middleware' | 'list-plugins' | 'create-plugin' | 'get-plugin' | 'save-plugin' | 'update-plugin' | 'remove-plugin' | 'rename-plugin' | 'list-packages' | 'install-package' | 'remove-package' | 'build-docker-image' | 'list-docker-images' | 'list-docker-containers' | 'run-docker-image' | 'stop-docker-container' | 'remove-docker-image';
+type Action = 'script-code' | 'save-db' | 'remove-db' | 'rename-db' | 'login' | 'logout' | 'get-info' | 'list-dbs' | 'create-db' | 'update-db' | 'get-db' | 'shell-command' | 'list-apis' | 'create-api' | 'get-api' | 'save-api' | 'remove-api' | 'run-api' | 'list-middleware' | 'create-middleware' | 'get-middleware' | 'save-middleware' | 'remove-middleware' | 'list-plugins' | 'create-plugin' | 'get-plugin' | 'save-plugin' | 'update-plugin' | 'remove-plugin' | 'rename-plugin' | 'list-packages' | 'install-package' | 'remove-package';
 
 interface Logger {
   debug?: (...args: any[]) => void;
@@ -659,79 +659,6 @@ export class BrowserClient {
     return this.sendRequest('shell-command', { command });
   }
 
-  /**
-   * Build a Docker image for the ScriptDB server (local or cloud flavor).
-   * Streams build log lines to `onLog` in real-time. Resolves on success,
-   * rejects on error or 10-minute timeout.
-   */
-  async buildDockerImage(params: {
-    flavor: 'local' | 'cloud';
-    imageName: string;
-    imageTag?: string;
-    onLog?: (line: string) => void;
-  }): Promise<{ success: boolean; flavor: string; imageName: string; tag: string; fullTag: string }> {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      throw new Error('Not connected');
-    }
-    const id = this._nextId++;
-    const requestTimeout = 10 * 60 * 1000; // 10 min for builds
-    return new Promise((resolve, reject) => {
-      let timer: number | null = null;
-      if (requestTimeout > 0) {
-        timer = window.setTimeout(() => {
-          if (this._pending.has(id)) {
-            this._pending.delete(id);
-            reject(new Error('Build timeout'));
-          }
-        }, requestTimeout);
-      }
-      this._pending.set(id, { resolve, reject, timer, onLog: params.onLog });
-      try {
-        this.ws?.send(JSON.stringify({
-          id,
-          action: 'build-docker-image',
-          data: {
-            flavor: params.flavor,
-            imageName: params.imageName,
-            imageTag: params.imageTag,
-          },
-        }));
-      } catch (e) {
-        if (timer) clearTimeout(timer);
-        this._pending.delete(id);
-        reject(e);
-      }
-    });
-  }
-
-  async listDockerImages(): Promise<{ images: Array<{ name: string; tag: string; id: string; createdSince: string; size: string; ref: string }>; count: number }> {
-    return this.sendRequest('list-docker-images', {});
-  }
-
-  async listDockerContainers(imageRef: string): Promise<{ containers: Array<{ id: string; name: string; status: string; ports: string; imageRef: string; endpoints?: { raw?: string; websocket?: string; api?: string; docker?: string } }>; count: number }> {
-    return this.sendRequest('list-docker-containers', { imageRef });
-  }
-
-  async runDockerImage(params: {
-    imageRef: string;
-    runtimeConfig: { containerName: string; ports: string[]; envVars: string[]; volumes: string[] };
-  }): Promise<{ containerId: string; endpoints: { raw?: string; websocket?: string; api?: string; docker?: string } }> {
-    return this.sendRequest('run-docker-image', { imageRef: params.imageRef, runtimeConfig: params.runtimeConfig });
-  }
-
-  async stopDockerContainer(containerId: string): Promise<{ stopped: boolean }> {
-    return this.sendRequest('stop-docker-container', { containerId });
-  }
-
-  async removeDockerImage(
-    imageRef: string,
-    options: { removeDependentContainers?: boolean } = {}
-  ): Promise<{ removed: boolean; removedContainers?: string[] }> {
-    return this.sendRequest('remove-docker-image', {
-      imageRef,
-      removeDependentContainers: options.removeDependentContainers === true,
-    });
-  }
 }
 
 export default BrowserClient;

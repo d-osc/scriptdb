@@ -1,0 +1,17 @@
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: scriptdb
+servers: 1
+agents: 0
+# No application ports are exposed on the host. cloudflared is the public
+# edge and reaches ClusterIP services from inside the cluster.
+options:
+  k3s:
+    extraArgs:
+      - arg: --disable=traefik
+        nodeFilters:
+          - server:*
+      - arg: --disable=servicelb
+        nodeFilters:
+          - server:*

@@ -349,5 +349,7 @@ export default server;
 export { startOAuthHttpServer } from "./utils/oauthHttpServer";
 export { createOAuthServerConfig, type OAuthServerConfig } from "./utils/oauthAuth";
 export { verifyOAuthAccessToken } from "./utils/oauthAuth";
+export { CloudflareManager } from "./utils/cloudflareManager";
+export type { CloudflareAccountSummary, PlatformCloudflareStatus } from "./utils/cloudflareManager";
 export { getHomeDir, getHomePath } from "./utils/homeDir";
 export type { SocketCommandSender, CriticalSocketCommandSender } from "./utils/socketProtocol";

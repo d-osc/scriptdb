@@ -8,7 +8,6 @@ import { dispatchApiInfoCommand } from "./apiInfoDispatch";
 import { dispatchMiddlewareInfoCommand } from "./middlewareInfoDispatch";
 import { dispatchPluginInfoCommand } from "./pluginInfoDispatch";
 import { dispatchPackageInfoCommand } from "./packageInfoDispatch";
-import { dispatchDockerInfoCommand } from "./dockerInfoDispatch";
 import {
   sendUnknownCommandAndClose,
   type CriticalSocketCommandSender,
@@ -165,17 +164,6 @@ export async function dispatchSocketCommand(params: {
 
       if (
         await dispatchPackageInfoCommand({
-          object,
-          commandOrAction,
-          sendWithBackpressure,
-          secret,
-        })
-      ) {
-        return false;
-      }
-
-      if (
-        await dispatchDockerInfoCommand({
           object,
           commandOrAction,
           sendWithBackpressure,

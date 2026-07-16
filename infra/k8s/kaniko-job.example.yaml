@@ -1,0 +1,52 @@
+# Replace the ${...} placeholders before applying this example. The build
+# runs in Kubernetes and pushes directly to Harbor without a Docker socket.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: scriptdb-build-${BUILD_ID}
+  namespace: scriptdb-build
+  labels:
+    app.kubernetes.io/name: scriptdb-build
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      serviceAccountName: scriptdb-builder
+      restartPolicy: Never
+      initContainers:
+        - name: source
+          image: alpine/git:2.45.2
+          command: [sh, -c]
+          args:
+            - >-
+              git clone --depth=1 --branch=${GIT_REF}
+              ${GIT_REPOSITORY} /workspace
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+      containers:
+        - name: kaniko
+          image: gcr.io/kaniko-project/executor:v1.23.2
+          args:
+            - --context=dir:///workspace
+            - --dockerfile=${DOCKERFILE_PATH}
+            - --destination=core.harbor-scriptdb.svc.cluster.local:80/scriptdb/${IMAGE_NAME}:${IMAGE_TAG}
+            - --insecure-registry=core.harbor-scriptdb.svc.cluster.local:80
+            - --snapshot-mode=redo
+            - --use-new-run
+          volumeMounts:
+            - name: workspace
+              mountPath: /workspace
+              readOnly: true
+            - name: docker-config
+              mountPath: /kaniko/.docker
+      volumes:
+        - name: workspace
+          emptyDir: {}
+        - name: docker-config
+          secret:
+            secretName: harbor-push
+            items:
+              - key: .dockerconfigjson
+                path: config.json

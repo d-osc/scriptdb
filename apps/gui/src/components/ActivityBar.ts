@@ -1,9 +1,9 @@
 import { aside, div, button } from '@elitjs/el'
 import { reactive } from '@elitjs/state'
 import type { State } from '@elitjs/core'
-import { HomeIcon, DatabaseIcon, ServiceIcon, SettingsIcon, LayersIcon, PuzzleIcon, PackageIcon, DockerIcon, LogoutIcon } from '../icons'
+import { HomeIcon, DatabaseIcon, ServiceIcon, SettingsIcon, LayersIcon, PuzzleIcon, PackageIcon, LogoutIcon, ServerIcon } from '../icons'
 
-export type ViewId = 'home' | 'database' | 'service' | 'middleware' | 'plugins' | 'packages' | 'docker' | 'settings'
+export type ViewId = 'home' | 'servers' | 'database' | 'service' | 'middleware' | 'plugins' | 'packages' | 'settings'
 
 export interface ActivityBarProps {
   activeView: State<ViewId>
@@ -12,7 +12,7 @@ export interface ActivityBarProps {
   onSignOut: () => void | Promise<void>
   /**
    * When false, hide views that require a server connection
-   * (Database, Service, Middleware, Plugins, Packages). Home, Docker, Settings stay visible.
+   * (Database, Service, Middleware, Plugins, Packages). Home and Settings stay visible.
    * Defaults to true.
    */
   connected?: boolean
@@ -33,6 +33,11 @@ export function ActivityBar({
           onclick: () => onSelectView('home'),
           title: 'Home'
         }, HomeIcon(20)),
+        reactive(authenticated, (isAuthenticated) => isAuthenticated ? button({
+          class: active === 'servers' ? 'activity-item active' : 'activity-item',
+          onclick: () => onSelectView('servers'),
+          title: 'Database Servers'
+        }, ServerIcon(20)) : null),
         connected ? button({
           class: active === 'database' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('database'),
@@ -58,11 +63,6 @@ export function ActivityBar({
           onclick: () => onSelectView('packages'),
           title: 'Packages'
         }, PackageIcon(20)) : null,
-        button({
-          class: active === 'docker' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('docker'),
-          title: 'Docker Images'
-        }, DockerIcon(20)),
         button({
           class: active === 'settings' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('settings'),

@@ -12,30 +12,6 @@ import {
   type SavedConnection,
   type ConnectionScheme
 } from './savedConnections'
-import {
-  loadAllRuntimeConfigs,
-  saveRuntimeConfig,
-  createDefaultRuntimeConfig,
-  createDockerImageSuffix,
-  applyCloudflareTunnelConfig,
-  readCloudflareTunnelConfig,
-  ensureUniqueCloudflareDomains,
-} from './dockerConfig'
-import {
-  DEFAULT_CLOUD_SERVER_BASE_URL,
-  LOCAL_DOCKER_API_URL,
-  buildLocalDockerImage,
-  listLocalDockerContainers,
-  loadLocalDockerDefaultRuntimeConfig,
-  loadLocalDockerInventory,
-  loadLocalDockerRuntimeConfig,
-  removeLocalDockerImage,
-  restartLocalDockerContainer,
-  runLocalDockerImage,
-  saveLocalDockerRuntimeConfig,
-  stopLocalDockerContainer,
-  normalizeDockerApiBaseUrl,
-} from './dockerInventory'
 import type { OAuthProfile, OAuthProvider } from './oauth'
 import { clearAuthSession, loadAuthSession, saveAuthSession } from './authSession'
 
@@ -62,7 +38,7 @@ import { HomePage } from './components/HomePage'
 import { ServicePage } from './components/ServicePage'
 import { MiddlewarePage } from './components/MiddlewarePage'
 import { SettingsPage } from './components/SettingsPage'
-import { DockerPage } from './components/DockerPage'
+import { ServersPage } from './components/ServersPage'
 import { createDialogCallbacks, openDialog } from './dialog'
 import { createMonacoManager } from './monacoManager'
 import { createDatabaseController, createTabController } from './workspaceControllers'
@@ -119,7 +95,10 @@ function App() {
   const scheme = createState<ConnectionScheme>('scriptdb')
 
   // Saved Connections (persisted to localStorage)
-  const savedConnections = createState<SavedConnection[]>(loadSavedConnections())
+  const authAccountId = createState(restoredAuthSession?.accountId || '')
+  const savedConnections = createState<SavedConnection[]>(
+    loadSavedConnections(restoredAuthSession?.accountId || '')
+  )
   const editingConnectionId = createState<string | null>(null)
   const connectionName = createState('')
   const savingConnection = createState(false)
@@ -158,46 +137,6 @@ function App() {
   const packages = createState<WorkspaceDependency[]>([])
   const selectedPackage = createState('')
   const installingPackage = createState(false)
-
-  // Docker Image Build States
-  const dockerFlavor = createState<'local' | 'cloud'>('local')
-  const cloudServerBaseUrl = createState(
-    (typeof localStorage !== 'undefined'
-      && localStorage.getItem('scriptdb-cloud-server-base-url'))
-      || DEFAULT_CLOUD_SERVER_BASE_URL
-  )
-  const dockerImageName = createState('scriptdb-server')
-  const dockerImageTag = createState('latest')
-  const dockerImageSuffix = createState(createDockerImageSuffix())
-  const dockerBuilding = createState(false)
-  const dockerBuildLogs = createState<string[]>([])
-  const cloudflareEnabled = createState(false)
-  const cloudflareTunnelToken = createState('')
-  const cloudflareTunnelId = createState('')
-  const cloudflareTunnelSecret = createState('')
-  const cloudflareApiToken = createState('')
-  const cloudflareAccountId = createState('')
-  const cloudflareZoneId = createState('')
-  const cloudflareZoneName = createState('')
-  const appsBaseDomain = createState('example.com')
-  const appsDbDomain = createState('db.example.com')
-  const appsDbWsDomain = createState('dbws.example.com')
-  const appsDbApiDomain = createState('api.example.com')
-
-  // Docker Images list state
-  const dockerImages = createState<any[]>([])
-  const dockerContainers = createState<Record<string, any[]>>({})
-  const dockerExpandedRef = createState<string | null>(null)
-  const dockerRuntimeConfigs = createState<Record<string, any>>(loadAllRuntimeConfigs())
-  const dockerImagesLoading = createState(false)
-  const dockerImagesError = createState('')
-  const dockerActionError = createState('')
-  const dockerInventoryAvailable = createState(false)
-  const dockerDefaultsLoaded = createState(false)
-
-  const activeDockerApiBaseUrl = () => dockerFlavor.value === 'cloud'
-    ? normalizeDockerApiBaseUrl(cloudServerBaseUrl.value)
-    : LOCAL_DOCKER_API_URL
 
   // Dialog States
   const showDialog = createState(false)
@@ -324,7 +263,7 @@ function App() {
   const openTabInEditor = monacoManager.openTabInEditor
   const disposeTabModel = monacoManager.disposeTabModel
 
-  // Second Monaco manager for the plugin workspace — independent editor instance,
+  // Second Monaco manager for the plugin workspace â€” independent editor instance,
   // closure-scoped state. Shares runtime type definitions and worker with the
   // primary manager; only the editor instance + tab model tracking is separate.
   const pluginMonacoManager = createMonacoManager({
@@ -399,10 +338,14 @@ function App() {
   ) => {
     const session = saveAuthSession(provider, token, profile)
     oauthToken.value = session.token
+    authAccountId.value = session.accountId
     username.value = session.username
     password.value = ''
     authDisplayName.value = session.displayName
     authenticated.value = true
+    const accountConnections = loadSavedConnections(session.accountId)
+    savedConnections.value = accountConnections
+    host.value = accountConnections[0]?.host || 'localhost:9243'
     showSignInModal.value = false
     output.value = `Signed in with ${provider === 'github' ? 'GitHub' : 'Google'}. Choose a server to connect.`
   }
@@ -486,7 +429,7 @@ function App() {
         : [...current, conn]
 
       savedConnections.value = next
-      saveSavedConnections(next)
+      saveSavedConnections(authAccountId.value, next)
       editingConnectionId.value = conn.id
       output.value = id ? `Updated connection "${conn.name}"` : `Saved connection "${conn.name}"`
     } catch (err: any) {
@@ -510,7 +453,7 @@ function App() {
       onConfirm: () => {
         const next = savedConnections.value.filter(c => c.id !== conn.id)
         savedConnections.value = next
-        saveSavedConnections(next)
+        saveSavedConnections(authAccountId.value, next)
         if (editingConnectionId.value === conn.id) {
           editingConnectionId.value = null
         }
@@ -548,9 +491,12 @@ function App() {
     if (connected.value) await disconnect()
     clearAuthSession()
     oauthToken.value = ''
+    authAccountId.value = ''
     authDisplayName.value = ''
     authenticated.value = false
-    dockerDefaultsLoaded.value = false
+    savedConnections.value = []
+    host.value = 'localhost:9243'
+    activeView.value = 'home'
     showModal.value = false
     showSignInModal.value = true
     output.value = 'Signed out'
@@ -739,413 +685,6 @@ function App() {
 
   const selectPackage = (name: string) => {
     selectedPackage.value = name
-  }
-
-  // ===== DOCKER IMAGE BUILD =====
-  const buildDockerImage = async () => {
-    if (dockerBuilding.value) return
-
-    if (!oauthToken.value) {
-      openDialog(dialogState, {
-        title: 'Sign in required',
-        message: 'Sign in before building a Docker image on this machine.',
-        type: 'warning'
-      })
-      return
-    }
-
-    const trimmedName = dockerImageName.value.trim()
-    if (!trimmedName) {
-      openDialog(dialogState, {
-        title: 'Image name required',
-        message: 'Please enter an image name before building.',
-        type: 'warning'
-      })
-      return
-    }
-
-    dockerBuilding.value = true
-    dockerBuildLogs.value = []
-    try {
-      const dockerApiBaseUrl = activeDockerApiBaseUrl()
-      const trimmedTag = dockerImageTag.value.trim() || 'latest'
-      const resolvedImageName = `${trimmedName}-${dockerImageSuffix.value}`
-      const defaultRuntimeConfig = await loadLocalDockerDefaultRuntimeConfig(oauthToken.value, dockerApiBaseUrl)
-      const defaultCloudflareConfig = readCloudflareTunnelConfig(defaultRuntimeConfig)
-      const requestedCloudflareConfig = {
-        tunnelToken: cloudflareTunnelToken.value.trim(),
-        tunnelId: cloudflareTunnelId.value.trim(),
-        tunnelSecret: cloudflareTunnelSecret.value.trim(),
-        apiToken: cloudflareApiToken.value.trim(),
-        accountId: cloudflareAccountId.value.trim(),
-        zoneId: cloudflareZoneId.value.trim(),
-        zoneName: cloudflareZoneName.value.trim() || defaultCloudflareConfig.zoneName,
-        appsBaseDomain: appsBaseDomain.value.trim() || defaultCloudflareConfig.appsBaseDomain,
-        appsDbDomain: appsDbDomain.value.trim() || defaultCloudflareConfig.appsDbDomain,
-        appsDbWsDomain: appsDbWsDomain.value.trim() || defaultCloudflareConfig.appsDbWsDomain,
-        appsDbApiDomain: appsDbApiDomain.value.trim() || defaultCloudflareConfig.appsDbApiDomain,
-      }
-      const cloudflareConfig = cloudflareEnabled.value
-        ? ensureUniqueCloudflareDomains(requestedCloudflareConfig, dockerRuntimeConfigs.value)
-        : {
-            ...defaultCloudflareConfig,
-            tunnelToken: '',
-            tunnelId: '',
-            tunnelSecret: '',
-            apiToken: '',
-            accountId: '',
-            zoneId: '',
-          }
-      const domainWasAdjusted = [
-        'appsDbDomain',
-        'appsDbWsDomain',
-        'appsDbApiDomain',
-      ].some((field) => (cloudflareConfig as any)[field] !== (requestedCloudflareConfig as any)[field])
-      if (cloudflareEnabled.value && domainWasAdjusted) {
-        dockerBuildLogs.value = [
-          ...dockerBuildLogs.value,
-          '[INFO] Duplicate app domain detected; added a random prefix.',
-        ]
-      }
-      if (cloudflareEnabled.value) {
-        appsBaseDomain.value = cloudflareConfig.appsBaseDomain
-        appsDbDomain.value = cloudflareConfig.appsDbDomain
-        appsDbWsDomain.value = cloudflareConfig.appsDbWsDomain
-        appsDbApiDomain.value = cloudflareConfig.appsDbApiDomain
-      }
-      const result = await buildLocalDockerImage({
-        flavor: dockerFlavor.value,
-        imageName: resolvedImageName,
-        imageTag: trimmedTag,
-        oauthToken: oauthToken.value,
-        baseUrl: dockerApiBaseUrl,
-      })
-      dockerBuildLogs.value = [
-        ...dockerBuildLogs.value,
-        ...(result.logs || []),
-        `[OK] Built ${result.fullTag}`,
-      ]
-      output.value = `Built ${result.fullTag}`
-
-      // Keep Cloudflare secrets out of docker build layers. They become the
-      // launch configuration for the newly-built image instead.
-      let runtimeConfig = applyCloudflareTunnelConfig(
-        dockerRuntimeConfigs.value[result.fullTag] || defaultRuntimeConfig,
-        cloudflareConfig
-      )
-      if (
-        dockerFlavor.value === 'cloud'
-        && !runtimeConfig.volumes.some((volume: string) => volume.startsWith('/var/run/docker.sock:'))
-      ) {
-        runtimeConfig = {
-          ...runtimeConfig,
-          volumes: [...runtimeConfig.volumes, '/var/run/docker.sock:/var/run/docker.sock'],
-        }
-      }
-      saveRuntimeConfig(result.fullTag, runtimeConfig)
-      await saveLocalDockerRuntimeConfig(result.fullTag, runtimeConfig, oauthToken.value, dockerApiBaseUrl)
-      dockerRuntimeConfigs.value = {
-        ...dockerRuntimeConfigs.value,
-        [result.fullTag]: runtimeConfig,
-      }
-
-      dockerImageSuffix.value = createDockerImageSuffix()
-      // Refresh image list so the new build shows up
-      refreshDockerImages().catch(() => {})
-    } catch (err: any) {
-      const message = err?.message || String(err)
-      dockerBuildLogs.value = [...dockerBuildLogs.value, `[ERROR] ${message}`]
-      output.value = `Docker build failed: ${message}`
-    } finally {
-      dockerBuilding.value = false
-    }
-  }
-
-  const clearDockerLogs = () => {
-    dockerBuildLogs.value = []
-  }
-
-  // ===== Docker Images list handlers =====
-  const refreshDockerImages = async () => {
-    if (dockerImagesLoading.value) return
-    dockerImagesLoading.value = true
-    dockerImagesError.value = ''
-    try {
-      const dockerApiBaseUrl = activeDockerApiBaseUrl()
-      const inventory = await loadLocalDockerInventory(oauthToken.value, dockerApiBaseUrl)
-      const imageList = inventory.images
-      const containerMap = inventory.containers
-
-      dockerImages.value = imageList
-      dockerContainers.value = containerMap
-      dockerInventoryAvailable.value = true
-
-      // Close the expanded panel if its image no longer exists.
-      const ref = dockerExpandedRef.value
-      if (ref && !imageList.some((img: any) => img.ref === ref)) {
-        dockerExpandedRef.value = null
-      }
-    } catch (err: any) {
-      dockerInventoryAvailable.value = false
-      const message = err?.name === 'AbortError'
-        ? 'The selected Docker server did not respond. Check its Base URL and availability.'
-        : err?.message || String(err)
-      dockerImagesError.value = message
-      output.value = `Failed to list docker images: ${message}`
-    } finally {
-      dockerImagesLoading.value = false
-    }
-  }
-
-  const selectDockerImage = async (ref: string) => {
-    if (dockerExpandedRef.value === ref) {
-      dockerExpandedRef.value = null
-      return
-    }
-    dockerExpandedRef.value = ref
-    const dockerApiBaseUrl = activeDockerApiBaseUrl()
-    // Prefer the config saved by the Docker API on this machine, then fall
-    // back to the browser copy/default for older images.
-    if (!dockerRuntimeConfigs.value[ref]) {
-      let fresh = createDefaultRuntimeConfig()
-      try {
-        const stored = await loadLocalDockerRuntimeConfig(ref, oauthToken.value, dockerApiBaseUrl)
-        if (stored) {
-          fresh = stored
-          saveRuntimeConfig(ref, stored)
-        } else {
-          fresh = await loadLocalDockerDefaultRuntimeConfig(oauthToken.value, dockerApiBaseUrl)
-        }
-      } catch (err: any) {
-        output.value = `Failed to load Docker config: ${err?.message || String(err)}`
-      }
-      dockerRuntimeConfigs.value = { ...dockerRuntimeConfigs.value, [ref]: fresh }
-    }
-    // Fetch containers from the Docker API on this machine.
-    try {
-      const cs = await listLocalDockerContainers(ref, oauthToken.value, dockerApiBaseUrl)
-      dockerContainers.value = { ...dockerContainers.value, [ref]: cs.containers || [] }
-    } catch (err: any) {
-      output.value = `Failed to list containers: ${err?.message || String(err)}`
-    }
-  }
-
-  const dockerAuthConfigError = (cfg: any): string | null => {
-    if (cfg.authMode === 'users') {
-      const users = Array.isArray(cfg.users) ? cfg.users : []
-      const normalizedNames = users.map((user: any) => String(user.username || '').trim().toLowerCase())
-      const hasInvalidUser = users.length === 0 || users.some((user: any) =>
-        !String(user.username || '').trim() || !String(user.password || '')
-      )
-      const hasDuplicateUser = new Set(normalizedNames).size !== normalizedNames.length
-      if (hasInvalidUser || hasDuplicateUser) {
-        return hasDuplicateUser
-          ? 'Each ScriptDB username must be unique.'
-          : 'Add at least one user and enter both username and password before running the image.'
-      }
-    }
-    return null
-  }
-
-  const showDockerAuthConfigError = (message: string) => {
-    openDialog(dialogState, {
-      title: 'Check ScriptDB users',
-      message,
-      type: 'warning'
-    })
-  }
-
-  const runDockerImage = async (ref: string) => {
-    const cfg = dockerRuntimeConfigs.value[ref] || createDefaultRuntimeConfig()
-    const authError = dockerAuthConfigError(cfg)
-    if (authError) {
-      showDockerAuthConfigError(authError)
-      return
-    }
-    dockerActionError.value = ''
-    try {
-      const dockerApiBaseUrl = activeDockerApiBaseUrl()
-      const result = await runLocalDockerImage(ref, cfg, oauthToken.value, dockerApiBaseUrl)
-      const endpointText = [result.endpoints?.raw, result.endpoints?.websocket, result.endpoints?.api, result.endpoints?.docker]
-        .filter(Boolean)
-        .join('\n')
-      output.value = `Started container ${result.containerId.slice(0, 12)} from ${ref}${endpointText ? `\n${endpointText}` : ''}`
-      const cs = await listLocalDockerContainers(ref, oauthToken.value, dockerApiBaseUrl)
-      dockerContainers.value = { ...dockerContainers.value, [ref]: cs.containers || [] }
-    } catch (err: any) {
-      const message = err?.message || String(err)
-      dockerActionError.value = message
-      output.value = `Failed to run image: ${message}`
-    }
-  }
-
-  const stopDockerContainer = async (containerId: string) => {
-    dockerActionError.value = ''
-    try {
-      const dockerApiBaseUrl = activeDockerApiBaseUrl()
-      await stopLocalDockerContainer(containerId, oauthToken.value, dockerApiBaseUrl)
-      output.value = `Stopped container ${containerId.slice(0, 12)}`
-      // Refresh containers for the expanded image (if any)
-      const ref = dockerExpandedRef.value
-      if (ref) {
-        const cs = await listLocalDockerContainers(ref, oauthToken.value, dockerApiBaseUrl)
-        dockerContainers.value = { ...dockerContainers.value, [ref]: cs.containers || [] }
-      }
-    } catch (err: any) {
-      const message = err?.message || String(err)
-      dockerActionError.value = message
-      output.value = `Failed to stop container: ${message}`
-    }
-  }
-
-  const removeDockerImage = async (ref: string) => {
-    const dependentContainers = dockerContainers.value[ref] || []
-    const removeDependentContainers = dependentContainers.length > 0
-    const dependentNames = dependentContainers
-      .map((container: any) => container.name || container.id?.slice(0, 12))
-      .filter(Boolean)
-      .join(', ')
-    const confirmation = removeDependentContainers
-      ? `Remove image ${ref}?\n\nThis will permanently remove ${dependentContainers.length} dependent container${dependentContainers.length === 1 ? '' : 's'} first: ${dependentNames}`
-      : `Remove image ${ref}?\n\nThis runs docker rmi ${ref}.`
-    if (!window.confirm(confirmation)) return
-    try {
-      await removeLocalDockerImage(
-        ref,
-        oauthToken.value,
-        removeDependentContainers,
-        activeDockerApiBaseUrl()
-      )
-      output.value = removeDependentContainers
-        ? `Removed image ${ref} and ${dependentContainers.length} dependent container${dependentContainers.length === 1 ? '' : 's'}`
-        : `Removed image ${ref}`
-      if (dockerExpandedRef.value === ref) dockerExpandedRef.value = null
-      await refreshDockerImages()
-    } catch (err: any) {
-      const message = err?.message || String(err)
-      output.value = `Failed to remove image: ${message}`
-      openDialog(dialogState, {
-        title: 'Remove image failed',
-        message,
-        type: 'error'
-      })
-    }
-  }
-
-  const restartDockerContainer = async (ref: string, containerId: string) => {
-    const cfg = dockerRuntimeConfigs.value[ref] || createDefaultRuntimeConfig()
-    const authError = dockerAuthConfigError(cfg)
-    if (authError) {
-      showDockerAuthConfigError(authError)
-      return
-    }
-    dockerActionError.value = ''
-    try {
-      const dockerApiBaseUrl = activeDockerApiBaseUrl()
-      const result = await restartLocalDockerContainer(
-        containerId,
-        ref,
-        cfg,
-        oauthToken.value,
-        dockerApiBaseUrl
-      )
-      output.value = `Restarted ${ref} as container ${result.containerId.slice(0, 12)} with the latest configuration`
-      const cs = await listLocalDockerContainers(ref, oauthToken.value, dockerApiBaseUrl)
-      dockerContainers.value = { ...dockerContainers.value, [ref]: cs.containers || [] }
-    } catch (err: any) {
-      const message = err?.message || String(err)
-      dockerActionError.value = message
-      output.value = `Failed to restart container: ${message}`
-      openDialog(dialogState, {
-        title: 'Restart container failed',
-        message,
-        type: 'error'
-      })
-    }
-  }
-
-  const loadDockerBuildDefaults = async () => {
-    if (dockerDefaultsLoaded.value || !oauthToken.value) return
-    try {
-      const config = await loadLocalDockerDefaultRuntimeConfig(
-        oauthToken.value,
-        activeDockerApiBaseUrl()
-      )
-      const defaults = readCloudflareTunnelConfig(config)
-      cloudflareTunnelToken.value = defaults.tunnelToken
-      cloudflareTunnelId.value = defaults.tunnelId
-      cloudflareTunnelSecret.value = defaults.tunnelSecret
-      cloudflareApiToken.value = defaults.apiToken
-      cloudflareAccountId.value = defaults.accountId
-      cloudflareZoneId.value = defaults.zoneId
-      cloudflareZoneName.value = defaults.zoneName || defaults.appsBaseDomain || 'example.com'
-      appsBaseDomain.value = defaults.appsBaseDomain || 'example.com'
-      appsDbDomain.value = defaults.appsDbDomain || `db.${appsBaseDomain.value}`
-      appsDbWsDomain.value = defaults.appsDbWsDomain || `dbws.${appsBaseDomain.value}`
-      appsDbApiDomain.value = defaults.appsDbApiDomain || `api.${appsBaseDomain.value}`
-      cloudflareEnabled.value = Boolean(defaults.tunnelToken)
-      dockerDefaultsLoaded.value = true
-    } catch (err: any) {
-      output.value = `Failed to load Docker defaults: ${err?.message || String(err)}`
-    }
-  }
-
-  const saveDockerRuntimeConfig = (ref: string, config: any) => {
-    saveRuntimeConfig(ref, config)
-    dockerRuntimeConfigs.value = { ...dockerRuntimeConfigs.value, [ref]: config }
-    output.value = `Saved runtime config for ${ref}`
-    void saveLocalDockerRuntimeConfig(
-      ref,
-      config,
-      oauthToken.value,
-      activeDockerApiBaseUrl()
-    ).catch((err: any) => {
-      const message = err?.message || String(err)
-      output.value = `Failed to save Docker config: ${message}`
-      openDialog(dialogState, {
-        title: 'Save Docker config failed',
-        message,
-        type: 'error'
-      })
-    })
-  }
-
-  const updateDockerRuntimeConfig = (ref: string, config: any) => {
-    dockerRuntimeConfigs.value = { ...dockerRuntimeConfigs.value, [ref]: config }
-  }
-
-  const rebuildDockerImage = (ref: string) => {
-    const [name, tag] = ref.split(':')
-    dockerImageName.value = (name || '').replace(/-[a-f0-9]{8}$/i, '')
-    dockerImageTag.value = tag || 'latest'
-    dockerImageSuffix.value = createDockerImageSuffix()
-    dockerFlavor.value = name?.includes('cloud') ? 'cloud' : 'local'
-    const cloudflare = readCloudflareTunnelConfig(
-      dockerRuntimeConfigs.value[ref] || createDefaultRuntimeConfig()
-    )
-    cloudflareEnabled.value = Boolean(
-      cloudflare.tunnelToken
-      || cloudflare.tunnelId
-      || cloudflare.tunnelSecret
-      || cloudflare.zoneName
-    )
-    cloudflareTunnelToken.value = cloudflare.tunnelToken
-    cloudflareTunnelId.value = cloudflare.tunnelId
-    cloudflareTunnelSecret.value = cloudflare.tunnelSecret
-    cloudflareApiToken.value = cloudflare.apiToken
-    cloudflareAccountId.value = cloudflare.accountId
-    cloudflareZoneId.value = cloudflare.zoneId
-    cloudflareZoneName.value = cloudflare.zoneName
-    appsBaseDomain.value = cloudflare.appsBaseDomain
-    appsDbDomain.value = cloudflare.appsDbDomain
-    appsDbWsDomain.value = cloudflare.appsDbWsDomain
-    appsDbApiDomain.value = cloudflare.appsDbApiDomain
-    output.value = `Loaded ${ref} into build form — adjust and click Build`
-    // Scroll to top of view-docker
-    requestAnimationFrame(() => {
-      const el = document.querySelector('.view-docker .page-inner')
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
   }
 
   const {
@@ -1407,59 +946,10 @@ function App() {
     themeMode.value = themeMode.value === 'dark' ? 'light' : 'dark'
   }
 
-  const saveCloudServerBaseUrl = (value: string): string | null => {
-    try {
-      const url = new URL(value.trim())
-      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
-        throw new Error('invalid URL')
-      }
-      const savedUrl = url.toString()
-      cloudServerBaseUrl.value = savedUrl
-      output.value = `Saved Cloud Server Base URL: ${savedUrl}`
-      return savedUrl
-    } catch {
-      openDialog(dialogState, {
-        title: 'Invalid Base URL',
-        message: 'Enter a valid http:// or https:// URL without embedded credentials.',
-        type: 'warning'
-      })
-      return null
-    }
-  }
-
   const selectView = (view: ViewId) => {
+    if (view === 'servers' && !authenticated.value) return
     activeView.value = view
-    if (view === 'docker') {
-      void loadDockerBuildDefaults()
-      void refreshDockerImages()
-    }
   }
-
-  connected.subscribe(() => {
-    void refreshDockerImages()
-  })
-
-  dockerFlavor.subscribe(() => {
-    dockerDefaultsLoaded.value = false
-    dockerExpandedRef.value = null
-    dockerImages.value = []
-    dockerContainers.value = {}
-    void loadDockerBuildDefaults()
-    void refreshDockerImages()
-  })
-
-  cloudServerBaseUrl.subscribe((value) => {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(
-        'scriptdb-cloud-server-base-url',
-        value.trim() || DEFAULT_CLOUD_SERVER_BASE_URL
-      )
-    }
-    if (dockerFlavor.value === 'cloud') {
-      dockerDefaultsLoaded.value = false
-      dockerExpandedRef.value = null
-    }
-  })
 
   // Apply theme to document root + persist
   const applyTheme = (mode: 'dark' | 'light') => {
@@ -1522,7 +1012,7 @@ function App() {
       onDisconnect: disconnect
     }),
 
-    // Main Content — render all 4 views once so editor/output don't unmount on view switch.
+    // Main Content â€” render all 4 views once so editor/output don't unmount on view switch.
     // Visibility is toggled by swapping the `hidden` class on `.view` wrappers (see subscribe below).
     reactive(connected, (conn) => conn ? div({ class: 'main-content' },
       div({ class: `view view-home${activeView.value === 'home' ? '' : ' hidden'}` },
@@ -1536,6 +1026,12 @@ function App() {
           onSignIn: openSignInModal,
           onSelectConnection: openEditConnectionModal,
           onDeleteConnection: deleteSavedConnection
+        })
+      ),
+      div({ class: `view view-servers${activeView.value === 'servers' ? '' : ' hidden'}` },
+        ServersPage({
+          oauthToken,
+          serverHost: host
         })
       ),
       div({ class: `view view-database${activeView.value === 'database' ? '' : ' hidden'}` },
@@ -1790,51 +1286,9 @@ function App() {
       div({ class: `view view-settings${activeView.value === 'settings' ? '' : ' hidden'}` },
         SettingsPage({
           themeMode,
-          cloudServerBaseUrl,
-          defaultCloudServerBaseUrl: DEFAULT_CLOUD_SERVER_BASE_URL,
-          onToggleTheme: toggleTheme,
-          onSaveCloudServerBaseUrl: saveCloudServerBaseUrl
-        })
-      ),
-      div({ class: `view view-docker${activeView.value === 'docker' ? '' : ' hidden'}` },
-        DockerPage({
-          flavor: dockerFlavor,
-          imageName: dockerImageName,
-          imageTag: dockerImageTag,
-          imageSuffix: dockerImageSuffix,
-          cloudflareEnabled,
-          cloudflareTunnelToken,
-          cloudflareTunnelId,
-          cloudflareTunnelSecret,
-          cloudflareApiToken,
-          cloudflareAccountId,
-          cloudflareZoneId,
-          cloudflareZoneName,
-          appsBaseDomain,
-          appsDbDomain,
-          appsDbWsDomain,
-          appsDbApiDomain,
-          building: dockerBuilding,
-          buildLogs: dockerBuildLogs,
-          onBuild: buildDockerImage,
-          onClearLogs: clearDockerLogs,
-          images: dockerImages,
-          containers: dockerContainers,
-          expandedRef: dockerExpandedRef,
-          runtimeConfigs: dockerRuntimeConfigs,
-          imagesLoading: dockerImagesLoading,
-          imagesError: dockerImagesError,
-          actionError: dockerActionError,
-          inventoryAvailable: dockerInventoryAvailable,
-          onSelectImage: selectDockerImage,
-          onRefreshImages: refreshDockerImages,
-          onRunImage: runDockerImage,
-          onStopContainer: stopDockerContainer,
-          onRestartContainer: restartDockerContainer,
-          onRemoveImage: removeDockerImage,
-          onSaveRuntimeConfig: saveDockerRuntimeConfig,
-          onUpdateRuntimeConfig: updateDockerRuntimeConfig,
-          onRebuildImage: rebuildDockerImage
+          oauthToken,
+          serverHost: host,
+          onToggleTheme: toggleTheme
         })
       ),
 
@@ -1859,54 +1313,18 @@ function App() {
           onDeleteConnection: deleteSavedConnection
         })
       ),
-      div({ class: `view view-docker${activeView.value === 'docker' ? '' : ' hidden'}` },
-        DockerPage({
-          flavor: dockerFlavor,
-          imageName: dockerImageName,
-          imageTag: dockerImageTag,
-          imageSuffix: dockerImageSuffix,
-          cloudflareEnabled,
-          cloudflareTunnelToken,
-          cloudflareTunnelId,
-          cloudflareTunnelSecret,
-          cloudflareApiToken,
-          cloudflareAccountId,
-          cloudflareZoneId,
-          cloudflareZoneName,
-          appsBaseDomain,
-          appsDbDomain,
-          appsDbWsDomain,
-          appsDbApiDomain,
-          building: dockerBuilding,
-          buildLogs: dockerBuildLogs,
-          onBuild: buildDockerImage,
-          onClearLogs: clearDockerLogs,
-          images: dockerImages,
-          containers: dockerContainers,
-          expandedRef: dockerExpandedRef,
-          runtimeConfigs: dockerRuntimeConfigs,
-          imagesLoading: dockerImagesLoading,
-          imagesError: dockerImagesError,
-          actionError: dockerActionError,
-          inventoryAvailable: dockerInventoryAvailable,
-          onSelectImage: selectDockerImage,
-          onRefreshImages: refreshDockerImages,
-          onRunImage: runDockerImage,
-          onStopContainer: stopDockerContainer,
-          onRestartContainer: restartDockerContainer,
-          onRemoveImage: removeDockerImage,
-          onSaveRuntimeConfig: saveDockerRuntimeConfig,
-          onUpdateRuntimeConfig: updateDockerRuntimeConfig,
-          onRebuildImage: rebuildDockerImage
+      div({ class: `view view-servers${activeView.value === 'servers' ? '' : ' hidden'}` },
+        ServersPage({
+          oauthToken,
+          serverHost: host
         })
       ),
       div({ class: `view view-settings${activeView.value === 'settings' ? '' : ' hidden'}` },
         SettingsPage({
           themeMode,
-          cloudServerBaseUrl,
-          defaultCloudServerBaseUrl: DEFAULT_CLOUD_SERVER_BASE_URL,
-          onToggleTheme: toggleTheme,
-          onSaveCloudServerBaseUrl: saveCloudServerBaseUrl
+          oauthToken,
+          serverHost: host,
+          onToggleTheme: toggleTheme
         })
       ),
 

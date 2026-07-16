@@ -5,21 +5,35 @@ const STORAGE_KEY = 'scriptdb-oauth-session'
 export interface AuthSession {
   token: string
   provider: OAuthProvider
+  accountId: string
   displayName: string
   username: string
 }
 
-const tokenExpiresAt = (token: string): number | null => {
+const tokenPayload = (token: string): Record<string, unknown> | null => {
   try {
     const encodedPayload = token.split('.')[1]
     if (!encodedPayload) return null
     const normalized = encodedPayload.replace(/-/g, '+').replace(/_/g, '/')
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
-    const payload = JSON.parse(atob(padded))
-    return typeof payload.exp === 'number' ? payload.exp * 1000 : null
+    return JSON.parse(atob(padded)) as Record<string, unknown>
   } catch {
     return null
   }
+}
+
+const tokenExpiresAt = (token: string): number | null => {
+  const payload = tokenPayload(token)
+  return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+}
+
+const accountIdFromToken = (token: string, provider: OAuthProvider): string => {
+  const payload = tokenPayload(token)
+  const subject = typeof payload?.sub === 'string' ? payload.sub.trim() : ''
+  const tokenProvider = payload?.provider === 'github' || payload?.provider === 'google'
+    ? payload.provider
+    : provider
+  return subject ? `${tokenProvider}:${subject}` : ''
 }
 
 export function loadAuthSession(): AuthSession | null {
@@ -37,12 +51,19 @@ export function loadAuthSession(): AuthSession | null {
       clearAuthSession()
       return null
     }
+    const accountId = typeof session.accountId === 'string' && session.accountId
+      ? session.accountId
+      : accountIdFromToken(session.token, session.provider)
+    if (!accountId) {
+      clearAuthSession()
+      return null
+    }
     const expiresAt = tokenExpiresAt(session.token)
     if (!expiresAt || expiresAt <= Date.now()) {
       clearAuthSession()
       return null
     }
-    return session as AuthSession
+    return { ...session, accountId } as AuthSession
   } catch {
     clearAuthSession()
     return null
@@ -57,9 +78,11 @@ export function saveAuthSession(
   const session: AuthSession = {
     token,
     provider,
+    accountId: accountIdFromToken(token, provider),
     displayName: profile.name || profile.username || profile.email || provider,
     username: profile.username || profile.email || provider,
   }
+  if (!session.accountId) throw new Error('OAuth account identifier is missing.')
   if (typeof sessionStorage !== 'undefined') {
     try {
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(session))

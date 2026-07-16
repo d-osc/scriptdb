@@ -22,7 +22,6 @@
     "types": ["node"],
     "paths": {
       "@scriptdb/server": ["./src/index.ts"],
-      "@scriptdb/app-docker-api": ["../../apps/docker-api/src/index.ts"],
       "@scriptdb/dmr": ["../dmr/src/index.ts"],
       "@scriptdb/pmr": ["../pmr/src/index.ts"],
       "@scriptdb/vm": ["../vm/src/index.ts"],
@@ -32,7 +31,6 @@
   },
   "include": [
     "src/**/*",
-    "../../apps/docker-api/src/**/*",
     "../dmr/src/**/*",
     "../pmr/src/**/*",
     "../vm/src/**/*",

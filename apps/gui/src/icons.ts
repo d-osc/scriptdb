@@ -1,4 +1,4 @@
-import { svgSvg, svgPath, svgLine, svgPolyline, svgCircle, svgRect } from '@elitjs/el'
+import { svgSvg, svgPath, svgLine, svgPolyline, svgCircle } from '@elitjs/el'
 import type { VNode } from '@elitjs/core'
 
 export function DatabaseIcon(size = 24): VNode {
@@ -416,6 +416,22 @@ export function PowerIcon(size = 14): VNode {
   )
 }
 
+export function CloudIcon(size = 20): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M17.5 19H6a4 4 0 0 1-.7-7.94A7 7 0 0 1 18.73 9.1 5 5 0 0 1 17.5 19Z' })
+  )
+}
+
 export function LoginIcon(size = 16): VNode {
   return svgSvg(
     {
@@ -449,28 +465,5 @@ export function LogoutIcon(size = 18): VNode {
     svgPath({ d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }),
     svgPolyline({ points: '16 17 21 12 16 7' }),
     svgLine({ x1: '21', y1: '12', x2: '9', y2: '12' })
-  )
-}
-
-export function DockerIcon(size = 20): VNode {
-  return svgSvg(
-    {
-      width: size,
-      height: size,
-      viewBox: '0 0 24 24',
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': '2',
-      'stroke-linecap': 'round',
-      'stroke-linejoin': 'round'
-    },
-    svgPath({ d: 'M3 17h15a4 4 0 0 0 4-4 4 4 0 0 0-4-4h-1' }),
-    svgPath({ d: 'M7 9V6' }),
-    svgPath({ d: 'M11 9V6' }),
-    svgPath({ d: 'M15 9V6' }),
-    svgPath({ d: 'M3 13v4a2 2 0 0 0 2 2h13a4 4 0 0 0 4-4' }),
-    svgRect({ x: '4', y: '9', width: '4', height: '4' }),
-    svgRect({ x: '9', y: '9', width: '4', height: '4' }),
-    svgRect({ x: '14', y: '9', width: '4', height: '4' })
   )
 }

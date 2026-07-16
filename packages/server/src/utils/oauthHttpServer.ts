@@ -1,5 +1,7 @@
 import * as http from "node:http";
 import { handleOAuthHttpRequest, type OAuthServerConfig } from "./oauthAuth";
+import { handleCloudflareHttpRequest } from "./cloudflareHttp";
+import { handleScriptDBServerHttpRequest } from "./scriptdbServerHttp";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -38,6 +40,12 @@ export function startOAuthHttpServer(params: {
 
     const handled = await handleOAuthHttpRequest({ req, res, config: oauth });
     if (handled) return;
+
+    const cloudflareHandled = await handleCloudflareHttpRequest({ req, res, config: oauth });
+    if (cloudflareHandled) return;
+
+    const serverHandled = await handleScriptDBServerHttpRequest({ req, res, config: oauth });
+    if (serverHandled) return;
 
     sendJson(res, 404, { ok: false, error: "Not found" });
   });

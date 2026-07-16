@@ -1,0 +1,31 @@
+# Harbor is HTTP-only inside the cluster. Cloudflare terminates public TLS.
+expose:
+  type: clusterIP
+  tls:
+    enabled: false
+
+externalURL: http://core.harbor-scriptdb.svc.cluster.local:80
+
+trivy:
+  enabled: false
+notary:
+  enabled: false
+
+persistence:
+  persistentVolumeClaim:
+    registry:
+      storageClass: ""
+      size: 10Gi
+    database:
+      storageClass: ""
+      size: 2Gi
+    redis:
+      storageClass: ""
+      size: 1Gi
+    jobservice:
+      storageClass: ""
+      size: 1Gi
+
+ipFamily:
+  ipv6:
+    enabled: false

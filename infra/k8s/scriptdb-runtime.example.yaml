@@ -1,0 +1,84 @@
+# Example runtime objects for an image in Harbor. Replace placeholders or
+# generate equivalent manifests from the future ScriptDB Control Plane.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ${APP_NAME}
+  namespace: scriptdb-apps
+  labels: &labels
+    app.kubernetes.io/name: ${APP_NAME}
+    app.kubernetes.io/managed-by: scriptdb
+spec:
+  replicas: 1
+  selector:
+    matchLabels: *labels
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      serviceAccountName: scriptdb-runner
+      containers:
+        - name: scriptdb
+          image: core.harbor-scriptdb.svc.cluster.local:80/scriptdb/${IMAGE_NAME}:${IMAGE_TAG}
+          imagePullPolicy: Always
+          ports:
+            - { name: scriptdb, containerPort: 9343 }
+            - { name: websocket, containerPort: 9344 }
+            - { name: api, containerPort: 9345 }
+            - { name: oauth, containerPort: 9347 }
+          envFrom:
+            - secretRef:
+                name: ${APP_NAME}-env
+          readinessProbe:
+            tcpSocket: { port: scriptdb }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ${APP_NAME}
+  namespace: scriptdb-apps
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: ${APP_NAME}
+    app.kubernetes.io/managed-by: scriptdb
+  ports:
+    - { name: scriptdb, port: 9343, targetPort: scriptdb }
+    - { name: websocket, port: 9344, targetPort: websocket }
+    - { name: api, port: 9345, targetPort: api }
+    - { name: oauth, port: 9347, targetPort: oauth }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: ${APP_NAME}
+  namespace: scriptdb-apps
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: ${DB_WS_DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: ${APP_NAME}, port: { name: websocket } }
+    - host: ${DB_API_DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: ${APP_NAME}, port: { name: api } }
+    - host: ${DB_AUTH_DOMAIN}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: ${APP_NAME}, port: { name: oauth } }

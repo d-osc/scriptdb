@@ -15,7 +15,8 @@ export interface SavedConnection {
   scheme: ConnectionScheme
 }
 
-const STORAGE_KEY = 'scriptdb-connections'
+const LEGACY_STORAGE_KEY = 'scriptdb-connections'
+const STORAGE_KEY_PREFIX = 'scriptdb-connections:'
 
 const VALID_SCHEMES: ConnectionScheme[] = ['scriptdb', 'scriptdb+ws', 'scriptdb+wss']
 
@@ -32,11 +33,13 @@ function isValidConnection(c: any): c is SavedConnection {
   )
 }
 
-export function loadSavedConnections(): SavedConnection[] {
-  if (typeof localStorage === 'undefined') return []
+function storageKey(accountId: string): string {
+  return `${STORAGE_KEY_PREFIX}${encodeURIComponent(accountId)}`
+}
+
+function parseConnections(raw: string | null): SavedConnection[] {
+  if (!raw) return []
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
     return parsed.filter(isValidConnection)
@@ -45,9 +48,26 @@ export function loadSavedConnections(): SavedConnection[] {
   }
 }
 
-export function saveSavedConnections(connections: SavedConnection[]) {
-  if (typeof localStorage === 'undefined') return
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(connections))
+export function loadSavedConnections(accountId: string): SavedConnection[] {
+  if (typeof localStorage === 'undefined' || !accountId) return []
+  const key = storageKey(accountId)
+  const scoped = localStorage.getItem(key)
+  if (scoped !== null) return parseConnections(scoped)
+
+  // Assign pre-account storage to the first signed-in account once, preserving
+  // existing installations while ensuring all future reads are user-scoped.
+  const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY)
+  const legacy = parseConnections(legacyRaw)
+  if (legacyRaw !== null) {
+    localStorage.setItem(key, JSON.stringify(legacy))
+    localStorage.removeItem(LEGACY_STORAGE_KEY)
+  }
+  return legacy
+}
+
+export function saveSavedConnections(accountId: string, connections: SavedConnection[]) {
+  if (typeof localStorage === 'undefined' || !accountId) return
+  localStorage.setItem(storageKey(accountId), JSON.stringify(connections))
 }
 
 export function generateConnectionId(): string {

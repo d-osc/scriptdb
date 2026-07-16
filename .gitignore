@@ -39,5 +39,6 @@ coverage/
 tmp/
 temp/
 .claude
+infra/.state/
 
 nul

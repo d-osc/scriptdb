@@ -451,56 +451,6 @@ export class WebSocketProxy {
           result = await this.executeShellCommand(payload.command);
           break;
 
-        case 'build-docker-image':
-          result = await client.execute({
-            action: 'build-docker-image',
-            data: {
-              flavor: payload.flavor,
-              imageName: payload.imageName,
-              imageTag: payload.imageTag
-            }
-          }, {
-            onLog: (line: string) => {
-              this.sendResponse(session.ws, id, 'build-docker-image', 'BUILD_LOG', { log: line });
-            }
-          });
-          break;
-
-        case 'list-docker-images':
-          result = await client.execute({ action: 'list-docker-images', data: {} });
-          break;
-
-        case 'list-docker-containers':
-          result = await client.execute({
-            action: 'list-docker-containers',
-            data: { imageRef: payload.imageRef }
-          });
-          break;
-
-        case 'run-docker-image':
-          result = await client.execute({
-            action: 'run-docker-image',
-            data: {
-              imageRef: payload.imageRef,
-              runtimeConfig: payload.runtimeConfig
-            }
-          });
-          break;
-
-        case 'stop-docker-container':
-          result = await client.execute({
-            action: 'stop-docker-container',
-            data: { containerId: payload.containerId }
-          });
-          break;
-
-        case 'remove-docker-image':
-          result = await client.execute({
-            action: 'remove-docker-image',
-            data: { imageRef: payload.imageRef }
-          });
-          break;
-
         default:
           throw new Error(`Unknown action: ${action}`);
       }
