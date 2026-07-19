@@ -1,9 +1,9 @@
 import { aside, div, button } from '@elitjs/el'
 import { reactive } from '@elitjs/state'
 import type { State } from '@elitjs/core'
-import { HomeIcon, DatabaseIcon, ServiceIcon, SettingsIcon, LayersIcon, PuzzleIcon, PackageIcon, LogoutIcon, ServerIcon } from '../icons'
+import { HomeIcon, DatabaseIcon, ServiceIcon, SettingsIcon, LayersIcon, PuzzleIcon, PackageIcon, LogoutIcon, ServerIcon, BookIcon } from '../icons'
 
-export type ViewId = 'home' | 'servers' | 'database' | 'service' | 'middleware' | 'plugins' | 'packages' | 'settings'
+export type ViewId = 'home' | 'servers' | 'database' | 'service' | 'middleware' | 'plugins' | 'packages' | 'documents' | 'settings'
 
 export interface ActivityBarProps {
   activeView: State<ViewId>
@@ -70,6 +70,11 @@ export function ActivityBar({
         }, SettingsIcon(20))
       ),
       div({ class: 'activity-bar-bottom' },
+        button({
+          class: active === 'documents' ? 'activity-item active' : 'activity-item',
+          onclick: () => onSelectView('documents'),
+          title: 'Documents'
+        }, BookIcon(20)),
         reactive(authenticated, (isAuthenticated) => isAuthenticated ? button({
           class: 'activity-item activity-signout',
           onclick: onSignOut,

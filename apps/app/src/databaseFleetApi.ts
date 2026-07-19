@@ -16,6 +16,7 @@ export interface ScriptDBServerSummary {
   readyReplicas: number
   replicas: number
   createdAt: string
+  corsAllowOrigins: string[]
   endpoints: {
     database: string
     websocket: string
@@ -113,6 +114,7 @@ export const serversApi = {
       authMode: 'none' | 'users'
       users: ScriptDBServerUserInput[]
       domainIds: string[]
+      corsAllowOrigins?: string[]
     }
   ) => serverRequest<ScriptDBServerSummary>(serverHost, token, '/api/me/servers', {
     method: 'POST',
@@ -138,6 +140,7 @@ export const serversApi = {
       authMode?: 'none' | 'users'
       users?: ScriptDBServerUserInput[]
       domainIds?: string[]
+      corsAllowOrigins?: string[]
     }
   ) => serverRequest<ScriptDBServerSummary>(
     serverHost,

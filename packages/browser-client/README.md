@@ -54,6 +54,26 @@ new BrowserClient(uri: string, options?: ClientOptions)
 new BrowserClient(options: ClientOptions)
 ```
 
+## Authentication modes
+
+ScriptDB servers expose two ways to authenticate:
+
+- **Username/password** — set `username`/`password` (or embed them in the URI) and call `connect()`. The client automatically logs in.
+- **OAuth token** — obtain a JWT from ScriptDB's GitHub/Google OAuth flow, then pass `oauthToken` + `authSecure: true` to skip the username/password login step. The browser client forwards the token on every command.
+
+When the server enforces OAuth (`secure: true` with an OAuth allowlist), use the OAuth flow:
+
+```typescript
+// 1. Open the ScriptDB GUI sign-in page; complete GitHub/Google OAuth.
+// 2. The GUI hands you a JWT (8h TTL). Pass it to the client:
+const client = new BrowserClient('scriptdb+wss://db.example.com', {
+  oauthToken: jwt,
+  authSecure: true,
+  secure: true, // wss:// TLS
+});
+await client.connect();
+```
+
 ### URI Format
 
 Three protocol schemes are supported:
@@ -205,6 +225,93 @@ const result = await client.execute({
 });
 ```
 
+### Shell Commands
+
+```typescript
+// Run a shell command on the server (requires authenticated user with shell permission)
+const { stdout, stderr } = await client.executeShell('ls -la');
+```
+
+### Reading Database Source
+
+```typescript
+// Fetch the on-disk source of a database
+const { content, path } = await client.getDatabase('mydb');
+```
+
+## API Definitions
+
+APIs are user-defined HTTP handlers stored as JSON in `~/.scriptdb/apis/<name>.json`. Each definition has a `method`, `path`, and inline handler code. The server exposes them on a separate HTTP port (default TCP port + 2).
+
+```typescript
+// List all API definitions
+const { apis } = await client.listApis();
+
+// Create a new definition with defaults
+await client.createApi('hello');
+
+// Fetch a full definition
+const def = await client.getApi('hello');
+
+// Upsert a definition
+await client.saveApi('hello', {
+  name: 'hello',
+  method: 'GET',
+  path: '/hello',
+  handler: {
+    kind: 'inline',
+    code: `export default () => ({ message: 'hi' })`
+  }
+});
+
+// Run an API handler in-process (returns the same result the HTTP server would)
+const result = await client.runApi('hello', { /* input */ });
+
+// Delete
+await client.removeApi('hello');
+```
+
+The HTTP endpoint is automatically available at `http://server:<apiPort>/hello` once the definition is saved.
+
+## Middleware Definitions
+
+Middleware are functions that wrap API handlers (e.g. logging, auth, rate limiting). Stored in `~/.scriptdb/middleware/<name>.json`.
+
+```typescript
+const { middleware } = await client.listMiddleware();
+await client.createMiddleware('logger');
+const def = await client.getMiddleware('logger');
+await client.saveMiddleware('logger', {
+  name: 'logger',
+  handler: { kind: 'inline', code: 'export default async (ctx, next) => { console.log(ctx); await next(); }' }
+});
+await client.removeMiddleware('logger');
+```
+
+## Plugins
+
+Plugins are standalone TypeScript modules loaded into the server VM. Stored in `~/.scriptdb/plugins/<name>.ts`.
+
+```typescript
+const { plugins } = await client.listPlugins();
+await client.createPlugin('my-plugin');
+await client.renamePlugin('my-plugin', 'renamed');
+const plugin = await client.getPlugin('renamed');
+await client.savePlugin('renamed');              // persists editor content to disk
+await client.removePlugin('renamed');
+```
+
+## Package Management
+
+Install or remove npm packages in the server's workspace (affects VM imports in scripts, APIs, and plugins).
+
+```typescript
+const { packages } = await client.listPackages();
+await client.installPackage('lodash');
+await client.installPackage('axios@1.7.2');
+await client.removePackage('lodash');
+```
+
 ## Features
 
 - **URI Parsing**: Supports scriptdb://, ws://, http:// URIs
@@ -272,6 +379,16 @@ scriptdb shell
 ```
 
 ## Changelog
+
+### 1.1.4
+
+**Added**
+- API management: `listApis`, `createApi`, `getApi`, `saveApi`, `removeApi`, `runApi`
+- Middleware management: `listMiddleware`, `createMiddleware`, `getMiddleware`, `saveMiddleware`, `removeMiddleware`
+- Plugin management: `listPlugins`, `createPlugin`, `renamePlugin`, `getPlugin`, `savePlugin`, `removePlugin`
+- Package management: `listPackages`, `installPackage`, `removePackage`
+- `executeShell` for running shell commands on the server
+- `getDatabase` to fetch raw database source
 
 ### 1.1.2 (2025-01-16)
 

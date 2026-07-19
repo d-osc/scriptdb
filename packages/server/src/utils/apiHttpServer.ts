@@ -13,17 +13,44 @@ type MatchedApi = {
   code: string;
 };
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "*",
-  "Access-Control-Allow-Headers": "*",
+const ALLOWED_METHODS = "GET,POST,PUT,DELETE,PATCH,OPTIONS";
+const ALLOWED_HEADERS = "Content-Type,Authorization";
+
+const parseAllowedOrigins = (): string[] => {
+  const raw = process.env.SCRIPTDB_CORS_ALLOW_ORIGINS || "";
+  return [...new Set(
+    raw.split(",").map((origin) => origin.trim()).filter((origin) => origin.length > 0)
+  )];
 };
 
-const sendJson = (res: http.ServerResponse, status: number, body: unknown) => {
+const corsHeaders = (req: http.IncomingMessage) => {
+  const origin = req.headers.origin;
+  const allowed = parseAllowedOrigins();
+  if (allowed.length === 0) {
+    // Empty allowlist = deny all cross-origin requests. We still emit headers
+    // so same-origin / non-browser calls don't trip on a missing ACAO, but no
+    // browser will accept a cross-origin response when ACAO is absent.
+    return origin
+      ? { Vary: "Origin" }
+      : {};
+  }
+  if (origin && allowed.includes(origin)) {
+    return {
+      "Access-Control-Allow-Origin": origin,
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Methods": ALLOWED_METHODS,
+      "Access-Control-Allow-Headers": ALLOWED_HEADERS,
+      Vary: "Origin",
+    };
+  }
+  return { Vary: "Origin" };
+};
+
+const sendJson = (req: http.IncomingMessage, res: http.ServerResponse, status: number, body: unknown) => {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
-    ...CORS_HEADERS,
+    ...corsHeaders(req),
   });
   res.end(payload);
 };
@@ -73,7 +100,7 @@ export function startApiHttpServer(params: {
 
   const server = http.createServer(async (req, res) => {
     if (req.method === "OPTIONS") {
-      res.writeHead(204, CORS_HEADERS);
+      res.writeHead(204, corsHeaders(req));
       res.end();
       return;
     }
@@ -85,13 +112,13 @@ export function startApiHttpServer(params: {
     try {
       apis = await loadApis(apisStorage);
     } catch (err: any) {
-      sendJson(res, 500, { ok: false, error: `Failed to load APIs: ${err?.message || err}`, logs: [], durationMs: 0 });
+      sendJson(req, res, 500, { ok: false, error: `Failed to load APIs: ${err?.message || err}`, logs: [], durationMs: 0 });
       return;
     }
 
     const match = apis.find((a) => a.method === method && a.path === path);
     if (!match) {
-      sendJson(res, 404, { ok: false, error: "Not found", logs: [], durationMs: 0 });
+      sendJson(req, res, 404, { ok: false, error: "Not found", logs: [], durationMs: 0 });
       return;
     }
 
@@ -101,13 +128,13 @@ export function startApiHttpServer(params: {
       try {
         input = JSON.parse(rawBody);
       } catch {
-        sendJson(res, 400, { ok: false, error: "Body is not valid JSON", logs: [], durationMs: 0 });
+        sendJson(req, res, 400, { ok: false, error: "Body is not valid JSON", logs: [], durationMs: 0 });
         return;
       }
     }
 
     const result = await executeApiHandler({ vm, code: match.code, input });
-    sendJson(res, result.ok ? 200 : 500, result);
+    sendJson(req, res, result.ok ? 200 : 500, result);
   });
 
   server.listen(port, host);

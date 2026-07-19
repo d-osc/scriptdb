@@ -2,6 +2,16 @@
 
 Server module for hosting and running ScriptDB instances with authentication, sandboxing, and command execution.
 
+A single `server()` call starts **three** listening ports from one process:
+
+| Port (relative) | Default | Purpose |
+|---|---|---|
+| `port` | 9243 | TCP database protocol — used by `@scriptdb/client` (Node) |
+| `port + 1` | 9244 | WebSocket proxy — used by `@scriptdb/browser-client` (browsers) |
+| `port + 2` | 9245 | HTTP server — exposes user-defined APIs created via the GUI |
+
+This means one server can serve Node clients, browser clients, and external HTTP consumers at the same time.
+
 ## Installation
 
 ```bash
@@ -17,57 +27,89 @@ bun add @scriptdb/server
 ```typescript
 import { server } from '@scriptdb/server';
 
-// Start the server with default configuration
-server();
+// Reads config from ~/.scriptdb/config.json (created on first run)
+await server();
 ```
 
 ## Configuration
 
-The server can be configured through:
+The server merges three layered sources (later wins):
 
-1. **Configuration file** (`scriptdb.config.json`)
-2. **Programmatic configuration**
+1. **`~/.scriptdb/config.json`** — the on-disk config file
+2. **Environment variables** — useful for containers / 12-factor deployments
+3. **`SCRIPTDB_AUTH_MODE`** — switches between open and user-authenticated modes
 
 ### Configuration File
 
-Create a `scriptdb.config.json` file in your project root:
-
 ```json
 {
-  "host": "localhost",
+  "host": "0.0.0.0",
   "port": 9243,
   "users": [
-    {
-      "username": "admin",
-      "password": "password123"
-    },
-    {
-      "username": "guest",
-      "password": "guest123"
-    }
+    { "username": "admin", "password": "password123" }
   ],
-  "folder": "databases"
+  "folder": "databases",
+  "secure": false
 }
 ```
 
-### Configuration Options
+### Options
 
-- `host` (string): Server host (default: "localhost")
-- `port` (number): Server port (default: 9243)
-- `users` (array): Array of user objects
-- `folder` (string): Database storage folder (default: "databases")
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `host` | `string` | `0.0.0.0` | Bind address (use `0.0.0.0` for Docker) |
+| `port` | `number` | `9243` | TCP database protocol port |
+| `wsPort` | `number` | `port + 1` | WebSocket proxy port (auto-derived if not set) |
+| `apiPort` | `number` | `port + 2` | HTTP API server port (auto-derived if not set) |
+| `users` | `User[]` | anonymous | User list (see below) |
+| `folder` | `string` | `databases` | Database storage folder (relative to `~/.scriptdb/`) |
+| `secure` | `boolean` | `false` | Require authentication + TLS for the WS proxy |
+| `serverSecret` | `string` | env | JWT signing secret (defaults to `SCRIPTDB_JWT_SECRET`) |
 
-### User Configuration
+### Users
 
 Each user object can contain:
 
 ```json
 {
   "username": "string",
-  "password": "string",
-  "passwordHash": "string",  // Pre-hashed password (bcrypt)
-  "signingSecret": "string"  // Secret for message signing
+  "password": "string",        // plain text (server hashes it on first run)
+  "hash": false,                // set true if `password` is already a bcrypt hash
+  "algorithm": "bcrypt"         // "bcrypt" | "sha256" | "sha512"
 }
+```
+
+A `users` value of `["alice", "bob"]` (array of strings) is accepted and treated as usernames with empty passwords.
+
+### Environment Variables
+
+| Variable | Description |
+|---|---|
+| `SCRIPTDB_HOST` | Override `host` |
+| `SCRIPTDB_PORT` | Override `port` |
+| `SCRIPTDB_WS_PORT` | Override `wsPort` |
+| `SCRIPTDB_API_PORT` | Override `apiPort` |
+| `SCRIPTDB_JWT_SECRET` | JWT signing secret (≥ 32 chars recommended) |
+| `SCRIPTDB_SECURE` | `1`/`true`/`yes` → enable `secure` mode |
+| `SCRIPTDB_AUTH_MODE` | `none` (open) or `users` (requires `SCRIPTDB_USERS_JSON`) |
+| `SCRIPTDB_USERS_JSON` | JSON array of `{username,password}` when `AUTH_MODE=users` |
+| `SCRIPTDB_AUTH_PUBLIC_URL` | Public URL of the OAuth API server |
+| `SCRIPTDB_AUTH_ALLOWED_ORIGINS` | Comma-separated list of allowed `return_origin` values |
+| `SCRIPTDB_AUTH_ALLOWLIST` | Comma-separated emails/usernames/`provider:value`/`@domain`/`*` |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth app credentials |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google OAuth app credentials |
+
+### `SCRIPTDB_AUTH_MODE`
+
+Two presets for containerized deployments that don't want to ship a `config.json`:
+
+```bash
+# Open mode — anonymous access (suitable for local dev or trusted networks)
+SCRIPTDB_AUTH_MODE=none
+
+# Users mode — pre-seed users from env
+SCRIPTDB_AUTH_MODE=users
+SCRIPTDB_USERS_JSON='[{"username":"admin","password":"s3cret"}]'
 ```
 
 ## Programmatic Usage
@@ -76,83 +118,100 @@ Each user object can contain:
 
 ```typescript
 import { server } from '@scriptdb/server';
-
-// Start server with default settings
-server();
+await server();
 ```
 
-### Advanced Configuration
+### OAuth-Enabled Server (GitHub + Google)
+
+```bash
+# .env
+SCRIPTDB_SECURE=true
+SCRIPTDB_JWT_SECRET=change-me-to-a-32-char-random-string
+SCRIPTDB_AUTH_PUBLIC_URL=https://db.example.com
+SCRIPTDB_AUTH_ALLOWED_ORIGINS=https://app.example.com
+SCRIPTDB_AUTH_ALLOWLIST=you@example.com,@your-domain.com
+GITHUB_CLIENT_ID=...
+GITHUB_CLIENT_SECRET=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+```
 
 ```typescript
 import { server } from '@scriptdb/server';
-
-// The server reads from scriptdb.config.json if it exists
-// You can also modify the configuration programmatically before starting
-
-// Create a custom config file before starting
-import { writeFileSync } from 'fs';
-
-const config = {
-  host: "0.0.0.0",
-  port: 8080,
-  users: [
-    {
-      username: "admin",
-      passwordHash: "$2b$10$..."  // bcrypt hash
-    }
-  ],
-  folder: "./data"
-};
-
-writeFileSync('./scriptdb.config.json', JSON.stringify(config, null, 2));
-
-// Start the server
-server();
+await server();
 ```
 
-## Security Features
+OAuth callback paths (register these with your OAuth provider):
 
-### Authentication
-
-The server supports username/password authentication with bcrypt password hashing:
-
-```typescript
-// Using plain text passwords (server will hash them)
-{
-  "username": "user",
-  "password": "plain-text-password"
-}
-
-// Using pre-hashed passwords (bcrypt)
-{
-  "username": "user",
-  "passwordHash": "$2b$10$N9qo8uLOickgx2ZMRZoMye.IcnmVoKSj.9iECkZXod4HPnywpQqWu"
-}
+```
+GET /_scriptdb/auth/github/callback
+GET /_scriptdb/auth/google/callback
 ```
 
-GitHub and Google OAuth login is available through the API HTTP server. Configure
-`SCRIPTDB_SECURE=true`, a `SCRIPTDB_JWT_SECRET` of at least 32 characters,
-`SCRIPTDB_AUTH_PUBLIC_URL`, `SCRIPTDB_AUTH_ALLOWED_ORIGINS`, and a non-empty
-`SCRIPTDB_AUTH_ALLOWLIST`. Providers are enabled by supplying
-`GITHUB_CLIENT_ID`/`GITHUB_CLIENT_SECRET` and/or
-`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`. Callback paths are:
+Allowlist entries can be exact emails/usernames, `github:value` / `google:value`, an email domain (`@example.com`), or `*`. An empty allowlist denies all OAuth identities.
 
-```text
-/_scriptdb/auth/github/callback
-/_scriptdb/auth/google/callback
+## Storage Layout
+
+The server creates `~/.scriptdb/` on first run:
+
+```
+~/.scriptdb/
+├── config.json              # server config
+├── databases/               # JSON files per collection
+│   └── mydb/
+│       ├── users.json
+│       └── products.json
+├── apis/                    # user-defined API definitions
+│   └── hello.json
+├── middleware/              # middleware definitions
+│   └── logger.json
+└── plugins/                 # plugin source files (TypeScript)
+    └── my-plugin.ts
 ```
 
-Allowlist entries may be exact emails or usernames, `github:value` /
-`google:value`, an email domain such as `@example.com`, or the explicit wildcard
-`*`. An empty allowlist denies all OAuth identities.
+Each top-level folder is backed by a separate `Storage` instance with its own git history at `~/.scriptdb/.git/`.
 
-### TLS/SSL Support
+## HTTP API Server
 
-The server supports secure connections using TLS:
+The HTTP server on `apiPort` (default `port + 2`) exposes user-defined APIs. Each `apis/<name>.json` file has the shape:
 
 ```json
 {
-  "host": "localhost",
+  "name": "hello",
+  "method": "GET",
+  "path": "/hello",
+  "handler": {
+    "kind": "inline",
+    "code": "export default (input) => ({ message: 'hello', input })"
+  }
+}
+```
+
+Once saved, the API is reachable at:
+
+```
+GET http://localhost:9245/hello
+```
+
+Request body is parsed as JSON and passed to the handler as `input`. The handler's return value is serialized as the response body. CORS is open (`*`).
+
+Create APIs through the ScriptDB GUI, the browser client (`client.saveApi`), or by writing JSON files directly into `~/.scriptdb/apis/`.
+
+## WebSocket Proxy
+
+The WS proxy on `wsPort` (default `port + 1`) bridges browser clients (which can't speak raw TCP) to the database protocol. Browser clients use `scriptdb://`, `scriptdb+ws://`, or `scriptdb+wss://` URIs that target this port.
+
+```
+Browser  →  WS (port 9244)  →  Proxy  →  TCP (port 9243)  →  Database
+```
+
+If TLS is enabled, the proxy uses `wss://` and expects the same certificate as the TCP server.
+
+## TLS / SSL
+
+```json
+{
+  "host": "0.0.0.0",
   "port": 9243,
   "secure": true,
   "tlsOptions": {
@@ -160,329 +219,196 @@ The server supports secure connections using TLS:
     "cert": "./server-cert.pem",
     "ca": "./ca-cert.pem",
     "rejectUnauthorized": true
-  },
-  "users": [
-    {
-      "username": "admin",
-      "password": "password"
-    }
-  ]
+  }
 }
 ```
 
-### Message Signing
+When `secure: true`, both the TCP server and the WS proxy use TLS.
 
-Configure message signing for additional security:
+## Authentication
+
+The server supports username/password authentication with bcrypt hashing:
 
 ```json
 {
-  "users": [
-    {
-      "username": "admin",
-      "password": "password",
-      "signingSecret": "my-secret-key"
-    }
-  ]
+  "username": "user",
+  "password": "plain-text-password"
 }
 ```
 
-## API
-
-### server()
-
-Starts the ScriptDB server using the configuration file.
-
-```typescript
-import { server } from '@scriptdb/server';
-
-server(): void
+```json
+{
+  "username": "user",
+  "password": "$2b$10$N9qo8uLOickgx2ZMRZoMyeIcnmVoKSj.9iECkZXod4HPnywpQqWu",
+  "hash": true,
+  "algorithm": "bcrypt"
+}
 ```
 
-The function:
-1. Reads `scriptdb.config.json` from the base path
-2. Validates configuration
-3. Creates the database folder if it doesn't exist
-4. Initializes the VM and protocol handler
-5. Starts the server
-
-## Database Management
-
-### Database Structure
-
-```
-databases/
-├── mydb1/
-│   ├── users.json
-│   ├── products.json
-│   └── ...
-├── mydb2/
-│   └── ...
-```
-
-### Command Execution
-
-The server executes JavaScript commands in a sandboxed environment:
-
-```javascript
-// Client can send commands like:
-const users = db.users.find({ status: 'active' });
-return users;
-
-// Or more complex operations:
-const result = db.collection('products').aggregate([
-  { $match: { category: 'electronics' } },
-  { $group: { _id: '$brand', count: { $sum: 1 } } }
-]);
-return result;
-```
+For GitHub/Google OAuth, see the [OAuth section](#oauth-enabled-server-github--google) above.
 
 ## Worker Threads
 
 The server uses worker threads for:
 
-- **bcrypt operations**: Password hashing and verification
-- **VM execution**: Running user code in isolation
-- **Payload validation**: Validating incoming requests
+- **bcrypt operations** — password hashing and verification
+- **VM execution** — running user code in isolation
+- **Payload validation** — validating incoming requests
 
-This ensures the main thread remains responsive and operations don't block each other.
+This keeps the main thread responsive; long-running scripts don't block authentication or other commands.
 
 ## Rate Limiting
-
-The server implements IP-based and username-based rate limiting:
 
 ```json
 {
   "rateLimiting": {
-    "ipFailWindowMs": 900000,     // 15 minutes
+    "ipFailWindowMs": 900000,
     "maxLoginAttempts": 5,
-    "lockDurationMs": 1800000     // 30 minutes
+    "lockDurationMs": 1800000
   }
 }
 ```
 
-## Examples
+## API
 
-### Production Server Setup
+### `server(): Promise<void>`
+
+Starts the database server, WS proxy, and HTTP API server using the merged configuration.
 
 ```typescript
 import { server } from '@scriptdb/server';
-import { writeFileSync } from 'fs';
+await server();
+```
 
-// Production configuration
-const productionConfig = {
-  host: "0.0.0.0",
-  port: 443,
-  secure: true,
-  tlsOptions: {
-    key: "/path/to/private.key",
-    cert: "/path/to/certificate.crt",
-    ca: "/path/to/ca_bundle.crt"
-  },
-  users: [
-    {
-      username: "api_user",
-      passwordHash: "$2b$10$...",  // Pre-hashed password
-      signingSecret: "production-secret"
-    }
-  ],
-  folder: "/var/lib/scriptdb",
-  rateLimiting: {
-    ipFailWindowMs: 900000,
-    maxLoginAttempts: 5,
-    lockDurationMs: 1800000
-  }
-};
+### Additional Exports
 
-// Write configuration
-writeFileSync('./scriptdb.config.json', JSON.stringify(productionConfig, null, 2));
+```typescript
+import { server, getHomeDir, getHomePath } from '@scriptdb/server';
+import type { SocketCommandSender, CriticalSocketCommandSender } from '@scriptdb/server';
+```
 
-// Start server
-console.log("Starting ScriptDB server...");
-server();
+- `getHomeDir()` — returns `~/.scriptdb`
+- `getHomePath(relative)` — returns `path.join(getHomeDir(), relative)`
+
+## Examples
+
+### Production Server (Docker)
+
+```typescript
+import { server } from '@scriptdb/server';
+
+// All config comes from env vars in containers — no config.json needed
+// Host must be 0.0.0.0 for Docker port publishing to work
+await server();
+```
+
+```bash
+docker run -p 9243-9245:9243-9245 \
+  -e SCRIPTDB_HOST=0.0.0.0 \
+  -e SCRIPTDB_AUTH_MODE=users \
+  -e SCRIPTDB_USERS_JSON='[{"username":"admin","password":"s3cret"}]' \
+  -v scriptdb_data:/root/.scriptdb \
+  scriptdb/server
 ```
 
 ### Development Setup
 
 ```typescript
 import { server } from '@scriptdb/server';
-import { writeFileSync } from 'fs';
-
-// Development configuration
-const devConfig = {
-  host: "localhost",
-  port: 9243,
-  secure: false,  // Disable TLS for development
-  users: [
-    {
-      username: "dev",
-      password: "dev123"
-    },
-    {
-      username: "test",
-      password: "test123"
-    }
-  ],
-  folder: "./dev_databases"
-};
-
-writeFileSync('./scriptdb.config.json', JSON.stringify(devConfig, null, 2));
-
-// Start server
-console.log("Starting ScriptDB development server...");
-server();
-```
-
-### Multi-User Setup
-
-```typescript
-// Create multiple users with different permissions
-const multiUserConfig = {
-  host: "localhost",
-  port: 9243,
-  users: [
-    {
-      username: "admin",
-      password: "admin123",
-      signingSecret: "admin-signing-key"
-    },
-    {
-      username: "read_only",
-      password: "readonly123",
-      signingSecret: "readonly-signing-key"
-    },
-    {
-      username: "writer",
-      password: "writer123",
-      signingSecret: "writer-signing-key"
-    }
-  ],
-  folder: "./shared_databases"
-};
+await server();
+// Listen on:
+//   tcp://localhost:9243  (TCP — Node client)
+//   ws://localhost:9244   (WS  — browser client)
+//   http://localhost:9245 (HTTP — user APIs)
 ```
 
 ## Error Handling
 
-The server handles various error conditions:
+The server validates configuration values and exits with a clear message if:
 
-1. **Invalid Configuration**: Validates and sanitizes configuration values
-2. **Authentication Failures**: Tracks failed attempts and implements lockouts
-3. **File System Errors**: Creates directories and handles permission issues
-4. **Network Errors**: Handles connection failures and timeouts
-5. **VM Errors**: Isolates and reports script execution errors
+- Config file exists but is unparseable
+- `port` / `apiPort` are out of range (falls back to defaults with a warning)
+- Database folder exists but is not a directory
+- VM or Storage initialization fails
+- `SCRIPTDB_AUTH_MODE=users` is set with invalid `SCRIPTDB_USERS_JSON`
 
 ## Logging
 
-The server logs important events:
+The server logs:
 
-- Server startup and configuration
-- Client connections and disconnections
+- Startup (host, ports, folder paths)
 - Authentication attempts and failures
-- Command execution results
-- Error conditions
-
-Configure logging through environment variables or modify the server implementation.
-
-## Environment Variables
-
-- `NODE_ENV`: Set to 'production' for production mode
-- `SCRIPTDB_CONFIG_PATH`: Custom path to configuration file
-- `SCRIPTDB_LOG_LEVEL`: Logging level (debug, info, warn, error)
+- Command execution errors (success logs go to your custom logger if configured)
+- WS proxy and API HTTP server status
 
 ## Development
 
 ```bash
 # Install dependencies
-npm install
+bun install
 
-# Run in development mode
-npm run dev
+# Run in development mode (watches vm, storage, system-modules too)
+bun run dev
 
-# Build the package
-npm run build
+# Build
+bun run build
 
-# Run tests
-npm test
-
-# Type checking
-npm run typecheck
-
-# Lint code
-npm run lint
+# Test
+bun test
 ```
 
 ## CLI Tool
 
-ScriptDB provides a CLI tool for easy server management:
+ScriptDB provides a CLI for server management:
 
 ```bash
 # Install CLI globally
 npm install -g @scriptdb/cli
 
-# Start server in foreground
+# Start in foreground
 scriptdb start
 
-# Start server in background (daemon mode with PM2)
+# Start as daemon (PM2)
 scriptdb start -d
 
-# Check server status
+# Status, logs, monitor, restart, stop
 scriptdb status
-
-# View real-time logs
 scriptdb logs
-
-# Monitor performance
 scriptdb monit
-
-# Stop server
+scriptdb restart -d
 scriptdb stop
 
-# Restart server
-scriptdb restart -d
-
-# Start interactive shell
+# Interactive shell
 scriptdb shell
 
-# Install packages to ScriptDB
+# Package management (server-side workspace)
 scriptdb add lodash
-
-# Install packages locally
-scriptdb add --local lodash
+scriptdb add axios express
+scriptdb remove lodash
+scriptdb add --local lodash    # local to a single project
 ```
 
 ### CLI Configuration
 
-The CLI reads configuration from `~/.scriptdb/config.json`:
-
-```json
-{
-  "host": "localhost",
-  "port": 9243,
-  "users": [
-    {
-      "username": "admin",
-      "password": "your-password",
-      "hash": false
-    }
-  ],
-  "folder": "databases",
-  "secure": false
-}
-```
+The CLI reads from `~/.scriptdb/config.json` (same format as above).
 
 ### Process Management
 
-The CLI uses PM2 for daemon mode, providing:
-
-- Automatic restart on failure
-- Log management
-- Performance monitoring
-- Cluster mode support
-
-PM2 files are stored in `~/.scriptdb/`:
-- `ecosystem.config.js` - PM2 configuration
-- `pm2-*.log` - Log files
+Daemon mode uses PM2 — files are stored in `~/.scriptdb/`:
+- `ecosystem.config.js` — PM2 config
+- `pm2-*.log` — rotated log files
 
 ## Changelog
+
+### 1.1.4
+
+**Added**
+- HTTP server on `apiPort` (default `port + 2`) for user-defined APIs
+- WebSocket proxy auto-started on `port + 1` for browser clients
+- API / middleware / plugin / package management protocol actions
+- OAuth (GitHub/Google) with allowlist
+- `SCRIPTDB_AUTH_MODE` env var (none/users presets)
+- Four-folder storage layout (`databases/`, `apis/`, `middleware/`, `plugins/`)
 
 ### 1.1.2 (2025-01-16)
 

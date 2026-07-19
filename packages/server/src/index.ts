@@ -310,11 +310,18 @@ export async function server(): Promise<void> {
   // Start WebSocket proxy for browser clients
   try {
     const wsPort = config.port + 1;
+    // Mirror apiHttpServer: read CORS allowlist from the same env var so the
+    // browser-facing WS handshake enforces the same origin policy.
+    const wsCorsAllowOrigins = (process.env.SCRIPTDB_CORS_ALLOW_ORIGINS || "")
+      .split(",")
+      .map((origin) => origin.trim())
+      .filter((origin) => origin.length > 0);
     await createWebSocketProxy({
       wsPort,
       scriptdbHost: config.host,
       scriptdbPort: config.port,
       secure: config.secure !== undefined ? config.secure : false,
+      corsAllowOrigins: wsCorsAllowOrigins,
       logger: {
         debug: console.log,
         info: console.log,

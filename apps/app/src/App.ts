@@ -47,6 +47,7 @@ import { ServicePage } from './components/ServicePage'
 import { MiddlewarePage } from './components/MiddlewarePage'
 import { SettingsPage } from './components/SettingsPage'
 import { ServersPage } from './components/ServersPage'
+import { DocumentsPage } from './components/DocumentsPage'
 import { TwoFactorVerifyView } from './components/TwoFactorVerifyView'
 import { createDialogCallbacks, openDialog } from './dialog'
 import { createMonacoManager } from './monacoManager'
@@ -1344,6 +1345,9 @@ function App() {
           )
         )
       ),
+      div({ class: `view view-documents${activeView.value === 'documents' ? '' : ' hidden'}` },
+        DocumentsPage()
+      ),
       div({ class: `view view-settings${activeView.value === 'settings' ? '' : ' hidden'}` },
         SettingsPage({
           themeMode,
@@ -1379,6 +1383,9 @@ function App() {
           oauthToken,
           serverHost: host
         })
+      ),
+      div({ class: `view view-documents${activeView.value === 'documents' ? '' : ' hidden'}` },
+        DocumentsPage()
       ),
       div({ class: `view view-settings${activeView.value === 'settings' ? '' : ' hidden'}` },
         SettingsPage({

@@ -25,6 +25,11 @@ type UserDraft = {
   password: State<string>
 }
 
+type OriginDraft = {
+  id: number
+  value: State<string>
+}
+
 export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
   const state = createState<ServersState>({ kind: 'loading' })
   const busyId = createState('')
@@ -45,6 +50,12 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
     password: createState('')
   })
   const users = createState<UserDraft[]>([seedUser()])
+  let nextOriginId = 1
+  const seedOrigin = (value = ''): OriginDraft => ({
+    id: nextOriginId++,
+    value: createState(value)
+  })
+  const corsAllowOrigins = createState<OriginDraft[]>([seedOrigin()])
   let loadSequence = 0
 
   const reload = async (preserveForm = true) => {
@@ -88,6 +99,25 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
     users.value = users.value.filter((user) => user.id !== id)
   }
 
+  const addOrigin = () => {
+    corsAllowOrigins.value = [...corsAllowOrigins.value, seedOrigin()]
+  }
+
+  const removeOrigin = (id: number) => {
+    if (corsAllowOrigins.value.length === 1) {
+      corsAllowOrigins.value = [seedOrigin()]
+      return
+    }
+    corsAllowOrigins.value = corsAllowOrigins.value.filter((origin) => origin.id !== id)
+  }
+
+  const collectCorsAllowOrigins = (): string[] =>
+    Array.from(new Set(
+      corsAllowOrigins.value
+        .map((origin) => origin.value.value.trim())
+        .filter((value) => value.length > 0)
+    ))
+
   const createServer = async (event: Event) => {
     event.preventDefault()
     if (createBusy.value) return
@@ -103,10 +133,12 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
         domainIds: selectedDomainIds.value,
         users: authMode.value === 'users'
           ? users.value.map((user) => ({ username: user.username.value.trim(), password: user.password.value }))
-          : []
+          : [],
+        corsAllowOrigins: collectCorsAllowOrigins()
       })
       name.value = ''
       users.value = [seedUser()]
+      corsAllowOrigins.value = [seedOrigin()]
       await reload()
     } catch (error: any) {
       createError.value = error?.message || String(error)
@@ -129,6 +161,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
     authMode.value = 'none'
     selectedDomainIds.value = []
     users.value = [seedUser()]
+    corsAllowOrigins.value = [seedOrigin()]
   }
 
   const startEdit = (server: ScriptDBServerSummary) => {
@@ -146,6 +179,12 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
       .map((endpoint) => domainIdByName.get(endpoint.domain))
       .filter((id): id is string => Boolean(id))
     users.value = [seedUser()]
+    const origins = Array.isArray(server.corsAllowOrigins)
+      ? server.corsAllowOrigins.filter(Boolean)
+      : []
+    corsAllowOrigins.value = origins.length > 0
+      ? origins.map((value) => seedOrigin(value))
+      : [seedOrigin()]
   }
 
   const cancelEdit = () => {
@@ -168,7 +207,8 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
         domainIds: selectedDomainIds.value,
         users: authMode.value === 'users'
           ? users.value.map((user) => ({ username: user.username.value.trim(), password: user.password.value }))
-          : []
+          : [],
+        corsAllowOrigins: collectCorsAllowOrigins()
       })
       editingId.value = ''
       resetForm()
@@ -253,6 +293,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
         div(span('CPU limit'), strong(formatLimit(server.resources.cpuM, 'm'))),
         div(span('Authentication'), strong(server.authMode === 'none' ? 'No authentication' : `${server.userCount} user${server.userCount === 1 ? '' : 's'}`))
       ),
+      renderCorsAllowSummary(server.corsAllowOrigins),
       div({ class: 'servers-endpoints' },
         ...(server.publicEndpoints.length === 0
           ? [
@@ -387,6 +428,33 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
                 strong('Anonymous access enabled'),
                 p('Anyone who can reach this server can connect without a username or password.')
               )
+          ),
+          div({ class: 'servers-cors-section' },
+            div({ class: 'servers-cors-header' },
+              div(
+                strong('CORS allow origins'),
+                p('Origins allowed to call this server\'s HTTP API from a browser. Empty list blocks all cross-origin requests.')
+              ),
+              button({ type: 'button', class: 'servers-secondary-btn', onclick: addOrigin }, PlusIcon(12), 'Add origin')
+            ),
+            reactive(corsAllowOrigins, (items) => div({ class: 'servers-cors-list' },
+              ...items.map((origin) =>
+                div({ class: 'servers-cors-row' },
+                  input({
+                    type: 'url',
+                    placeholder: 'https://example.com',
+                    autocomplete: 'off',
+                    ...bindValue(origin.value)
+                  }),
+                  button({
+                    type: 'button',
+                    class: 'servers-user-remove',
+                    title: 'Remove origin',
+                    onclick: () => removeOrigin(origin.id)
+                  }, TrashIcon(13))
+                )
+              )
+            ))
           ),
           reactive(createError, (message) => message ? p({ class: 'servers-form-error' }, message) : null),
           reactive(editError, (message) => message ? p({ class: 'servers-form-error' }, message) : null),
@@ -838,4 +906,27 @@ function renderDomainPicker(domains: ScriptDBServerDomain[], selectedIds: State<
 
 function smallHint(text: string) {
   return span({ class: 'servers-field-hint' }, text)
+}
+
+function renderCorsAllowSummary(origins: string[]) {
+  const list = Array.isArray(origins) ? origins.filter(Boolean) : []
+  if (list.length === 0) {
+    return div({ class: 'servers-card-cors empty' },
+      span({ class: 'servers-card-cors-label' }, 'CORS'),
+      span({ class: 'servers-card-cors-empty' }, 'All cross-origin requests blocked')
+    )
+  }
+  const visible = list.slice(0, 3)
+  const remaining = list.length - visible.length
+  return div({ class: 'servers-card-cors' },
+    span({ class: 'servers-card-cors-label' }, 'CORS allow'),
+    div({ class: 'servers-card-cors-origins' },
+      ...visible.map((origin) =>
+        span({ class: 'servers-card-cors-chip', title: origin }, origin)
+      ),
+      remaining > 0
+        ? span({ class: 'servers-card-cors-more', title: list.slice(3).join('\n') }, `+${remaining} more`)
+        : null
+    )
+  )
 }

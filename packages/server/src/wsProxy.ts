@@ -19,6 +19,7 @@ interface ProxyOptions {
   scriptdbPort: number;
   secure?: boolean;
   allowShellCommands?: boolean;
+  corsAllowOrigins?: string[];
   logger?: {
     debug?: (...args: any[]) => void;
     info?: (...args: any[]) => void;
@@ -45,10 +46,16 @@ export class WebSocketProxy {
   private options: ProxyOptions;
   private logger: any;
   private sessions: Map<WebSocket, ClientSession> = new Map();
+  private readonly corsAllowOrigins: Set<string>;
 
   constructor(options: ProxyOptions) {
     this.options = options;
     this.logger = options.logger || noopLogger;
+    this.corsAllowOrigins = new Set(
+      (options.corsAllowOrigins || [])
+        .map((origin) => String(origin || "").trim())
+        .filter((origin) => origin.length > 0)
+    );
   }
 
   /**
@@ -57,7 +64,21 @@ export class WebSocketProxy {
   start(): Promise<void> {
     return new Promise((resolve, reject) => {
       try {
-        this.wss = new WebSocketServer({ port: this.options.wsPort });
+        // verifyClient runs before the WS handshake completes. Returning false
+        // here sends a 403 (or specified code) instead of 101 Switching Protocols,
+        // so the client never sees an `open` event. This is the WS-equivalent
+        // of a CORS preflight rejection.
+        this.wss = new WebSocketServer({
+          port: this.options.wsPort,
+          verifyClient: (info, cb) => {
+            if (!this.shouldAllowOrigin(info.req)) {
+              this.logger.warn?.(`WebSocket connection rejected: origin "${info.req.headers.origin || ''}" not allowed`);
+              cb(false, 403, 'Origin not allowed');
+              return;
+            }
+            cb(true);
+          },
+        });
 
         this.wss.on('listening', () => {
           this.logger.info?.(`WebSocket proxy listening on port ${this.options.wsPort}`);
@@ -69,7 +90,14 @@ export class WebSocketProxy {
           reject(error);
         });
 
-        this.wss.on('connection', (ws) => {
+        this.wss.on('connection', (ws, req) => {
+          // Origin was already verified by verifyClient; this is a defensive
+          // re-check in case verifyClient is bypassed (e.g., future config change).
+          if (!this.shouldAllowOrigin(req)) {
+            this.logger.warn?.(`WebSocket connection rejected: origin "${req.headers.origin || ''}" not allowed`);
+            ws.close(1008, 'Origin not allowed');
+            return;
+          }
           this.handleConnection(ws);
         });
 
@@ -77,6 +105,24 @@ export class WebSocketProxy {
         reject(error);
       }
     });
+  }
+
+  /**
+   * Returns true if the request's Origin header is allowed.
+   * - Empty allowlist → deny any browser request (still allows non-browser
+   *   clients that don't send an Origin header, e.g. the Node TCP client).
+   * - Non-empty allowlist → allow only origins that match exactly.
+   */
+  private shouldAllowOrigin(req: import('http').IncomingMessage | undefined): boolean {
+    if (!req) return true;
+    const origin = req.headers.origin;
+    if (!origin) {
+      // Non-browser clients (Node TCP, curl --include) don't send Origin.
+      // WS proxy serves those regardless of the allowlist.
+      return true;
+    }
+    if (this.corsAllowOrigins.size === 0) return false;
+    return this.corsAllowOrigins.has(String(origin));
   }
 
   /**

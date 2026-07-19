@@ -20,6 +20,7 @@ export interface CreateScriptDBServerInput {
   authMode?: "none" | "users";
   users?: ScriptDBServerUser[];
   domains?: string[];
+  corsAllowOrigins?: string[];
 }
 
 export interface UpdateScriptDBServerInput {
@@ -29,6 +30,7 @@ export interface UpdateScriptDBServerInput {
   authMode?: "none" | "users";
   users?: ScriptDBServerUser[];
   domains?: string[];
+  corsAllowOrigins?: string[];
 }
 
 export interface ScriptDBServerPublicEndpoint {
@@ -49,6 +51,7 @@ export interface ScriptDBServerSummary {
   readyReplicas: number;
   replicas: number;
   createdAt: string;
+  corsAllowOrigins: string[];
   endpoints: {
     database: string;
     websocket: string;
@@ -205,6 +208,10 @@ export class ScriptDBServerManager {
     const authMode = input.authMode === "users" ? "users" : "none";
     const users = authMode === "users" ? this.validateUsers(input.users || []) : [];
     const domains = this.validateDomains(input.domains || []);
+    const corsAllowOrigins = this.validateCorsAllowOrigins([
+      ...this.defaultCorsOrigin(),
+      ...(input.corsAllowOrigins || []),
+    ]);
     const publicPrefix = this.publicPrefix(input.ownerName || userId);
 
     const resources = await this.listResources(namespace, owner);
@@ -232,6 +239,7 @@ export class ScriptDBServerManager {
       "scriptdb.io/user-count": String(users.length),
       "scriptdb.io/storage-size": storageSize,
       "scriptdb.io/domains": JSON.stringify(domains),
+      "scriptdb.io/cors-allow-origins": JSON.stringify(corsAllowOrigins),
       "scriptdb.io/public-prefix": publicPrefix,
       "scriptdb.io/memory-mi": String(memoryMi),
       "scriptdb.io/cpu-m": String(cpuM),
@@ -344,6 +352,7 @@ export class ScriptDBServerManager {
                       name: "SCRIPTDB_JWT_SECRET",
                       valueFrom: { secretKeyRef: { name: `${resourceName}-auth`, key: "SCRIPTDB_JWT_SECRET" } },
                     },
+                    { name: "SCRIPTDB_CORS_ALLOW_ORIGINS", value: corsAllowOrigins.join(",") },
                   ],
                   readinessProbe: {
                     tcpSocket: { port: "database" },
@@ -453,6 +462,14 @@ export class ScriptDBServerManager {
       nextDomains = this.validateDomains(patch.domains);
     }
 
+    let nextCorsAllowOrigins: string[] | null = null;
+    if (patch.corsAllowOrigins !== undefined) {
+      nextCorsAllowOrigins = this.validateCorsAllowOrigins([
+        ...this.defaultCorsOrigin(),
+        ...patch.corsAllowOrigins,
+      ]);
+    }
+
     const limits = this.limits();
     if (limits.perServerMemoryMi !== null && nextMemoryMi > limits.perServerMemoryMi) {
       throw new Error(`Memory exceeds the per-server limit of ${this.formatQuantity(limits.perServerMemoryMi)}Mib.`);
@@ -486,6 +503,9 @@ export class ScriptDBServerManager {
     if (nextDomains !== null) {
       annotationsUpdate["scriptdb.io/domains"] = JSON.stringify(nextDomains);
     }
+    if (nextCorsAllowOrigins !== null) {
+      annotationsUpdate["scriptdb.io/cors-allow-origins"] = JSON.stringify(nextCorsAllowOrigins);
+    }
 
     const statefulSetPatch = {
       metadata: { annotations: annotationsUpdate },
@@ -507,6 +527,9 @@ export class ScriptDBServerManager {
               },
               env: [
                 { name: "SCRIPTDB_AUTH_MODE", value: nextAuthMode },
+                ...(nextCorsAllowOrigins !== null
+                  ? [{ name: "SCRIPTDB_CORS_ALLOW_ORIGINS", value: nextCorsAllowOrigins.join(",") }]
+                  : []),
               ],
             }],
           },
@@ -672,12 +695,20 @@ export class ScriptDBServerManager {
     const replicas = status.replicas ?? spec.replicas ?? 0;
     const readyReplicas = status.readyReplicas ?? 0;
     const domains = this.parseDomains(metadata.annotations?.["scriptdb.io/domains"]);
+    // Merge the always-on default (auth public URL) at display time so the
+    // summary reflects what the manager will enforce on the next save.
+    // Servers created before this default existed still show it as allowed.
+    const corsAllowOrigins = this.validateCorsAllowOrigins([
+      ...this.defaultCorsOrigin(),
+      ...this.parseCorsAllowOrigins(metadata.annotations?.["scriptdb.io/cors-allow-origins"]),
+    ]);
     const publicPrefix = metadata.annotations?.["scriptdb.io/public-prefix"];
     return {
       id,
       name: metadata.annotations?.["scriptdb.io/display-name"] || id,
       image: spec.template?.spec?.containers?.[0]?.image || "",
       authMode: metadata.annotations?.["scriptdb.io/auth-mode"] === "users" ? "users" : "none",
+      corsAllowOrigins,
       userCount: Number.parseInt(metadata.annotations?.["scriptdb.io/user-count"] || "0", 10) || 0,
       storageSize: this.storageDisplayValue(
         metadata.annotations?.["scriptdb.io/storage-size"]
@@ -1030,6 +1061,45 @@ export class ScriptDBServerManager {
     if (!raw) return [];
     try {
       return this.validateDomains(JSON.parse(raw));
+    } catch {
+      return [];
+    }
+  }
+
+  private validateCorsAllowOrigins(rawOrigins: string[] | undefined): string[] {
+    if (!Array.isArray(rawOrigins)) return [];
+    const origins = [...new Set(rawOrigins.map((origin) => String(origin || "").trim()))]
+      .filter((origin) => origin.length > 0);
+    if (origins.length > 50) throw new Error("A server can allow at most 50 CORS origins.");
+    for (const origin of origins) {
+      if (!/^https?:\/\/[a-zA-Z0-9\-._~%!$&'()*+,;=:@/?#]+$/.test(origin)) {
+        throw new Error(`CORS origin ${origin || "<empty>"} is invalid. Use the form https://example.com.`);
+      }
+    }
+    return origins;
+  }
+
+  /**
+   * Origin that every server allows by default: the public URL of the
+   * management UI (apps/app), read from SCRIPTDB_AUTH_PUBLIC_URL. The
+   * dashboard always needs to call its database servers — without this
+   * default, users would have to type their own dashboard URL into every
+   * server's CORS allowlist. Returns [] if the env var is unset or malformed.
+   */
+  private defaultCorsOrigin(): string[] {
+    const raw = String(this.env.SCRIPTDB_AUTH_PUBLIC_URL || "").trim().replace(/\/$/, "");
+    if (!raw) return [];
+    try {
+      return this.validateCorsAllowOrigins([raw]);
+    } catch {
+      return [];
+    }
+  }
+
+  private parseCorsAllowOrigins(raw: string | undefined): string[] {
+    if (!raw) return [];
+    try {
+      return this.validateCorsAllowOrigins(JSON.parse(raw));
     } catch {
       return [];
     }

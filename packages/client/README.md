@@ -160,19 +160,62 @@ const client = new ScriptDBClient('scriptdb://localhost:9243/testdb', {
 
 try {
   await client.connect();
-  
+
   // Execute database commands
   const users = await client.execute('listUsers');
   console.log('Users:', users);
-  
+
   const result = await client.execute('createUser', { name: 'John', email: 'john@example.com' });
   console.log('Created user:', result);
-  
+
 } catch (error) {
   console.error('Error:', error.message);
 } finally {
   client.close();
 }
+```
+
+### Run Scripts
+
+```typescript
+// Execute TypeScript in a database's VM sandbox
+const result = await client.run(`
+  export const users = db.users.find({ active: true });
+  export const count = users.length;
+`, 'mydb');
+
+// result.namespace.users, result.namespace.count
+// result.logs: captured console output
+
+// Pass a function (the client strips the wrapper and ships just the body)
+await client.run(() => {
+  export const hello = 'world';
+}, 'mydb');
+```
+
+### Database Management
+
+```typescript
+const { databases } = await client.listDatabases();
+await client.createDatabase('mydb');
+await client.renameDatabase('old', 'new');
+await client.saveDatabase('mydb');           // flush to disk
+await client.updateDatabase('mydb', { /* metadata */ });
+await client.removeDatabase('mydb');
+```
+
+### Shell Commands
+
+```typescript
+// Run a shell command on the server (requires shell permission)
+const { stdout, stderr } = await client.executeShell('git status');
+```
+
+### Server Info
+
+```typescript
+const info = await client.getInfo();
+// build version, uptime, current user, etc.
 ```
 
 ### Secure Connection with TLS
@@ -194,6 +237,23 @@ const client = new ScriptDBClient('scriptdb://secure.example.com:443/production'
 });
 
 await client.connect();
+```
+
+### OAuth Token
+
+When the server is configured for OAuth (GitHub/Google), use the JWT issued by the OAuth flow instead of a username/password. The client forwards the token on every command.
+
+```typescript
+const client = new ScriptDBClient('scriptdb://db.example.com:9243/mydb', {
+  // Token obtained from ScriptDB's OAuth popup (8h TTL)
+  // Override is via the `username`/`password` fields below — see notes.
+});
+
+// The wire protocol expects credentials on the login frame. For OAuth
+// bearer use, prefer the browser client (`@scriptdb/browser-client`),
+// which has explicit `oauthToken` support. For a Node-only deployment,
+// pass the JWT as the password and have the server validate it via a
+// custom login handler, OR front the server with an OAuth proxy.
 ```
 
 ### Custom Logging
@@ -270,6 +330,44 @@ try {
 ```
 
 ## Advanced Features
+
+### APIs, Middleware, Plugins, Packages
+
+The server protocol supports these resource types (used by the GUI at `apps/app`). The Node client does not ship typed wrappers for them yet, but the wire protocol is accessible through `execute`:
+
+```typescript
+// List user-defined APIs
+const { apis } = await client.execute({ action: 'list-apis' });
+
+// Create / get / save / remove / run
+await client.execute({ action: 'create-api', data: { name: 'hello' } });
+const def = await client.execute({ action: 'get-api', data: { name: 'hello' } });
+await client.execute({ action: 'save-api', data: { name: 'hello', definition: { /* ... */ } } });
+const result = await client.execute({ action: 'run-api', data: { name: 'hello', input: {} } });
+await client.execute({ action: 'remove-api', data: { name: 'hello' } });
+
+// Middleware (same shape)
+await client.execute({ action: 'list-middleware' });
+await client.execute({ action: 'create-middleware', data: { name: 'logger' } });
+await client.execute({ action: 'get-middleware', data: { name: 'logger' } });
+await client.execute({ action: 'save-middleware', data: { name: 'logger', definition: { /* ... */ } } });
+await client.execute({ action: 'remove-middleware', data: { name: 'logger' } });
+
+// Plugins
+await client.execute({ action: 'list-plugins' });
+await client.execute({ action: 'create-plugin', data: { name: 'my-plugin' } });
+await client.execute({ action: 'rename-plugin', data: { oldName: 'my-plugin', newName: 'renamed' } });
+await client.execute({ action: 'get-plugin', data: { name: 'renamed' } });
+await client.execute({ action: 'save-plugin', data: { pluginName: 'renamed' } });
+await client.execute({ action: 'remove-plugin', data: { name: 'renamed' } });
+
+// Packages
+await client.execute({ action: 'list-packages' });
+await client.execute({ action: 'install-package', data: { packageName: 'lodash' } });
+await client.execute({ action: 'remove-package', data: { packageName: 'lodash' } });
+```
+
+For higher-level wrappers with full TypeScript types, use [`@scriptdb/browser-client`](../browser-client/README.md) which has `listApis`, `createApi`, etc. as named methods.
 
 ### Connection Pooling
 
@@ -397,6 +495,14 @@ The CLI reads configuration from `~/.scriptdb/config.json`:
 ```
 
 ## Changelog
+
+### 1.1.4
+
+**Added**
+- `executeShell` for running shell commands on the server
+- `saveDatabase`, `updateDatabase`, `getInfo` convenience methods
+- `run` accepts a function reference (wrapper stripped automatically)
+- Protocol support for `*-api`, `*-middleware`, `*-plugin`, `*-package` actions (use via `execute({ action, data })`)
 
 ### 1.1.2 (2025-01-16)
 

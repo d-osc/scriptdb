@@ -109,6 +109,9 @@ export async function handleScriptDBServerHttpRequest(params: {
           password: String(user?.password || ""),
         })) : [],
         domains: selectedDomains.map((entry) => entry.domain),
+        corsAllowOrigins: Array.isArray(body.corsAllowOrigins)
+          ? body.corsAllowOrigins.map((o: any) => String(o || "").trim()).filter(Boolean)
+          : [],
       });
       try {
         await cloudflare.ensureServerRouting(userId, selectedDomains, {
@@ -153,6 +156,9 @@ export async function handleScriptDBServerHttpRequest(params: {
           password: String(user?.password || ""),
         })) : undefined,
         domains: resolvedDomains?.map((entry) => entry.domain),
+        corsAllowOrigins: Array.isArray(body.corsAllowOrigins)
+          ? body.corsAllowOrigins.map((o: any) => String(o || "").trim()).filter(Boolean)
+          : undefined,
       });
 
       if (resolvedDomains !== null) {
