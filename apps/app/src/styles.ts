@@ -3340,7 +3340,7 @@ css.add({
   },
 
   '.home-list-item::before': {
-    content: '"â€º"',
+    content: '"\\203A"',
     position: 'absolute',
     left: 0,
     color: 'var(--accent)'
