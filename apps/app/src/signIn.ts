@@ -5,7 +5,7 @@ import { GitHubIcon } from './icons'
 import {
   discoverOAuthProviders,
   openOAuthPopup,
-  type OAuthProfile,
+  type OAuthPopupResult,
   type OAuthProvider,
   type OAuthProviders,
 } from './oauth'
@@ -13,7 +13,7 @@ import {
 export interface SignInModalProps {
   showModal: State<boolean>
   host: State<string>
-  onOAuthConnect: (provider: OAuthProvider, token: string, profile: OAuthProfile) => void | Promise<void>
+  onOAuthConnect: (provider: OAuthProvider, result: OAuthPopupResult) => void | Promise<void>
 }
 
 export function renderSignInModal({
@@ -51,7 +51,7 @@ export function renderSignInModal({
     error.value = ''
     try {
       const result = await openOAuthPopup(provider, available.authBaseUrl)
-      await onOAuthConnect(provider, result.token, result.profile)
+      await onOAuthConnect(provider, result)
     } catch (cause: any) {
       error.value = cause?.message || String(cause)
     } finally {

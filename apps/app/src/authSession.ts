@@ -1,6 +1,13 @@
 import type { OAuthProfile, OAuthProvider } from './oauth'
 
 const STORAGE_KEY = 'scriptdb-oauth-session'
+const PENDING_2FA_KEY = 'scriptdb-pending-2fa'
+
+export interface PendingTwoFactor {
+  pendingToken: string
+  provider: OAuthProvider
+  profile: OAuthProfile
+}
 
 export interface AuthSession {
   token: string
@@ -99,5 +106,63 @@ export function clearAuthSession(): void {
     sessionStorage.removeItem(STORAGE_KEY)
   } catch {
     // Storage can be unavailable in restricted browser contexts.
+  }
+}
+
+const pendingPayload = (token: string): Record<string, unknown> | null => {
+  try {
+    const encoded = token.split('.')[1]
+    if (!encoded) return null
+    const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+    return JSON.parse(atob(padded)) as Record<string, unknown>
+  } catch {
+    return null
+  }
+}
+
+export function savePendingTwoFactor(pending: PendingTwoFactor): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.setItem(PENDING_2FA_KEY, JSON.stringify(pending))
+  } catch {
+    // ignore write failures (private mode etc.)
+  }
+}
+
+export function loadPendingTwoFactor(): PendingTwoFactor | null {
+  if (typeof sessionStorage === 'undefined') return null
+  try {
+    const raw = sessionStorage.getItem(PENDING_2FA_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PendingTwoFactor>
+    if (
+      typeof parsed.pendingToken !== 'string' ||
+      !parsed.pendingToken ||
+      (parsed.provider !== 'github' && parsed.provider !== 'google') ||
+      !parsed.profile
+    ) {
+      clearPendingTwoFactor()
+      return null
+    }
+    const payload = pendingPayload(parsed.pendingToken)
+    const expiresAt = typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+    if (!expiresAt || expiresAt <= Date.now()) {
+      clearPendingTwoFactor()
+      return null
+    }
+    return parsed as PendingTwoFactor
+  } catch {
+    clearPendingTwoFactor()
+    return null
+  }
+}
+
+export function clearPendingTwoFactor(): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.removeItem(PENDING_2FA_KEY)
+  } catch {
+    // ignore
   }
 }

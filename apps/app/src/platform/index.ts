@@ -37,7 +37,7 @@ export function createApiRouter(): ServerRouter {
 
   const dispatch = async (
     ctx: ServerRouteContext,
-    method: "handleOAuth" | "handleCloudflare" | "handleServerManager"
+    method: "handleOAuth" | "handleCloudflare" | "handleServerManager" | "handleTwoFactor"
   ) => {
     const platform = await loadPlatform();
     await platform.dispatch(ctx, method);
@@ -53,6 +53,15 @@ export function createApiRouter(): ServerRouter {
   router.all("/api/me/cloudflare/platform-default", (ctx: ServerRouteContext) => dispatch(ctx, "handleCloudflare"));
   router.all("/api/me/cloudflare/tunnels/rotate-secret", (ctx: ServerRouteContext) => dispatch(ctx, "handleCloudflare"));
   router.all("/api/me/cloudflare/accounts/:id", (ctx: ServerRouteContext) => dispatch(ctx, "handleCloudflare"));
+
+  // Two-factor authentication routes
+  router.all("/api/me/2fa/status", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
+  router.all("/api/me/2fa/setup", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
+  router.all("/api/me/2fa/enable", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
+  router.all("/api/me/2fa/disable", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
+  router.all("/api/me/2fa/verify", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
+  router.all("/api/me/2fa/verify-backup", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
+  router.all("/api/me/2fa/backup-codes/regenerate", (ctx: ServerRouteContext) => dispatch(ctx, "handleTwoFactor"));
 
   // Server manager routes
   router.all("/api/me/servers", (ctx: ServerRouteContext) => dispatch(ctx, "handleServerManager"));

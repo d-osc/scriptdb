@@ -12,8 +12,16 @@ import {
   type SavedConnection,
   type ConnectionScheme
 } from './savedConnections'
-import type { OAuthProfile, OAuthProvider } from './oauth'
-import { clearAuthSession, loadAuthSession, saveAuthSession } from './authSession'
+import type { OAuthPopupResult, OAuthProfile, OAuthProvider } from './oauth'
+import {
+  clearAuthSession,
+  loadAuthSession,
+  saveAuthSession,
+  loadPendingTwoFactor,
+  savePendingTwoFactor,
+  clearPendingTwoFactor,
+  type PendingTwoFactor
+} from './authSession'
 
 // Import components
 import { renderConnectionModal } from './connection'
@@ -39,6 +47,7 @@ import { ServicePage } from './components/ServicePage'
 import { MiddlewarePage } from './components/MiddlewarePage'
 import { SettingsPage } from './components/SettingsPage'
 import { ServersPage } from './components/ServersPage'
+import { TwoFactorVerifyView } from './components/TwoFactorVerifyView'
 import { createDialogCallbacks, openDialog } from './dialog'
 import { createMonacoManager } from './monacoManager'
 import { createDatabaseController, createTabController } from './workspaceControllers'
@@ -85,6 +94,7 @@ import {
 
 function App() {
   const restoredAuthSession = loadAuthSession()
+  const restoredPendingTwoFactor = loadPendingTwoFactor()
 
   // Connection Config States
   const uri = createState('scriptdb://localhost:9243/')
@@ -107,6 +117,7 @@ function App() {
   const authenticated = createState(Boolean(restoredAuthSession))
   const authDisplayName = createState(restoredAuthSession?.displayName || '')
   const connected = createState(false)
+  const pendingTwoFactor = createState<PendingTwoFactor | null>(restoredPendingTwoFactor)
   const showModal = createState(false)
   const showSignInModal = createState(!restoredAuthSession)
   const signInModalVisible = computed(
@@ -333,6 +344,17 @@ function App() {
 
   const completeOAuthSignIn = (
     provider: OAuthProvider,
+    result: OAuthPopupResult
+  ) => {
+    if (result.kind === 'pending-2fa') {
+      handlePendingTwoFactor(provider, result.pendingToken, result.profile)
+      return
+    }
+    finalizeOAuthSession(provider, result.token, result.profile)
+  }
+
+  const finalizeOAuthSession = (
+    provider: OAuthProvider,
     token: string,
     profile: OAuthProfile
   ) => {
@@ -348,6 +370,31 @@ function App() {
     host.value = accountConnections[0]?.host || 'localhost:9243'
     showSignInModal.value = false
     output.value = `Signed in with ${provider === 'github' ? 'GitHub' : 'Google'}. Choose a server to connect.`
+  }
+
+  const handlePendingTwoFactor = (
+    provider: OAuthProvider,
+    pendingToken: string,
+    profile: OAuthProfile
+  ) => {
+    const pending: PendingTwoFactor = { pendingToken, provider, profile }
+    savePendingTwoFactor(pending)
+    pendingTwoFactor.value = pending
+    showSignInModal.value = false
+  }
+
+  const handleTwoFactorVerified = (token: string) => {
+    const pending = pendingTwoFactor.value
+    if (!pending) return
+    clearPendingTwoFactor()
+    pendingTwoFactor.value = null
+    finalizeOAuthSession(pending.provider, token, pending.profile)
+  }
+
+  const handleCancelTwoFactor = () => {
+    clearPendingTwoFactor()
+    pendingTwoFactor.value = null
+    showSignInModal.value = true
   }
 
   // ===== SAVED CONNECTION FUNCTIONS =====
@@ -490,10 +537,12 @@ function App() {
   const signOut = async () => {
     if (connected.value) await disconnect()
     clearAuthSession()
+    clearPendingTwoFactor()
     oauthToken.value = ''
     authAccountId.value = ''
     authDisplayName.value = ''
     authenticated.value = false
+    pendingTwoFactor.value = null
     savedConnections.value = []
     host.value = 'localhost:9243'
     activeView.value = 'home'
@@ -978,6 +1027,18 @@ function App() {
 
   // ===== MAIN APP RENDER =====
   return div({ class: 'app' },
+    reactive(pendingTwoFactor, (pending) => pending
+      ? TwoFactorVerifyView({
+          serverHost: host,
+          pendingToken: pending.pendingToken,
+          provider: pending.provider,
+          profile: pending.profile,
+          onVerified: handleTwoFactorVerified,
+          onCancel: handleCancelTwoFactor
+        })
+      : null
+    ),
+
     // Connection Modal
     renderConnectionModal({
       showModal,

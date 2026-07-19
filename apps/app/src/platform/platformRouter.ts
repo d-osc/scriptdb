@@ -3,12 +3,14 @@ import * as path from "node:path";
 import type * as http from "node:http";
 import type { ServerRouteContext } from "@elitjs/server";
 import {
+  configureTotpManagerLoader,
   createOAuthServerConfig,
   handleOAuthHttpRequest,
   type OAuthServerConfig,
 } from "./oauthAuth";
 import { handleCloudflareHttpRequest } from "./cloudflareHttp";
 import { handleScriptDBServerHttpRequest } from "./scriptdbServerHttp";
+import { handleTotpHttpRequest, totpManagerFor } from "./totpHttp";
 
 // The dev server bundles this module into a transient .elit-config-*.mjs at
 // the app root, so import.meta.url points at the bundle, not the source.
@@ -41,7 +43,18 @@ const oauthConfig: OAuthServerConfig = createOAuthServerConfig({
   secure: process.env.SCRIPTDB_SECURE === "true",
 });
 
-type Method = "handleOAuth" | "handleCloudflare" | "handleServerManager";
+// Wire up TOTP lookup so the OAuth callback can short-circuit and issue a
+// pending-2fa token when the user has two-factor enabled. The lazy loader
+// avoids a circular import between oauthAuth.ts and totpHttp.ts.
+configureTotpManagerLoader(() => {
+  try {
+    return totpManagerFor(oauthConfig);
+  } catch {
+    return null;
+  }
+});
+
+type Method = "handleOAuth" | "handleCloudflare" | "handleServerManager" | "handleTwoFactor";
 
 export async function dispatch(ctx: ServerRouteContext, method: Method): Promise<void> {
   // ctx.body is what @elitjs/server already parsed from the request stream.
@@ -57,7 +70,11 @@ export async function dispatch(ctx: ServerRouteContext, method: Method): Promise
     await handleOAuthHttpRequest(params);
   } else if (method === "handleCloudflare") {
     await handleCloudflareHttpRequest(params);
+  } else if (method === "handleTwoFactor") {
+    await handleTotpHttpRequest(params);
   } else {
     await handleScriptDBServerHttpRequest(params);
   }
 }
+
+export { totpManagerFor };

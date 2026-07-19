@@ -35,9 +35,13 @@
     "@elitjs/wss": "^4.0.1",
     "@scriptdb/browser-client": "workspace:*",
     "@scriptdb/client": "workspace:*",
+    "dijkstrajs": "^1.0.1",
     "events": "^3.3.0",
     "jsonwebtoken": "^9.0.3",
-    "monaco-editor": "^0.52.0"
+    "monaco-editor": "^0.52.0",
+    "otpauth": "^9.4.0",
+    "pngjs": "^5.0.0",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@elitjs/build": "^4.0.1",
@@ -45,6 +49,7 @@
     "@types/bun": "latest",
     "@types/jsonwebtoken": "^9.0.0",
     "@types/node": "^20.0.0",
+    "@types/qrcode": "^1.5.5",
     "bun": "latest",
     "typescript": "^5.3.3"
   }

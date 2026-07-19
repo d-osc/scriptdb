@@ -1,12 +1,13 @@
-import { a, aside, button, div, form, h1, h2, input, label, p, span, strong } from '@elitjs/el'
+import { a, aside, button, div, form, h1, h2, img, input, label, p, span, strong } from '@elitjs/el'
 import { bindValue, createState, reactive } from '@elitjs/state'
 import type { State, VNode } from '@elitjs/core'
-import { CloudIcon, InfoIcon, MoonIcon, SettingsIcon, SunIcon } from '../icons'
+import { CloudIcon, InfoIcon, KeyIcon, LockIcon, MoonIcon, SettingsIcon, ShieldIcon, SunIcon } from '../icons'
 import {
   cloudflareApi,
   type CloudflareAccountSummary,
   type PlatformCloudflareStatus
 } from '../cloudflare'
+import { twoFactorApi } from '../twoFactor'
 
 export interface SettingsPageProps {
   themeMode: State<'dark' | 'light'>
@@ -15,11 +16,19 @@ export interface SettingsPageProps {
   onToggleTheme: () => void
 }
 
-type SettingsSection = 'appearance' | 'cloudflare' | 'about'
+type SettingsSection = 'appearance' | 'cloudflare' | 'security' | 'about'
 type CloudflareState =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'ready'; accounts: CloudflareAccountSummary[]; platformDefault: PlatformCloudflareStatus | null }
+  | { kind: 'error'; message: string }
+
+type SecurityState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'disabled' }
+  | { kind: 'enabled'; enabledAt?: string }
+  | { kind: 'setup'; secret: string; qrDataUrl: string; setupToken: string }
   | { kind: 'error'; message: string }
 
 const shortId = (value: string) => value.length > 12 ? `${value.slice(0, 8)}…` : value
@@ -49,6 +58,14 @@ export function SettingsPage({
   const editingTunnelId = createState('')
   const editingTunnelSecret = createState('')
 
+  const securityState = createState<SecurityState>({ kind: 'idle' })
+  const securityBusy = createState(false)
+  const securityError = createState('')
+  const enableCode = createState('')
+  const disableCode = createState('')
+  const regenerateCode = createState('')
+  const backupCodes = createState<string[] | null>(null)
+
   const reloadCloudflare = async () => {
     cloudflareState.value = { kind: 'loading' }
     cloudflareError.value = ''
@@ -67,6 +84,113 @@ export function SettingsPage({
     activeSection.value = section
     if (section === 'cloudflare' && cloudflareState.value.kind === 'idle') {
       void reloadCloudflare()
+    }
+    if (section === 'security' && securityState.value.kind === 'idle') {
+      void reloadSecurity()
+    }
+  }
+
+  const reloadSecurity = async () => {
+    securityState.value = { kind: 'loading' }
+    securityError.value = ''
+    try {
+      const status = await twoFactorApi.status(serverHost.value, oauthToken.value)
+      securityState.value = status.enabled
+        ? { kind: 'enabled', enabledAt: status.enabledAt }
+        : { kind: 'disabled' }
+    } catch (error: any) {
+      securityState.value = { kind: 'error', message: error?.message || String(error) }
+    }
+  }
+
+  const startEnableFlow = async () => {
+    if (securityBusy.value) return
+    securityBusy.value = true
+    securityError.value = ''
+    try {
+      const setup = await twoFactorApi.setup(serverHost.value, oauthToken.value)
+      securityState.value = {
+        kind: 'setup',
+        secret: setup.secret,
+        qrDataUrl: setup.qrDataUrl,
+        setupToken: setup.setupToken
+      }
+    } catch (error: any) {
+      securityError.value = error?.message || String(error)
+    } finally {
+      securityBusy.value = false
+    }
+  }
+
+  const confirmEnable = async () => {
+    const current = securityState.value
+    if (securityBusy.value || current.kind !== 'setup') return
+    const code = enableCode.value.trim()
+    if (code.length !== 6) {
+      securityError.value = 'Enter the 6-digit code from your authenticator app.'
+      return
+    }
+    securityBusy.value = true
+    securityError.value = ''
+    try {
+      const result = await twoFactorApi.enable(serverHost.value, current.setupToken, code)
+      backupCodes.value = result.backupCodes
+      enableCode.value = ''
+      securityState.value = { kind: 'enabled', enabledAt: result.enabledAt }
+    } catch (error: any) {
+      securityError.value = error?.message || String(error)
+    } finally {
+      securityBusy.value = false
+    }
+  }
+
+  const cancelSetup = () => {
+    enableCode.value = ''
+    securityError.value = ''
+    securityState.value = { kind: 'disabled' }
+  }
+
+  const dismissBackupCodes = () => {
+    backupCodes.value = null
+  }
+
+  const regenerateBackupCodes = async () => {
+    if (securityBusy.value) return
+    const code = regenerateCode.value.trim()
+    if (code.length !== 6) {
+      securityError.value = 'Enter your current 6-digit authenticator code to regenerate backup codes.'
+      return
+    }
+    securityBusy.value = true
+    securityError.value = ''
+    try {
+      const result = await twoFactorApi.regenerateBackupCodes(serverHost.value, oauthToken.value, code)
+      backupCodes.value = result.backupCodes
+      regenerateCode.value = ''
+    } catch (error: any) {
+      securityError.value = error?.message || String(error)
+    } finally {
+      securityBusy.value = false
+    }
+  }
+
+  const disableTwoFactor = async () => {
+    if (securityBusy.value) return
+    const code = disableCode.value.trim()
+    if (code.length !== 6) {
+      securityError.value = 'Enter your current 6-digit authenticator code to disable 2FA.'
+      return
+    }
+    securityBusy.value = true
+    securityError.value = ''
+    try {
+      await twoFactorApi.disable(serverHost.value, oauthToken.value, code)
+      disableCode.value = ''
+      securityState.value = { kind: 'disabled' }
+    } catch (error: any) {
+      securityError.value = error?.message || String(error)
+    } finally {
+      securityBusy.value = false
     }
   }
 
@@ -335,6 +459,208 @@ export function SettingsPage({
     })
   )
 
+  const renderBackupCodesModal = () => reactive(backupCodes, (codes) => codes
+    ? div({ class: 'two-factor-backup-modal' },
+        div({ class: 'two-factor-backup-card' },
+          div({ class: 'two-factor-backup-header' },
+            span({ class: 'two-factor-backup-icon' }, KeyIcon(18)),
+            h2({ class: 'two-factor-backup-title' }, 'Save your backup codes')
+          ),
+          p({ class: 'two-factor-backup-subtitle' },
+            'These one-time codes let you sign in if you lose access to your authenticator. Store them somewhere safe — they won’t be shown again.'
+          ),
+          div({ class: 'two-factor-backup-grid' },
+            ...codes.map((code, idx) => div({ class: 'two-factor-backup-code' },
+              span({ class: 'two-factor-backup-code-index' }, `${idx + 1}.`),
+              span({ class: 'two-factor-backup-code-value' }, code)
+            ))
+          ),
+          button({
+            class: 'two-factor-primary-btn',
+            type: 'button',
+            onclick: dismissBackupCodes
+          }, 'I’ve saved them')
+        )
+      )
+    : null
+  )
+
+  const renderSecurity = () => div({ class: 'settings-panel settings-security-panel' },
+    panelHeader(ShieldIcon(20), 'Security', 'Add a second factor to your sign-in with TOTP authenticator apps.'),
+    reactive(securityState, (state) => {
+      if (state.kind === 'idle' || state.kind === 'loading') {
+        return div({ class: 'settings-cf-loading' }, span({ class: 'settings-cf-spinner' }), 'Loading two-factor status…')
+      }
+      if (state.kind === 'error') {
+        return div({ class: 'settings-cf-error-card' },
+          p(state.message),
+          button({ class: 'settings-cf-secondary-btn', onclick: () => { void reloadSecurity() } }, 'Try again')
+        )
+      }
+      if (state.kind === 'setup') {
+        return div({ class: 'settings-security-section' },
+          div({ class: 'two-factor-setup-layout' },
+            div({ class: 'two-factor-qr-column' },
+              div({ class: 'two-factor-qr-wrap' },
+                img({ src: state.qrDataUrl, alt: 'TOTP enrollment QR', class: 'two-factor-qr' })
+              ),
+              p({ class: 'two-factor-qr-hint' }, 'Scan with Google Authenticator, Authy, or 1Password.')
+            ),
+            div({ class: 'two-factor-manual-column' },
+              h2({ class: 'two-factor-manual-title' }, 'Manual entry'),
+              p({ class: 'two-factor-manual-hint' }, 'If your app cannot scan the QR, enter this secret:'),
+              div({ class: 'two-factor-secret-row' },
+                codeText(state.secret),
+                button({
+                  class: 'settings-cf-secondary-btn',
+                  type: 'button',
+                  onclick: () => {
+                    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                      void navigator.clipboard.writeText(state.secret)
+                    }
+                  }
+                }, 'Copy')
+              )
+            )
+          ),
+          div({ class: 'two-factor-verify-row' },
+            label({ class: 'settings-cf-field' },
+              span('Enter the 6-digit code shown in your authenticator'),
+              input({
+                type: 'text',
+                class: 'two-factor-code-input',
+                inputMode: 'numeric',
+                autocomplete: 'one-time-code',
+                maxlength: 6,
+                pattern: '[0-9]{6}',
+                placeholder: '000000',
+                value: enableCode.value,
+                oninput: (event: Event) => {
+                  const target = event.target as HTMLInputElement
+                  enableCode.value = target.value.replace(/[^0-9]/g, '').slice(0, 6)
+                  target.value = enableCode.value
+                }
+              })
+            ),
+            div({ class: 'two-factor-action-row' },
+              reactive(securityBusy, (busy) =>
+                button({
+                  class: 'two-factor-primary-btn',
+                  type: 'button',
+                  disabled: busy,
+                  onclick: () => { void confirmEnable() }
+                }, busy ? 'Enabling…' : 'Enable 2FA')
+              ),
+              button({
+                class: 'settings-cf-secondary-btn',
+                type: 'button',
+                disabled: securityBusy.value,
+                onclick: cancelSetup
+              }, 'Cancel')
+            )
+          ),
+          reactive(securityError, (message) => message ? p({ class: 'settings-cf-form-error' }, message) : null)
+        )
+      }
+      if (state.kind === 'disabled') {
+        return div({ class: 'settings-security-section' },
+          div({ class: 'two-factor-status-card' },
+            div({ class: 'two-factor-status-icon disabled' }, LockIcon(28)),
+            div({ class: 'two-factor-status-text' },
+              div({ class: 'two-factor-status-title' }, 'Two-factor authentication is off'),
+              p({ class: 'two-factor-status-hint' },
+                'When enabled, you’ll need a 6-digit code from an authenticator app every time you sign in.'
+              )
+            ),
+            span({ class: 'two-factor-status-badge off' }, 'Off')
+          ),
+          reactive(securityError, (message) => message ? p({ class: 'settings-cf-form-error' }, message) : null),
+          reactive(securityBusy, (busy) =>
+            button({
+              class: 'two-factor-primary-btn',
+              type: 'button',
+              disabled: busy,
+              onclick: () => { void startEnableFlow() }
+            }, busy ? 'Preparing…' : 'Enable 2FA')
+          )
+        )
+      }
+      return div({ class: 'settings-security-section' },
+        div({ class: 'two-factor-status-card' },
+          div({ class: 'two-factor-status-icon enabled' }, ShieldIcon(28)),
+          div({ class: 'two-factor-status-text' },
+            div({ class: 'two-factor-status-title' }, 'Two-factor authentication is on'),
+            p({ class: 'two-factor-status-hint' },
+              state.enabledAt
+                ? `Enabled ${new Date(state.enabledAt).toLocaleString()}`
+                : 'Your account requires a TOTP code at sign-in.'
+            ),
+            div({ class: 'two-factor-regen-row' },
+              input({
+                type: 'text',
+                class: 'two-factor-code-input',
+                inputMode: 'numeric',
+                autocomplete: 'one-time-code',
+                maxlength: 6,
+                pattern: '[0-9]{6}',
+                placeholder: 'Current code',
+                value: regenerateCode.value,
+                oninput: (event: Event) => {
+                  const target = event.target as HTMLInputElement
+                  regenerateCode.value = target.value.replace(/[^0-9]/g, '').slice(0, 6)
+                  target.value = regenerateCode.value
+                }
+              }),
+              reactive(securityBusy, (busy) =>
+                button({
+                  class: 'settings-cf-secondary-btn',
+                  type: 'button',
+                  disabled: busy,
+                  onclick: () => { void regenerateBackupCodes() }
+                }, busy ? 'Working…' : 'Regenerate backup codes')
+              )
+            )
+          ),
+          span({ class: 'two-factor-status-badge on' }, 'On')
+        ),
+        div({ class: 'two-factor-disable-block' },
+          h2({ class: 'two-factor-manual-title' }, 'Disable 2FA'),
+          p({ class: 'two-factor-manual-hint' }, 'Enter your current 6-digit code to turn off two-factor authentication.'),
+          div({ class: 'two-factor-verify-row' },
+            label({ class: 'settings-cf-field' },
+              span('Current TOTP code'),
+              input({
+                type: 'text',
+                class: 'two-factor-code-input',
+                inputMode: 'numeric',
+                autocomplete: 'one-time-code',
+                maxlength: 6,
+                pattern: '[0-9]{6}',
+                placeholder: '000000',
+                value: disableCode.value,
+                oninput: (event: Event) => {
+                  const target = event.target as HTMLInputElement
+                  disableCode.value = target.value.replace(/[^0-9]/g, '').slice(0, 6)
+                  target.value = disableCode.value
+                }
+              })
+            ),
+            reactive(securityBusy, (busy) =>
+              button({
+                class: 'settings-cf-danger-btn',
+                type: 'button',
+                disabled: busy,
+                onclick: () => { void disableTwoFactor() }
+              }, 'Disable 2FA')
+            )
+          ),
+          reactive(securityError, (message) => message ? p({ class: 'settings-cf-form-error' }, message) : null)
+        )
+      )
+    }),
+    renderBackupCodesModal()
+  )
+
   return div({ class: 'page page-settings' },
     div({ class: 'settings-layout' },
       aside({ class: 'settings-sidebar' },
@@ -345,6 +671,7 @@ export function SettingsPage({
         div({ class: 'settings-nav', role: 'navigation', 'aria-label': 'Settings sections' },
           menuItem('appearance', 'Appearance', 'Theme and display', SettingsIcon(18)),
           menuItem('cloudflare', 'Cloudflare', 'Accounts and tunnels', CloudIcon(18)),
+          menuItem('security', 'Security', 'Two-factor authentication', ShieldIcon(18)),
           menuItem('about', 'About', 'Version information', InfoIcon(18))
         )
       ),
@@ -352,6 +679,7 @@ export function SettingsPage({
       div({ class: 'settings-content' },
         reactive(activeSection, (section) => {
           if (section === 'cloudflare') return renderCloudflare()
+          if (section === 'security') return renderSecurity()
           if (section === 'appearance') {
             return div({ class: 'settings-panel' },
               panelHeader(SettingsIcon(20), 'Appearance', 'Choose how ScriptDB looks on this device.'),

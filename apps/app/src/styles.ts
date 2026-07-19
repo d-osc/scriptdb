@@ -5766,6 +5766,466 @@ css.add({
   },
 
 
+  // ===== Two-Factor Authentication =====
+  '.two-factor-overlay': {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1200,
+    padding: '24px'
+  },
+
+  '.two-factor-card': {
+    backgroundColor: 'var(--bg-panel)',
+    borderRadius: '12px',
+    border: '1px solid var(--border-subtle)',
+    boxShadow: 'var(--shadow-modal)',
+    padding: '32px',
+    width: '100%',
+    maxWidth: '420px'
+  },
+
+  '.two-factor-icon': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '48px',
+    height: '48px',
+    borderRadius: '12px',
+    backgroundColor: 'color-mix(in srgb, #4f93ff 18%, transparent)',
+    color: '#4f93ff',
+    marginBottom: '16px'
+  },
+
+  '.two-factor-title': {
+    fontSize: '22px',
+    fontWeight: 650,
+    margin: 0,
+    marginBottom: '8px'
+  },
+
+  '.two-factor-subtitle': {
+    margin: 0,
+    marginBottom: '24px',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.65))',
+    fontSize: '14px',
+    lineHeight: 1.5
+  },
+
+  '.two-factor-account': {
+    color: 'var(--text, #fff)',
+    fontWeight: 600
+  },
+
+  '.two-factor-form': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '16px'
+  },
+
+  '.two-factor-field': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px'
+  },
+
+  '.two-factor-label': {
+    fontSize: '12px',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.65))',
+    textTransform: 'uppercase',
+    letterSpacing: '0.04em',
+    fontWeight: 600
+  },
+
+  '.two-factor-code-input': {
+    width: '100%',
+    padding: '12px 14px',
+    borderRadius: '8px',
+    border: '1px solid var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel-inset)',
+    color: 'var(--text, #fff)',
+    fontSize: '22px',
+    letterSpacing: '0.45em',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    textAlign: 'center',
+    outline: 'none'
+  },
+
+  '.two-factor-code-input:focus': {
+    borderColor: '#4f93ff',
+    boxShadow: '0 0 0 3px color-mix(in srgb, #4f93ff 25%, transparent)'
+  },
+
+  '.two-factor-backup-input': {
+    width: '100%',
+    padding: '12px 14px',
+    borderRadius: '8px',
+    border: '1px solid var(--border-subtle)',
+    backgroundColor: 'var(--bg-panel-inset)',
+    color: 'var(--text, #fff)',
+    fontSize: '16px',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    textAlign: 'center',
+    letterSpacing: '0.16em',
+    outline: 'none'
+  },
+
+  '.two-factor-backup-input:focus': {
+    borderColor: '#4f93ff',
+    boxShadow: '0 0 0 3px color-mix(in srgb, #4f93ff 25%, transparent)'
+  },
+
+  '.two-factor-error': {
+    margin: 0,
+    padding: '10px 12px',
+    borderRadius: '8px',
+    backgroundColor: 'color-mix(in srgb, #ff5d5d 14%, transparent)',
+    color: '#ff8a8a',
+    fontSize: '13px',
+    border: '1px solid color-mix(in srgb, #ff5d5d 30%, transparent)'
+  },
+
+  '.two-factor-primary-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    width: '100%',
+    padding: '12px 16px',
+    borderRadius: '8px',
+    border: 'none',
+    backgroundColor: '#4f93ff',
+    color: '#fff',
+    fontSize: '14px',
+    fontWeight: 600,
+    cursor: 'pointer'
+  },
+
+  '.two-factor-primary-btn:hover:not(:disabled)': {
+    backgroundColor: '#3d82ee'
+  },
+
+  '.two-factor-primary-btn:disabled': {
+    opacity: 0.55,
+    cursor: 'not-allowed'
+  },
+
+  '.two-factor-footer': {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    marginTop: '20px',
+    fontSize: '13px'
+  },
+
+  '.two-factor-link-btn': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '6px 10px',
+    background: 'none',
+    border: 'none',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.7))',
+    fontSize: '13px',
+    cursor: 'pointer',
+    borderRadius: '6px'
+  },
+
+  '.two-factor-link-btn:hover:not(:disabled)': {
+    color: 'var(--text, #fff)',
+    backgroundColor: 'var(--bg-hover, #2a2a2a)'
+  },
+
+  '.two-factor-link-btn:disabled': {
+    opacity: 0.5,
+    cursor: 'not-allowed'
+  },
+
+  '.two-factor-footer-divider': {
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.4))'
+  },
+
+  // Settings: Security panel
+  '.settings-security-panel': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '20px'
+  },
+
+  '.settings-security-section': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '20px'
+  },
+
+  '.two-factor-status-card': {
+    display: 'flex',
+    gap: '18px',
+    padding: '20px',
+    borderRadius: '12px',
+    backgroundColor: 'var(--bg-panel-inset, #2a2a2a)',
+    border: '1px solid var(--border-subtle)',
+    alignItems: 'flex-start'
+  },
+
+  '.two-factor-status-icon': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '44px',
+    height: '44px',
+    borderRadius: '10px',
+    flexShrink: 0
+  },
+
+  '.two-factor-status-icon.enabled': {
+    backgroundColor: 'color-mix(in srgb, #16853f 22%, transparent)',
+    color: '#41d67a'
+  },
+
+  '.two-factor-status-icon.disabled': {
+    backgroundColor: 'color-mix(in srgb, rgba(255, 255, 255, 0.12) 22%, transparent)',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.6))'
+  },
+
+  '.two-factor-status-text': {
+    flex: 1,
+    minWidth: 0
+  },
+
+  '.two-factor-status-title': {
+    fontSize: '15px',
+    fontWeight: 650,
+    margin: 0,
+    marginBottom: '4px'
+  },
+
+  '.two-factor-status-hint': {
+    margin: 0,
+    fontSize: '13px',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.6))',
+    lineHeight: 1.5
+  },
+
+  '.two-factor-status-badge': {
+    display: 'inline-flex',
+    alignItems: 'center',
+    padding: '4px 10px',
+    borderRadius: '999px',
+    fontSize: '11px',
+    fontWeight: 700,
+    letterSpacing: '0.04em',
+    textTransform: 'uppercase',
+    flexShrink: 0
+  },
+
+  '.two-factor-status-badge.on': {
+    backgroundColor: 'color-mix(in srgb, #16853f 22%, transparent)',
+    color: '#41d67a'
+  },
+
+  '.two-factor-status-badge.off': {
+    backgroundColor: 'color-mix(in srgb, rgba(255, 255, 255, 0.12) 22%, transparent)',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.7))'
+  },
+
+  '.two-factor-regen-row': {
+    display: 'flex',
+    gap: '10px',
+    marginTop: '14px',
+    alignItems: 'center',
+    flexWrap: 'wrap'
+  },
+
+  '.two-factor-regen-row .two-factor-code-input': {
+    width: '160px',
+    fontSize: '16px',
+    padding: '8px 10px',
+    letterSpacing: '0.25em'
+  },
+
+  '.two-factor-setup-layout': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)',
+    gap: '24px',
+    alignItems: 'start'
+  },
+
+  '.two-factor-qr-column': {
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: '10px'
+  },
+
+  '.two-factor-qr-wrap': {
+    padding: '12px',
+    backgroundColor: '#fff',
+    borderRadius: '12px',
+    display: 'inline-flex'
+  },
+
+  '.two-factor-qr': {
+    display: 'block',
+    width: '200px',
+    height: '200px'
+  },
+
+  '.two-factor-qr-hint': {
+    margin: 0,
+    fontSize: '12px',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.6))',
+    textAlign: 'center',
+    maxWidth: '240px'
+  },
+
+  '.two-factor-manual-column': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px'
+  },
+
+  '.two-factor-manual-title': {
+    fontSize: '14px',
+    fontWeight: 650,
+    margin: 0
+  },
+
+  '.two-factor-manual-hint': {
+    margin: 0,
+    fontSize: '13px',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.65))',
+    lineHeight: 1.5
+  },
+
+  '.two-factor-secret-row': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap'
+  },
+
+  '.two-factor-secret-row .settings-cf-code': {
+    fontSize: '13px',
+    padding: '6px 10px',
+    wordBreak: 'break-all'
+  },
+
+  '.two-factor-verify-row': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px'
+  },
+
+  '.two-factor-verify-row .two-factor-code-input': {
+    fontSize: '18px',
+    letterSpacing: '0.3em'
+  },
+
+  '.two-factor-action-row': {
+    display: 'flex',
+    gap: '10px',
+    flexWrap: 'wrap'
+  },
+
+  '.two-factor-disable-block': {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '12px',
+    padding: '20px',
+    borderRadius: '12px',
+    backgroundColor: 'color-mix(in srgb, #ff5d5d 6%, transparent)',
+    border: '1px solid color-mix(in srgb, #ff5d5d 22%, transparent)'
+  },
+
+  // Backup codes modal
+  '.two-factor-backup-modal': {
+    position: 'fixed',
+    inset: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.78)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1300,
+    padding: '24px'
+  },
+
+  '.two-factor-backup-card': {
+    backgroundColor: 'var(--bg-panel)',
+    borderRadius: '12px',
+    border: '1px solid var(--border-subtle)',
+    boxShadow: 'var(--shadow-modal)',
+    padding: '28px',
+    width: '100%',
+    maxWidth: '440px'
+  },
+
+  '.two-factor-backup-header': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    marginBottom: '12px'
+  },
+
+  '.two-factor-backup-icon': {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '36px',
+    height: '36px',
+    borderRadius: '8px',
+    backgroundColor: 'color-mix(in srgb, #d7a84b 20%, transparent)',
+    color: '#d7a84b'
+  },
+
+  '.two-factor-backup-title': {
+    margin: 0,
+    fontSize: '18px',
+    fontWeight: 650
+  },
+
+  '.two-factor-backup-subtitle': {
+    margin: 0,
+    marginBottom: '18px',
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.7))',
+    fontSize: '13px',
+    lineHeight: 1.5
+  },
+
+  '.two-factor-backup-grid': {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    gap: '8px',
+    marginBottom: '20px'
+  },
+
+  '.two-factor-backup-code': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '10px 12px',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-panel-inset, #2a2a2a)',
+    border: '1px solid var(--border-subtle)',
+    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+    fontSize: '14px'
+  },
+
+  '.two-factor-backup-code-index': {
+    color: 'var(--text-muted, rgba(255, 255, 255, 0.5))',
+    fontSize: '12px'
+  },
+
+  '.two-factor-backup-code-value': {
+    color: 'var(--text, #fff)',
+    letterSpacing: '0.08em'
+  },
+
 })
 
 css.mediaMaxWidth('760px', {

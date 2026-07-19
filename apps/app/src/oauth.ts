@@ -15,6 +15,10 @@ export interface OAuthProviders {
   authRequired: boolean
 }
 
+export type OAuthPopupResult =
+  | { kind: 'complete'; token: string; profile: OAuthProfile }
+  | { kind: 'pending-2fa'; pendingToken: string; profile: OAuthProfile }
+
 const normalizeHost = (value: string) => value.trim().replace(/^\w+:\/\//, '').replace(/\/$/, '')
 
 export function deriveServiceBaseUrl(serverHost: string, prefix: string, portOffset: number): string {
@@ -77,7 +81,7 @@ export async function discoverOAuthProviders(serverHost: string): Promise<OAuthP
 export function openOAuthPopup(
   provider: OAuthProvider,
   authBaseUrl: string
-): Promise<{ token: string; profile: OAuthProfile }> {
+): Promise<OAuthPopupResult> {
   return new Promise((resolve, reject) => {
     const returnOrigin = window.location.origin === 'null' ? 'null' : window.location.origin
     const startUrl = `${authBaseUrl}/_scriptdb/auth/${provider}/start?return_origin=${encodeURIComponent(returnOrigin)}`
@@ -93,29 +97,43 @@ export function openOAuthPopup(
       window.clearInterval(closedTimer)
       window.clearTimeout(timeout)
     }
-    const finish = (error?: Error, result?: { token: string; profile: OAuthProfile }) => {
+    const finish = (error?: Error, result?: OAuthPopupResult) => {
       if (settled) return
       settled = true
       cleanup()
       if (error) reject(error)
       else if (result) resolve(result)
     }
+    const profile = (data: any): OAuthProfile => ({
+      username: String(data?.profile?.username || ''),
+      email: String(data?.profile?.email || ''),
+      name: String(data?.profile?.name || ''),
+      avatarUrl: String(data?.profile?.avatarUrl || ''),
+    })
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== expectedOrigin || event.source !== popup) return
       const data = event.data
       if (!data || data.type !== 'scriptdb-oauth') return
-      if (!data.ok || !data.token) {
+      if (!data.ok) {
+        finish(new Error(data.error || `${provider} sign-in failed`))
+        return
+      }
+      if (data.requiresTwoFactor && data.pendingToken) {
+        finish(undefined, {
+          kind: 'pending-2fa',
+          pendingToken: String(data.pendingToken),
+          profile: profile(data),
+        })
+        return
+      }
+      if (!data.token) {
         finish(new Error(data.error || `${provider} sign-in failed`))
         return
       }
       finish(undefined, {
+        kind: 'complete',
         token: String(data.token),
-        profile: {
-          username: String(data.profile?.username || ''),
-          email: String(data.profile?.email || ''),
-          name: String(data.profile?.name || ''),
-          avatarUrl: String(data.profile?.avatarUrl || ''),
-        }
+        profile: profile(data),
       })
     }
     window.addEventListener('message', onMessage)

@@ -1,6 +1,4 @@
 import {
-  createCipheriv,
-  createDecipheriv,
   createHash,
   randomBytes,
   randomUUID,
@@ -9,6 +7,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawn } from "node:child_process";
+import { createSecretCipher, atomicWriteFileSync } from "./crypto";
 
 const getHomeDir = (): string => os.homedir();
 
@@ -85,14 +84,14 @@ export interface CloudflareManagerOptions {
 }
 
 export class CloudflareManager {
-  private readonly key: Buffer;
+  private readonly cipher: ReturnType<typeof createSecretCipher>;
   private readonly storagePath: string;
   private readonly env: NodeJS.ProcessEnv;
 
   constructor(options: CloudflareManagerOptions) {
-    this.key = createHash("sha256")
-      .update(options.encryptionSecret || "scriptdb-cloudflare-development-secret", "utf8")
-      .digest();
+    this.cipher = createSecretCipher(
+      options.encryptionSecret || "scriptdb-cloudflare-development-secret"
+    );
     this.storagePath = options.storagePath
       || path.join(getHomeDir(), ".scriptdb", "cloudflare-accounts.json");
     this.env = options.env || process.env;
@@ -884,21 +883,11 @@ export class CloudflareManager {
   }
 
   private encrypt(value: string): string {
-    const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", this.key, iv);
-    const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-    return [iv, encrypted, cipher.getAuthTag()].map((part) => part.toString("base64")).join(":");
+    return this.cipher.encrypt(value);
   }
 
   private decrypt(value: string): string {
-    const [ivRaw, encryptedRaw, tagRaw] = value.split(":");
-    if (!ivRaw || !encryptedRaw || !tagRaw) throw new Error("Stored Cloudflare secret is malformed.");
-    const decipher = createDecipheriv("aes-256-gcm", this.key, Buffer.from(ivRaw, "base64"));
-    decipher.setAuthTag(Buffer.from(tagRaw, "base64"));
-    return Buffer.concat([
-      decipher.update(Buffer.from(encryptedRaw, "base64")),
-      decipher.final(),
-    ]).toString("utf8");
+    return this.cipher.decrypt(value);
   }
 
   private readStore(): CloudflareStore {
@@ -918,9 +907,6 @@ export class CloudflareManager {
   private setAccounts(userId: string, accounts: StoredCloudflareAccount[]): void {
     const store = this.readStore();
     store.users[userId] = accounts;
-    fs.mkdirSync(path.dirname(this.storagePath), { recursive: true });
-    const temporary = `${this.storagePath}.${process.pid}.tmp`;
-    fs.writeFileSync(temporary, `${JSON.stringify(store, null, 2)}\n`, { mode: 0o600 });
-    fs.renameSync(temporary, this.storagePath);
+    atomicWriteFileSync(this.storagePath, `${JSON.stringify(store, null, 2)}\n`);
   }
 }

@@ -501,3 +501,54 @@ export function LogoutIcon(size = 18): VNode {
     svgLine({ x1: '21', y1: '12', x2: '9', y2: '12' })
   )
 }
+
+export function ShieldIcon(size = 18): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgPath({ d: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z' })
+  )
+}
+
+export function KeyIcon(size = 16): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgCircle({ cx: '7.5', cy: '15.5', r: '5.5' }),
+    svgPath({ d: 'm21 2-9.6 9.6' }),
+    svgPath({ d: 'm15.5 7.5 3 3L22 7l-3-3' })
+  )
+}
+
+export function LockIcon(size = 16): VNode {
+  return svgSvg(
+    {
+      width: size,
+      height: size,
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round'
+    },
+    svgRect({ x: '3', y: '11', width: '18', height: '11', rx: '2', ry: '2' }),
+    svgPath({ d: 'M7 11V7a5 5 0 0 1 10 0v4' })
+  )
+}

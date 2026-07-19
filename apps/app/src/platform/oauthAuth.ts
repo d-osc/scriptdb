@@ -12,6 +12,17 @@ import type * as jwtTypes from "jsonwebtoken";
 const jwtRequire = createRequire(import.meta.url);
 const jwt = jwtRequire("jsonwebtoken") as typeof jwtTypes;
 
+// Two-factor helper is required lazily to avoid an import cycle:
+// totpHttp imports verifyOAuthAccessToken from this module.
+type TotpManagerLike = { isEnabled(userId: string): boolean; signPendingToken(identity: {
+  provider: string; sub: string; username: string; email: string; name: string; avatarUrl: string;
+}): string };
+let totpManagerLoader: (() => TotpManagerLike | null) | null = null;
+
+export function configureTotpManagerLoader(loader: (() => TotpManagerLike | null) | null): void {
+  totpManagerLoader = loader;
+}
+
 export type OAuthProvider = "github" | "google";
 
 type ProviderCredentials = {
@@ -396,6 +407,38 @@ export async function handleOAuthHttpRequest(params: {
     if (!identityAllowed(config, identity)) {
       throw new Error("This account is not included in SCRIPTDB_AUTH_ALLOWLIST");
     }
+
+    const userId = `${identity.provider}:${identity.subject}`;
+    const totpManager = totpManagerLoader ? totpManagerLoader() : null;
+    const twoFactorRequired = totpManager?.isEnabled(userId) === true;
+
+    const profile = {
+      username: identity.username,
+      email: identity.email,
+      name: identity.name,
+      avatarUrl: identity.avatarUrl,
+    };
+
+    if (twoFactorRequired && totpManager) {
+      const pendingToken = totpManager.signPendingToken({
+        provider: identity.provider,
+        sub: identity.subject,
+        username: identity.username,
+        email: identity.email,
+        name: identity.name,
+        avatarUrl: identity.avatarUrl,
+      });
+      sendHtml(res, 200, popupHtml(pending.returnOrigin, {
+        type: "scriptdb-oauth",
+        ok: true,
+        provider,
+        requiresTwoFactor: true,
+        pendingToken,
+        profile,
+      }));
+      return true;
+    }
+
     const token = jwt.sign({
       authType: "oauth",
       provider: identity.provider,
@@ -414,12 +457,7 @@ export async function handleOAuthHttpRequest(params: {
       ok: true,
       provider,
       token,
-      profile: {
-        username: identity.username,
-        email: identity.email,
-        name: identity.name,
-        avatarUrl: identity.avatarUrl,
-      },
+      profile,
     }));
   } catch (error: any) {
     sendHtml(res, 403, popupHtml(pending.returnOrigin, {
