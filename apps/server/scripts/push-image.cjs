@@ -29,19 +29,18 @@
  *
  * Example:
  *   HARBOR_HOST=host.docker.internal:18080 \
- *   HARBOR_USER=admin \
  *   HARBOR_PASS=<admin-password> \
  *   bun run push:image
  */
 
-const { execSync, spawnSync } = require('child_process')
+const { spawnSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-const STATE = process.argv[2] // "base" | "app"
-if (STATE !== 'base' && STATE !== 'app') {
-  console.error('Usage: node push-image.cjs <base|app>')
+const STATE = process.argv[2] // "engine" | "base" | "app"
+if (STATE !== 'engine' && STATE !== 'base' && STATE !== 'app') {
+  console.error('Usage: node push-image.cjs <engine|base|app>')
   process.exit(1)
 }
 
@@ -50,11 +49,10 @@ const HARBOR_USER = process.env.HARBOR_USER || 'admin'
 const HARBOR_PASS = process.env.HARBOR_PASS
 const HARBOR_PROJECT = process.env.HARBOR_PROJECT || 'scriptdb'
 
-if (!HARBOR_HOST || !HARBOR_USER || !HARBOR_PASS) {
-  console.error('Missing required env vars: HARBOR_HOST, HARBOR_USER, HARBOR_PASS')
+if (!HARBOR_PASS) {
+  console.error('Missing required env var: HARBOR_PASS')
   console.error('Example:')
   console.error('  HARBOR_HOST=host.docker.internal:18080 \\')
-  console.error('  HARBOR_USER=admin \\')
   console.error('  HARBOR_PASS=<admin-password> \\')
   console.error('  bun run push:image:app')
   process.exit(1)
@@ -63,8 +61,13 @@ if (!HARBOR_HOST || !HARBOR_USER || !HARBOR_PASS) {
 const insecureDefault = /localhost|127\.0\.0\.1|host\.docker\.internal/.test(HARBOR_HOST)
 const insecure = process.env.HARBOR_INSECURE === 'true' || (process.env.HARBOR_INSECURE === undefined && insecureDefault)
 
-const localTag = STATE === 'base' ? 'scriptdb-base:latest' : 'scriptdb:latest'
-const remoteRef = `${HARBOR_HOST}/${HARBOR_PROJECT}/${STATE === 'base' ? 'scriptdb-base' : 'scriptdb'}:latest`
+const imageMap = {
+  engine: { tag: 'scriptdb-engine:latest', name: 'scriptdb-engine' },
+  base:   { tag: 'scriptdb-base:latest',   name: 'scriptdb-base' },
+  app:    { tag: 'scriptdb:latest',        name: 'scriptdb' },
+}
+const { tag: localTag, name: imageName } = imageMap[STATE]
+const remoteRef = `${HARBOR_HOST}/${HARBOR_PROJECT}/${imageName}:latest`
 
 function run(cmd, args, opts = {}) {
   // No shell — spawn docker.exe directly. On Windows, shell:true routes through
@@ -81,7 +84,7 @@ function run(cmd, args, opts = {}) {
 
 // Save the local image to a tar (crane reads tars).
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scriptdb-push-'))
-const tar = path.join(tmp, STATE === 'base' ? 'scriptdb-base.tar' : 'scriptdb.tar')
+const tar = path.join(tmp, `${imageName}.tar`)
 
 console.log(`Saving ${localTag} → ${tar}`)
 run('docker', ['save', '-o', tar, localTag])
@@ -98,7 +101,7 @@ const pushCmd = [
   '--entrypoint', 'sh',
   '-v', mount,
   // Pass credentials via env vars so special chars ($, !, etc.) don't need
-  // shell escaping. Crane reads BASIC_AUTH=user:pass.
+  // shell escaping. BASIC_AUTH=user:pass; split with sh parameter expansion.
   '-e', `BASIC_AUTH=${HARBOR_USER}:${HARBOR_PASS}`,
   'gcr.io/go-containerregistry/crane:debug',
   '-c',

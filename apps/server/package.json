@@ -13,12 +13,15 @@
     "bundle": "bun build src/index.mjs --outdir dist --target bun --format esm",
     "build:binary": "node scripts/build-all.cjs",
     "build:binary:docker": "docker build -t scriptdb-server-builder -f Dockerfile ../.. && node scripts/build-docker.cjs",
+    "build:image:engine": "docker build -t scriptdb-engine:latest -f Dockerfile.engine ../..",
     "build:image:base": "docker build -t scriptdb-base:latest -f Dockerfile.base ../..",
     "build:image:app": "docker build -f Dockerfile ../.. -t scriptdb:latest",
-    "build:image": "bun run build:image:base && bun run build:image:app",
+    "build:image": "bun run build:image:engine && bun run build:image:base && bun run build:image:app",
+    "push:image:engine": "node scripts/push-image.cjs engine",
     "push:image:base": "node scripts/push-image.cjs base",
     "push:image:app": "node scripts/push-image.cjs app",
-    "push:image": "bun run push:image:base && bun run push:image:app",
+    "push:image": "bun run push:image:engine && bun run push:image:base && bun run push:image:app",
+    "release:image:engine": "bun run build:image:engine && bun run push:image:engine",
     "release:image:base": "bun run build:image:base && bun run push:image:base",
     "release:image:app": "bun run build:image:app && bun run push:image:app",
     "release:image": "bun run build:image && bun run push:image",
@@ -31,7 +34,6 @@
     "build:linux-arm64-musl": "bun run bundle && bun build dist/index.js --compile --target-bun-linux-arm64-musl --outfile dist/scriptdb-linux-arm64-musl --icon assets/icon.png"
   },
   "dependencies": {
-    "@scriptdb/cli": "workspace:*",
     "@scriptdb/server": "workspace:*",
     "@scriptdb/client": "workspace:*"
   },
