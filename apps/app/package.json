@@ -1,0 +1,51 @@
+{
+  "name": "@scriptdb/app",
+  "version": "1.1.4",
+  "description": "ScriptDB Application (GUI + OAuth + Cloudflare + Server management)",
+  "author": "ScriptDB",
+  "scripts": {
+    "dev": "elit dev",
+    "build": "tsc && elit build",
+    "build:web": "elit build",
+    "preview": "elit preview",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {
+    "@elitjs/chokidar": "^4.0.1",
+    "@elitjs/config": "^4.0.1",
+    "@elitjs/core": "^4.0.1",
+    "@elitjs/database": "^4.0.1",
+    "@elitjs/devtools": "^4.0.1",
+    "@elitjs/dom": "^4.0.1",
+    "@elitjs/el": "^4.0.1",
+    "@elitjs/fs": "^4.0.1",
+    "@elitjs/http": "^4.0.1",
+    "@elitjs/https": "^4.0.1",
+    "@elitjs/mime-types": "^4.0.1",
+    "@elitjs/path": "^4.0.1",
+    "@elitjs/render-context": "^4.0.1-beta",
+    "@elitjs/router": "^4.0.1",
+    "@elitjs/runtime": "^4.0.1",
+    "@elitjs/server": "^4.0.1",
+    "@elitjs/smtp-server": "^4.0.1",
+    "@elitjs/state": "^4.0.1",
+    "@elitjs/style": "^4.0.1",
+    "@elitjs/workspace-package": "^4.0.1",
+    "@elitjs/ws": "^4.0.1",
+    "@elitjs/wss": "^4.0.1",
+    "@scriptdb/browser-client": "workspace:*",
+    "@scriptdb/client": "workspace:*",
+    "events": "^3.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "monaco-editor": "^0.52.0"
+  },
+  "devDependencies": {
+    "@elitjs/build": "^4.0.1",
+    "@elitjs/cli": "^4.0.1",
+    "@types/bun": "latest",
+    "@types/jsonwebtoken": "^9.0.0",
+    "@types/node": "^20.0.0",
+    "bun": "latest",
+    "typescript": "^5.3.3"
+  }
+}

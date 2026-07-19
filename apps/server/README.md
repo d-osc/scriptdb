@@ -47,7 +47,7 @@ Default ports:
 - `9243` ScriptDB protocol
 - `9244` browser WebSocket proxy
 - `9245` user-defined HTTP APIs
-- `9247` standalone OAuth login redirect HTTP API
+- `3000` standalone GUI + OAuth + Cloudflare + Server management HTTP API (`apps/app`)
 
 Cluster, Harbor, ingress-nginx, and Cloudflare configuration now lives under
 `../../infra`.

@@ -149,13 +149,13 @@ export class WebSocketProxy {
       
       console.log('Login validation:', { clientSecure, serverSecure, username: username || '(empty)', usesOAuth });
       
-      // Validate client secure mode matches server config.
-      // Only reject when the server requires auth but the client is anonymous.
-      // A client with credentials connecting to a non-secure server is allowed
-      // (credentials are simply ignored by the ScriptDB server).
-      if (!usesOAuth && serverSecure && clientSecure === false) {
-        const errorMsg = 'Server is in secure mode (secure: true). Please uncheck "Anonymous Connection" and provide credentials.';
-        this.logger.warn?.('Secure mode mismatch: server requires auth but client is anonymous');
+      // Secure servers (authMode=users) require configured username/password.
+      // OAuth tokens are stripped — they cannot bypass the user list.
+      const effectiveOAuth = serverSecure ? undefined : (usesOAuth ? oauthToken : undefined);
+
+      if (serverSecure && (!username || !password)) {
+        const errorMsg = 'This server requires username and password authentication.';
+        this.logger.warn?.('Secure server: missing username/password (OAuth ignored)');
         throw new Error(errorMsg);
       }
 
@@ -168,15 +168,15 @@ export class WebSocketProxy {
         // Without credentials (anonymous)
         uri = `scriptdb://${this.options.scriptdbHost}:${this.options.scriptdbPort}`;
       }
-      
+
       this.logger.info?.('Creating ScriptDB client with URI:', uri.replace(/:[^:@]+@/, ':****@'));
-      
+
       const client = new ScriptDBClient(uri, {
         secure: false, // Always use plain TCP (secure option controls authentication, not transport)
         logger: this.logger,
         requestTimeout: 0, // Disable timeout - let browser handle it
         retries: 0, // No retries in proxy
-        oauthToken: usesOAuth ? oauthToken : undefined,
+        oauthToken: effectiveOAuth,
       });
 
       // Connect and authenticate

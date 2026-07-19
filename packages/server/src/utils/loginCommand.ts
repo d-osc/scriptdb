@@ -65,7 +65,9 @@ export async function handleLoginCommand(params: {
     secure,
   });
 
-  if (oauthToken) {
+  // Secure mode (authMode=users) enforces the configured user list.
+  // OAuth tokens are not accepted — only username/password entries can log in.
+  if (oauthToken && !secure) {
     try {
       const identity = jwt.verify(oauthToken, getEffectiveSecret(), {
         issuer: "scriptdb-oauth",
