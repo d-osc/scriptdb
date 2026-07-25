@@ -536,6 +536,7 @@ css.add({
     alignItems: 'center',
     gap: '0.75rem',
     // flex: 1
+    height: '30px'
   },
 
   '.header-left h1': {
