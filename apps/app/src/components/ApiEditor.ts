@@ -75,13 +75,23 @@ const serverHttpOrigin = (uri: string): string => {
   try { return new URL(s).origin } catch { return '' }
 }
 
-// Origin for the API HTTP server, which runs on dbPort + 2 (db port N, WS proxy on
-// N+1, API HTTP server on N+2). Matches the default in packages/server/src/index.ts.
+// Origin for the API HTTP server.
+// - Cloudflare-tunneled connection (the common deployed case): the API HTTP
+//   server is exposed on a SEPARATE tunnel whose subdomain swaps the `dbws`
+//   (WebSocket proxy) label for `api`, e.g. `*-dbws-scriptdb.ndkit.com` ->
+//   `*-api-scriptdb.ndkit.com`. Rewrite the host instead of the port, otherwise
+//   the Run request hits the WS tunnel host and fails with "Failed to fetch".
+// - Direct/local connection: the API HTTP server runs on dbPort + 2 (db port N,
+//   WS proxy on N+1, API HTTP server on N+2). Matches packages/server/src/index.ts.
 const apiHttpOrigin = (uri: string): string => {
   const origin = serverHttpOrigin(uri)
   if (!origin) return ''
   try {
     const u = new URL(origin)
+    if (u.hostname.includes('dbws')) {
+      u.hostname = u.hostname.replace('dbws', 'api')
+      return u.origin
+    }
     const port = parseInt(u.port, 10)
     if (Number.isFinite(port) && port > 0) u.port = String(port + 2)
     return u.origin
