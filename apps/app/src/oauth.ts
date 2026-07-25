@@ -111,7 +111,7 @@ export function openOAuthPopup(
       avatarUrl: String(data?.profile?.avatarUrl || ''),
     })
     const onMessage = (event: MessageEvent) => {
-      if (event.origin !== expectedOrigin || event.source !== popup) return
+      if (event.origin !== expectedOrigin) return // relaxed: popup ref unreliable after cross-origin nav (COOP)
       const data = event.data
       if (!data || data.type !== 'scriptdb-oauth') return
       if (!data.ok) {

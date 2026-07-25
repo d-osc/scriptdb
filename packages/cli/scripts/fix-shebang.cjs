@@ -10,7 +10,7 @@ const result = [];
 
 let shebangFound = false;
 for (const line of lines) {
-  if (line.startsWith('#!/usr/bin/env node')) {
+  if (line.startsWith('#!/usr/bin/env bun')) {
     if (!shebangFound) {
       result.push(line);
       shebangFound = true;

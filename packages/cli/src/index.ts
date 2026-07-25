@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 
 import { server } from '../../server/src/index'
 import { execSync } from 'child_process'

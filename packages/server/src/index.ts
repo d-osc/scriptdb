@@ -290,6 +290,10 @@ export async function server(): Promise<void> {
     scriptDBServer = new Protocal({
       host: config.host,
       port: config.port,
+      // Pass the resolved secure flag so AUTH_MODE=none actually disables auth on
+      // the TCP engine. Without this, Protocal falls back to resolveSecure()'s
+      // default of `true`, forcing secure mode even for anonymous servers.
+      secure: config.secure !== undefined ? config.secure : false,
       users: config.users,
       vm: vm,
       storage: storage,

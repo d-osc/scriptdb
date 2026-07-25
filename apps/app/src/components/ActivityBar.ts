@@ -33,7 +33,7 @@ export function ActivityBar({
           onclick: () => onSelectView('home'),
           title: 'Home'
         }, HomeIcon(20)),
-        reactive(authenticated, (isAuthenticated) => isAuthenticated ? button({
+        reactive(authenticated, (isAuthenticated) => (isAuthenticated && !connected) ? button({
           class: active === 'servers' ? 'activity-item active' : 'activity-item',
           onclick: () => onSelectView('servers'),
           title: 'Database Servers'

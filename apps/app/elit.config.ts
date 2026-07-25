@@ -29,7 +29,7 @@ if (typeof loadEnvFile === 'function') {
 export default defineConfig({
   dev: {
      port: 3000,
-    host: 'localhost',
+    host: process.env.SCRIPTDB_HOST || '0.0.0.0',
     open: false,
     logging: true,
     clients: [{
@@ -77,5 +77,17 @@ export default defineConfig({
         to: 'assets/icon.svg'
       }
     ]
-  }]
+  }],
+  preview: {
+    port: 3000,
+    host: process.env.SCRIPTDB_HOST || '0.0.0.0',
+    open: false,
+    logging: true,
+    clients: [{
+      root: '.',
+      basePath: '',
+      ssr: () => client
+    }],
+    api: createApiRouter()
+  },
 });

@@ -53,7 +53,7 @@
     "@scriptdb/cli": "workspace:*",
     "@scriptdb/client": "workspace:*",
     "@scriptdb/server": "workspace:*",
-    "elit": "^3.4.2",
+    "@elitjs/core": "^4.0.3",
     "jsonwebtoken": "^9.0.3",
     "simple-git": "^3.30.0"
   }

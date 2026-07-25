@@ -12,7 +12,7 @@ export default defineConfig({
   external: ['@scriptdb/*', 'bun', 'ws'],
   esbuildOptions(options) {
     options.banner = {
-      js: '#!/usr/bin/env node',
+      js: '#!/usr/bin/env bun',
     }
   },
   onSuccess: 'node scripts/copy-workers.cjs && node scripts/fix-shebang.cjs',

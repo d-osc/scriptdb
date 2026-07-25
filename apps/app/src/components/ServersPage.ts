@@ -62,6 +62,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
     const requestSequence = ++loadSequence
     const token = oauthToken.value
     if (!token) {
+      console.log('[reload] NO TOKEN -> stays loading (login did not deliver a token)')
       state.value = { kind: 'loading' }
       return
     }
@@ -69,6 +70,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
     try {
       const data = await serversApi.list(serverHost.value, token)
       if (requestSequence !== loadSequence || token !== oauthToken.value) return
+      console.log('[reload] list OK -> ready')
       state.value = { kind: 'ready', data }
       selectedDomainIds.value = selectedDomainIds.value.filter((id) =>
         data.domains.some((domain) => domain.id === id && !domain.isDefault)
@@ -83,6 +85,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
       if (!preserveForm || !cpuM.value) cpuM.value = String(data.defaults.cpuM)
     } catch (error: any) {
       if (requestSequence !== loadSequence || token !== oauthToken.value) return
+      console.log('[reload] list ERROR:', error?.message || String(error))
       state.value = { kind: 'error', message: error?.message || String(error) }
     }
   }
@@ -359,7 +362,6 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
                 value: name.value,
                 placeholder: 'production-db',
                 required: true,
-                pattern: '[a-z0-9][a-z0-9-]*',
                 maxlength: 45,
                 autocomplete: 'off',
                 readonly: Boolean(editId),
@@ -483,6 +485,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
                               requestedCpu
                             )
                         : ''
+                      console.log('[create-btn] busy:', busy, '| blocked:', JSON.stringify(blocked), '| kind:', current.kind)
                       return div({ class: 'servers-create-submit' },
                         blocked ? p({ class: 'servers-quota-blocked' }, blocked) : null,
                         div({ class: 'servers-create-actions' },
@@ -497,7 +500,7 @@ export function ServersPage({ oauthToken, serverHost }: ServersPageProps) {
                           button({
                             class: 'servers-primary-btn',
                             type: 'submit',
-                            disabled: busy || Boolean(blocked) || current.kind !== 'ready'
+                            disabled: busy || Boolean(blocked)
                           },
                             ServerIcon(15),
                             busy

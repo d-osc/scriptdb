@@ -98,7 +98,7 @@ function App() {
   const restoredPendingTwoFactor = loadPendingTwoFactor()
 
   // Connection Config States
-  const uri = createState('scriptdb://localhost:9243/')
+  const uri = createState('scriptdb+wss://5f94ff0d-n-devs-dbws-scriptdb.ndkit.com/')
   const username = createState(restoredAuthSession?.username || '')
   const password = createState('')
   const anonymous = createState(true)
@@ -368,7 +368,7 @@ function App() {
     authenticated.value = true
     const accountConnections = loadSavedConnections(session.accountId)
     savedConnections.value = accountConnections
-    host.value = accountConnections[0]?.host || 'localhost:9243'
+    host.value = accountConnections[0]?.host || '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com'
     showSignInModal.value = false
     output.value = `Signed in with ${provider === 'github' ? 'GitHub' : 'Google'}. Choose a server to connect.`
   }
@@ -399,22 +399,22 @@ function App() {
   }
 
   // ===== SAVED CONNECTION FUNCTIONS =====
-  const host = createState(savedConnections.value[0]?.host || 'localhost:9243')
+  const host = createState(savedConnections.value[0]?.host || '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com')
 
   const resetFormFields = () => {
-    uri.value = 'scriptdb://localhost:9243/'
+    uri.value = 'scriptdb+wss://5f94ff0d-n-devs-dbws-scriptdb.ndkit.com/'
     username.value = ''
     password.value = ''
     anonymous.value = true
     connectionName.value = ''
     editingConnectionId.value = null
-    host.value = 'localhost:9243'
+    host.value = '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com'
     scheme.value = 'scriptdb'
   }
 
   const populateFormFromConnection = (conn: SavedConnection) => {
     connectionName.value = conn.name
-    host.value = conn.host || 'localhost:9243'
+    host.value = conn.host || '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com'
     username.value = conn.username
     password.value = conn.password
     anonymous.value = conn.anonymous
@@ -464,7 +464,7 @@ function App() {
       const conn: SavedConnection = {
         id: id || generateConnectionId(),
         name: trimmedName,
-        host: host.value || 'localhost:9243',
+        host: host.value || '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com',
         username: anonymous.value ? '' : username.value,
         password: anonymous.value ? '' : password.value,
         anonymous: anonymous.value,
@@ -545,7 +545,7 @@ function App() {
     authenticated.value = false
     pendingTwoFactor.value = null
     savedConnections.value = []
-    host.value = 'localhost:9243'
+    host.value = '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com'
     activeView.value = 'home'
     showModal.value = false
     showSignInModal.value = true
