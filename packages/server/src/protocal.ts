@@ -1079,7 +1079,16 @@ export class Protocal {
     if (username === null) throw new Error("Invalid token payload");
 
     const userRecord = this.users.find((user) => user.username === username);
-    if (!userRecord && !(username === "" && !this.secure)) {
+    // loginCommand issues tokens to OAuth users (role: "oauth") and to anonymous
+    // users on an insecure server even though they are NOT in the configured
+    // `users` list. Database/info commands accept those tokens, so script-code
+    // must accept them too — otherwise an OAuth login can read data (get-db works)
+    // but can never run code, and the AUTH FAIL reply (sent without the request
+    // id) leaves the client hanging on "Executing..." forever.
+    const role = (decodedUnverified as any).role;
+    const isOAuth = role === "oauth";
+    const isAnonymousInsecure = username === "" && !this.secure;
+    if (!userRecord && !isOAuth && !isAnonymousInsecure) {
       throw new Error("Unknown user");
     }
 

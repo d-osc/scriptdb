@@ -20,6 +20,15 @@ interface ProxyOptions {
   secure?: boolean;
   allowShellCommands?: boolean;
   corsAllowOrigins?: string[];
+  /**
+   * How often (ms) the proxy sends a WebSocket Ping to each browser client to
+   * keep the connection alive. Defaults to 30s. This is required when the
+   * browser reaches the proxy through a reverse proxy / tunnel (e.g. Cloudflare)
+   * that silently drops idle WebSocket connections — without it, a connection
+   * left idle between requests gets killed and later responses (like the
+   * script-code result) are sent into a dead socket and never arrive.
+   */
+  wsPingIntervalMs?: number;
   logger?: {
     debug?: (...args: any[]) => void;
     info?: (...args: any[]) => void;
@@ -139,16 +148,40 @@ export class WebSocketProxy {
 
     this.sessions.set(ws, session);
 
+    // Keep the connection alive through reverse proxies / tunnels (e.g.
+    // Cloudflare) that silently drop idle WebSocket connections. The proxy
+    // sends a Ping on an interval; the browser replies with a Pong
+    // automatically (per the WebSocket protocol), which generates traffic on
+    // every leg of the tunnel so the idle timeout never fires. If a Pong is
+    // missed, the connection is presumed dead and terminated so the client
+    // reconnects instead of hanging forever waiting for a response that will
+    // never arrive.
+    let isAlive = true;
+    ws.on('pong', () => { isAlive = true; });
+    const pingIntervalMs = this.options.wsPingIntervalMs ?? 30000;
+    const pingInterval = setInterval(() => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      if (!isAlive) {
+        this.logger.warn?.('WebSocket keepalive: no Pong received — terminating dead connection');
+        ws.terminate();
+        return;
+      }
+      isAlive = false;
+      try { ws.ping(); } catch (e) { /* socket may have just closed */ }
+    }, pingIntervalMs);
+
     ws.on('message', async (data) => {
       await this.handleMessage(session, data);
     });
 
     ws.on('close', () => {
+      clearInterval(pingInterval);
       this.handleClose(session);
     });
 
     ws.on('error', (error) => {
       this.logger.error?.('WebSocket error:', error);
+      clearInterval(pingInterval);
       this.handleClose(session);
     });
   }

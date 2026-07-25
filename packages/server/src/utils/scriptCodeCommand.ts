@@ -94,31 +94,49 @@ export async function handleScriptCodeCommand(params: {
     Promise.resolve(runPromise)
       .then(async (result) => {
         console.log("script-code: VM returned result:", typeof result);
+        let output: any;
         try {
-          const output = await sanitizeScriptResult(result, databaseName);
-          console.log("script-code: sanitized result:", typeof output, output);
-          try {
-            console.log("script-code: sending OK response with id:", object.id);
-            sendWithBackpressure({
-              id: object.id,
-              command: "script-code",
-              message: "OK",
-              data: output,
-            });
-          } catch (e) {
-            console.error("script-code: failed to send OK response:", e);
-          }
+          output = await sanitizeScriptResult(result, databaseName);
         } catch (e) {
           console.error("script-code: error during sanitize:", e);
-          try {
-            sendWithBackpressure({
-              id: object.id,
-              command: "script-code",
-              message: "ERROR",
-              data: ((e as Error) && (e as Error).message) || String(e),
-            });
-          } catch (sendError) {}
+          sendWithBackpressure({
+            id: object.id,
+            command: "script-code",
+            message: "ERROR",
+            data: ((e as Error) && (e as Error).message) || String(e),
+          });
+          return;
         }
+        console.log("script-code: sanitized result:", typeof output);
+        // sendWithBackpressure() swallows JSON.stringify failures internally, so a
+        // non-serializable result (circular ref, BigInt, Proxy, live module
+        // namespace, ...) would silently drop the OK response and leave the client
+        // hanging forever — even though "sending OK response" was logged. The
+        // "get-db works but script-code gets no reply" symptom is exactly this.
+        // Validate serialization first and fall back to ERROR so the client ALWAYS
+        // gets a reply for this id.
+        try {
+          JSON.stringify(output);
+        } catch (e) {
+          console.error(
+            "script-code: result is not JSON-serializable, sending ERROR fallback:",
+            e
+          );
+          sendWithBackpressure({
+            id: object.id,
+            command: "script-code",
+            message: "ERROR",
+            data: "result_not_serializable",
+          });
+          return;
+        }
+        console.log("script-code: sending OK response with id:", object.id);
+        sendWithBackpressure({
+          id: object.id,
+          command: "script-code",
+          message: "OK",
+          data: output,
+        });
       })
       .catch((err) => {
         console.error("script-code: VM error:", err);
@@ -135,7 +153,11 @@ export async function handleScriptCodeCommand(params: {
       });
   } catch (err) {
     try {
+      // Include the request id so the client can match this response to its
+      // pending request and reject it. Without the id, the reply can't be routed
+      // and the request hangs forever (the browser stays on "Executing...").
       await sendCritical({
+        id: object.id,
         command: "script-code",
         message: "AUTH FAIL",
         data: ((err as Error) && (err as Error).message) || null,
