@@ -55,7 +55,7 @@ export function Header({
     div({ class: 'header-left' },
       DatabaseIcon(24),
       h1('ScriptDB'),
-      span({ class: 'version-badge' }, 'v1.1.4')
+      // span({ class: 'version-badge' }, 'v1.1.4')
     ),
     div({ class: 'header-center' },
       reactive(displayText, (text) => text ? span({ class: 'connection-info' }, text) : span())
