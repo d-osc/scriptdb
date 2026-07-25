@@ -131,6 +131,34 @@ css.add({
     minHeight: '100vh'
   },
 
+  // Global scrollbar styling — thin, rounded, semi-transparent; adapts to the
+  // active theme via --text-muted (light text in dark theme, dark in light).
+  // Firefox uses scrollbar-width/scrollbar-color; webkit uses ::-webkit-*.
+  '*': {
+    scrollbarWidth: 'thin',
+    scrollbarColor: 'color-mix(in srgb, var(--text-muted) 35%, transparent) transparent'
+  },
+  '*::-webkit-scrollbar': {
+    width: '10px',
+    height: '10px'
+  },
+  '*::-webkit-scrollbar-track': {
+    background: 'transparent'
+  },
+  '*::-webkit-scrollbar-thumb': {
+    backgroundColor: 'color-mix(in srgb, var(--text-muted) 35%, transparent)',
+    borderRadius: '999px',
+    border: '2px solid transparent',
+    backgroundClip: 'padding-box'
+  },
+  '*::-webkit-scrollbar-thumb:hover': {
+    backgroundColor: 'color-mix(in srgb, var(--text-muted) 55%, transparent)',
+    backgroundClip: 'padding-box'
+  },
+  '*::-webkit-scrollbar-corner': {
+    background: 'transparent'
+  },
+
   // Root container
   '#root': {
     width: '100%',
@@ -507,7 +535,7 @@ css.add({
     display: 'flex',
     alignItems: 'center',
     gap: '0.75rem',
-    flex: 1
+    // flex: 1
   },
 
   '.header-left h1': {
@@ -549,7 +577,7 @@ css.add({
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: '1rem',
-    flex: 1
+    // flex: 1
   },
 
   '.disconnect-btn': {
@@ -732,23 +760,6 @@ css.add({
     padding: '0.5rem',
     overflowY: 'auto',
     overflowX: 'hidden'
-  },
-
-  '.database-tree::-webkit-scrollbar': {
-    width: '8px'
-  },
-
-  '.database-tree::-webkit-scrollbar-track': {
-    background: 'var(--bg-panel)'
-  },
-
-  '.database-tree::-webkit-scrollbar-thumb': {
-    background: 'var(--border-strong)',
-    borderRadius: '4px'
-  },
-
-  '.database-tree::-webkit-scrollbar-thumb:hover': {
-    background: 'var(--text-muted)'
   },
 
   '.server-group-header': {

@@ -33,41 +33,56 @@ export function ActivityBar({
           onclick: () => onSelectView('home'),
           title: 'Home'
         }, HomeIcon(20)),
-        reactive(authenticated, (isAuthenticated) => (isAuthenticated && !connected) ? button({
-          class: active === 'servers' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('servers'),
-          title: 'Database Servers'
-        }, ServerIcon(20)) : null),
-        connected ? button({
-          class: active === 'database' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('database'),
-          title: 'Database'
-        }, DatabaseIcon(20)) : null,
-        connected ? button({
-          class: active === 'service' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('service'),
-          title: 'Service'
-        }, ServiceIcon(20)) : null,
-        connected ? button({
-          class: active === 'middleware' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('middleware'),
-          title: 'Middleware'
-        }, LayersIcon(20)) : null,
-        connected ? button({
-          class: active === 'plugins' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('plugins'),
-          title: 'Plugins'
-        }, PuzzleIcon(20)) : null,
-        connected ? button({
-          class: active === 'packages' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('packages'),
-          title: 'Packages'
-        }, PackageIcon(20)) : null,
-        button({
-          class: active === 'settings' ? 'activity-item active' : 'activity-item',
-          onclick: () => onSelectView('settings'),
-          title: 'Settings'
-        }, SettingsIcon(20))
+
+        function renderConnectedViews() {
+          if (!connected) {
+            return [
+              reactive(authenticated, (isAuthenticated) => (isAuthenticated) ? button({
+                class: active === 'servers' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('servers'),
+                title: 'Database Servers'
+              }, ServerIcon(20)) : null),
+              button({
+                class: active === 'settings' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('settings'),
+                title: 'Settings'
+              }, SettingsIcon(20))
+            ]
+          } else {
+            return [
+              button({
+                class: active === 'database' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('database'),
+                title: 'Database'
+              }, DatabaseIcon(20)),
+              button({
+                class: active === 'service' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('service'),
+                title: 'Service'
+              }, ServiceIcon(20)),
+              button({
+                class: active === 'middleware' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('middleware'),
+                title: 'Middleware'
+              }, LayersIcon(20)),
+              button({
+                class: active === 'plugins' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('plugins'),
+                title: 'Plugins'
+              }, PuzzleIcon(20)),
+              button({
+                class: active === 'packages' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('packages'),
+                title: 'Packages'
+              }, PackageIcon(20)),
+              button({
+                class: active === 'settings' ? 'activity-item active' : 'activity-item',
+                onclick: () => onSelectView('settings'),
+                title: 'Settings'
+              }, SettingsIcon(20))
+            ]
+          }
+        }()
       ),
       div({ class: 'activity-bar-bottom' },
         button({
