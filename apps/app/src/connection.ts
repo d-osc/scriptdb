@@ -73,7 +73,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
 
   // Parse host from URI
   const updateHostFromUri = (_value: string) => {
-    if (isEditingUri.value) return
+    if (isEditingUri.value || !uri.value) return
 
     try {
       const parsed = new URL(uri.value)
@@ -117,7 +117,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
 
   // Update URI when host changes
   const updateUriFromHost = (_value: string) => {
-    if (isEditingUri.value) return
+    if (isEditingUri.value || !host.value) return
 
     const [hostname, port] = host.value.split(':')
 
@@ -129,7 +129,7 @@ export function renderConnectionModal(props: ConnectionModalProps) {
 
   // Update URI when username/password change
   const updateUriFromAuth = (_value: string | boolean) => {
-    if (isEditingUri.value) return // Don't update while user is editing URI
+    if (isEditingUri.value || !host.value) return // Don't update while user is editing URI
 
     try {
       const parsed = new URL(uri.value)
@@ -298,6 +298,11 @@ export function renderConnectionModal(props: ConnectionModalProps) {
             class: 'connection-type-select',
             value: scheme.value,
             'data-scheme-select': 'true',
+            // Elit's renderer setAttribute's `value` on a <select>, which does NOT
+            // change the selected option (only the .value property / option[selected]
+            // do). So sync the DOM value via ref when the select mounts, otherwise
+            // it stays on the first option (TCP) regardless of scheme.value.
+            ref: (el: HTMLSelectElement) => { if (el) el.value = scheme.value },
             onchange: (event: Event) => {
               const selectEl = event.target as HTMLSelectElement
               const next = selectEl.value as ConnectionScheme
