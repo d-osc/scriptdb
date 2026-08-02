@@ -103,7 +103,7 @@ function App() {
   const password = createState('')
   const anonymous = createState(true)
   const oauthToken = createState(restoredAuthSession?.token || '')
-  const scheme = createState<ConnectionScheme>('scriptdb')
+  const scheme = createState<ConnectionScheme>('scriptdb+wss')
 
   // Saved Connections (persisted to localStorage)
   const authAccountId = createState(restoredAuthSession?.accountId || '')
@@ -409,7 +409,7 @@ function App() {
     connectionName.value = ''
     editingConnectionId.value = null
     host.value = '5f94ff0d-n-devs-dbws-scriptdb.ndkit.com'
-    scheme.value = 'scriptdb'
+    scheme.value = 'scriptdb+wss'
   }
 
   const populateFormFromConnection = (conn: SavedConnection) => {
@@ -418,7 +418,7 @@ function App() {
     username.value = conn.username
     password.value = conn.password
     anonymous.value = conn.anonymous
-    scheme.value = conn.scheme || 'scriptdb'
+    scheme.value = conn.scheme || 'scriptdb+wss'
     uri.value = buildConnectionUri(conn)
     editingConnectionId.value = conn.id
   }
