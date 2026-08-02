@@ -1087,7 +1087,14 @@ export class Protocal {
     // id) leaves the client hanging on "Executing..." forever.
     const role = (decodedUnverified as any).role;
     const isOAuth = role === "oauth";
-    const isAnonymousInsecure = username === "" && !this.secure;
+    // loginCommand issues role:"anonymous" tokens on an insecure server carrying
+    // the REQUESTED username (e.g. "admin"), even when that user is not in the
+    // configured `users` list. The old `username === ""` check only matched empty
+    // usernames, so anonymous sessions with a non-empty username were rejected as
+    // "Unknown user" — get-db worked but script-code AUTH FAIL'd and (because the
+    // AUTH FAIL reply then closes the session) left the client hanging on
+    // "Executing..." forever. Key off the role instead of the username.
+    const isAnonymousInsecure = role === "anonymous" && !this.secure;
     if (!userRecord && !isOAuth && !isAnonymousInsecure) {
       throw new Error("Unknown user");
     }
