@@ -533,6 +533,9 @@ function App() {
     selectedPlugin.value = ''
     packages.value = []
     selectedPackage.value = ''
+    // Default to Home so the disconnected layout doesn't sit on a now-empty
+    // workspace view (Service/Middleware/Plugins/etc.).
+    activeView.value = 'home'
   }
 
   const signOut = async () => {
